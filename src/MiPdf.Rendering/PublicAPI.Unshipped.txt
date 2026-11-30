@@ -1,1 +1,5 @@
 #nullable enable
+MiPdf.Rendering.PdfRenderOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Rendering.PdfRenderOptions.Timeout.set -> void
+static MiPdf.Rendering.PdfRenderer.Render(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options, System.Threading.CancellationToken cancellationToken) -> MiPdf.Rendering.RenderedPage!
+static MiPdf.Rendering.PdfRenderer.RenderToPng(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options, System.Threading.CancellationToken cancellationToken) -> byte[]!

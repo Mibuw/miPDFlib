@@ -99,6 +99,7 @@ internal static class StreamFilters
     /// <exception cref="PdfException">The filter is not supported (this includes the image filters).</exception>
     public static byte[] DecodeOne(byte[] data, PdfName filter, PdfDictionary? parms)
     {
+        WorkLimit.CheckNow();
         switch (filter.Value)
         {
             case "FlateDecode":

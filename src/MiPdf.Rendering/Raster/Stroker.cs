@@ -22,10 +22,15 @@ internal static class Stroker
         int roundSteps = Math.Clamp((int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(-1, 1 - tolerance / half))), 8, 128);
         foreach (var (points, closed) in subpaths)
         {
+            WorkLimit.Check(1 + points.Count / 4);
             var line = Dedupe(points, closed);
             if (line.Count == 0) continue;
             var pieces = style.Dash.Length > 0 && style.Dash.Any(d => d > 0) ? Dash(line, closed, style) : new() { (line, closed) };
-            foreach (var (piece, pieceClosed) in pieces) StrokePolyline(piece, pieceClosed, style, half, roundSteps, polygons);
+            foreach (var (piece, pieceClosed) in pieces)
+            {
+                WorkLimit.Check(1 + piece.Count / 4);
+                StrokePolyline(piece, pieceClosed, style, half, roundSteps, polygons);
+            }
         }
         return polygons;
     }

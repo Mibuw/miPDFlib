@@ -22,6 +22,13 @@ public sealed class PdfRenderOptions
     /// as viewers show the page).
     /// </summary>
     public bool ForPrinting { get; set; }
+
+    /// <summary>
+    /// The longest time rendering a page may take; null (the default) for no time limit. A page that takes longer is
+    /// given up with a <see cref="PdfException"/>. Set it for documents from untrusted sources: a page can be built
+    /// to take minutes (content that is drawn again and again, huge images), and no limit on its size prevents that.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; }
 }
 
 /// <summary>A rendered page: RGBA pixels (8 bits per channel, not premultiplied, rows from the top).</summary>
@@ -72,14 +79,42 @@ public static class PdfRenderer
     private const long MaxPixels = 200_000_000;
 
     /// <summary>Renders a page (its crop box, rotated as viewers show it) at <see cref="PdfRenderOptions.Dpi"/>.</summary>
-    public static RenderedPage Render(PdfPage page, PdfRenderOptions? options = null)
+    /// <exception cref="PdfException">The page cannot be rendered, or it takes longer than <see cref="PdfRenderOptions.Timeout"/>.</exception>
+    public static RenderedPage Render(PdfPage page, PdfRenderOptions? options = null) => Render(page, options, CancellationToken.None);
+
+    /// <summary>
+    /// Renders a page (its crop box, rotated as viewers show it) at <see cref="PdfRenderOptions.Dpi"/>; the rendering
+    /// can be cancelled.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="options">Resolution, background, annotations and time limit (defaults if null).</param>
+    /// <param name="cancellationToken">Ends the rendering early, e.g. when the request it belongs to was aborted.</param>
+    /// <exception cref="PdfException">The page cannot be rendered, or it takes longer than <see cref="PdfRenderOptions.Timeout"/>.</exception>
+    /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
+    /// <example><code>
+    /// var options = new PdfRenderOptions { Dpi = 150, Timeout = TimeSpan.FromSeconds(10) };
+    /// var page = PdfRenderer.Render(doc.GetPage(1), options, cancellationToken);
+    /// </code></example>
+    public static RenderedPage Render(PdfPage page, PdfRenderOptions? options, CancellationToken cancellationToken) =>
+        Limited(page, options, cancellationToken, RenderPage);
+
+    /// <summary>Runs a rendering within the time limit of the options and the cancellation.</summary>
+    private static T Limited<T>(PdfPage page, PdfRenderOptions? options, CancellationToken cancellationToken, Func<PdfPage, PdfRenderOptions, T> render)
     {
         ArgumentNullException.ThrowIfNull(page);
         options ??= new PdfRenderOptions();
         if (!(options.Dpi > 0) || options.Dpi > 10_000) throw new ArgumentOutOfRangeException(nameof(options), "Dpi must be between 0 and 10000.");
+        if (options.Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options), "Timeout must be positive.");
+        cancellationToken.ThrowIfCancellationRequested();
+        using var limit = WorkLimit.Enter(options.Timeout, cancellationToken);
         try
         {
-            return RenderPage(page, options);
+            return render(page, options);
+        }
+        catch (WorkLimit.TimeLimitException) when (options.Timeout != null)
+        {
+            string seconds = options.Timeout.Value.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            throw new PdfException($"Rendering the page exceeds the time limit of {seconds} s (PdfRenderOptions.Timeout).");
         }
         catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
         {
@@ -139,7 +174,20 @@ public static class PdfRenderer
     private static (byte, byte, byte) ToBytes((int R, int G, int B) c) => ((byte)c.R, (byte)c.G, (byte)c.B);
 
     /// <summary>Renders a page and encodes it as PNG.</summary>
-    public static byte[] RenderToPng(PdfPage page, PdfRenderOptions? options = null) => Render(page, options).ToPng();
+    /// <exception cref="PdfException">The page cannot be rendered, or it takes longer than <see cref="PdfRenderOptions.Timeout"/>.</exception>
+    public static byte[] RenderToPng(PdfPage page, PdfRenderOptions? options = null) => RenderToPng(page, options, CancellationToken.None);
+
+    /// <summary>
+    /// Renders a page and encodes it as PNG; the rendering can be cancelled. The time limit of the options covers
+    /// the encoding as well.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="options">Resolution, background, annotations and time limit (defaults if null).</param>
+    /// <param name="cancellationToken">Ends the rendering early.</param>
+    /// <exception cref="PdfException">The page cannot be rendered, or it takes longer than <see cref="PdfRenderOptions.Timeout"/>.</exception>
+    /// <exception cref="OperationCanceledException">The <paramref name="cancellationToken"/> was cancelled.</exception>
+    public static byte[] RenderToPng(PdfPage page, PdfRenderOptions? options, CancellationToken cancellationToken) =>
+        Limited(page, options, cancellationToken, static (p, o) => RenderPage(p, o).ToPng());
 
     private static void RenderAnnotations(PdfPage page, ContentRenderer renderer, Matrix pageMatrix, PdfRenderOptions options)
     {

@@ -33,6 +33,7 @@ internal sealed class Rasterizer
     /// <summary>Adds a closed polygon (the closing edge is added automatically).</summary>
     public void AddPolygon(IReadOnlyList<(double X, double Y)> points)
     {
+        WorkLimit.Check(1 + (points.Count >> 6));
         for (int i = 0; i < points.Count; i++)
         {
             var a = points[i];
@@ -46,6 +47,7 @@ internal sealed class Rasterizer
     {
         int count = xy.Length / 2;
         if (count < 2) return;
+        WorkLimit.Check(1 + (count >> 6));
         double x0 = xy[2 * count - 2] + dx, y0 = xy[2 * count - 1] + dy;
         for (int i = 0; i < count; i++)
         {
@@ -107,6 +109,7 @@ internal sealed class Rasterizer
             _edges.RemoveAll(e => e.Y1 <= y0 || e.Y0 >= rowsEnd);
             if (_edges.Count == 0) return;
         }
+        WorkLimit.Check(1 + (_edges.Count >> 4));
         _edges.Sort((a, b) => a.Y0.CompareTo(b.Y0));
         var edges = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_edges);
         if (_coverage.Length < right + 2) _coverage = new float[right + 2];
@@ -132,6 +135,7 @@ internal sealed class Rasterizer
                 if (edges[_active[i]].Y1 > y) _active[kept++] = _active[i];
             activeCount = kept;
             if (activeCount == 0) continue;
+            WorkLimit.Check(1 + (activeCount >> 3));
             int spanMin = int.MaxValue, spanMax = int.MinValue;
             if (activeCount == 2 && CoversRowVertically(in edges[_active[0]], y) && CoversRowVertically(in edges[_active[1]], y))
             {

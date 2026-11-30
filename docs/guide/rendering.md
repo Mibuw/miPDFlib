@@ -26,9 +26,38 @@ Console.WriteLine($"{page.Width}x{page.Height}, first pixel alpha {page.Rgba[3]}
 | `Background` | page background (default white); `null` for a transparent background |
 | `RenderAnnotations` | draw annotations and form fields (default true) |
 | `ForPrinting` | draw the annotations as printed: only those with the print flag, also those hidden on screen |
+| `Timeout` | the longest time a page may take (default none), see [below](#time-limit-and-cancellation) |
 
 The page is rendered with its crop box and rotation as viewers show it. Printing itself is left to the application:
 render at the printer resolution and send the image to the printer.
+
+## Time limit and cancellation
+
+A page can be built to take minutes or hours to render: a few kilobytes of content that is drawn again and again
+through nested forms, a shading of a million triangles, or one huge JPEG 2000 image. No limit on sizes prevents that,
+so set a time limit for documents from untrusted sources, and pass the cancellation token of the request the
+rendering belongs to:
+
+```csharp
+var options = new PdfRenderOptions { Dpi = 150, Timeout = TimeSpan.FromSeconds(10) };
+try
+{
+    byte[] png = PdfRenderer.RenderToPng(doc.GetPage(1), options, cancellationToken);
+}
+catch (PdfException ex)
+{
+    // the page cannot be rendered, or it takes longer than the time limit
+}
+```
+
+A page that takes longer than `Timeout` is given up with a `PdfException`, a cancelled token ends the rendering with
+an `OperationCanceledException`. Both are looked at all the time while the content is drawn, while images are decoded
+and while the PNG is encoded, so the rendering ends within milliseconds of the limit. The time limit holds for one
+call, that is for one page; to bound a whole document, use a token (`CancellationTokenSource.CancelAfter`). After a
+rendering that was given up, the document can be used as before.
+
+The time limit does not bound memory: that is what the size of the page in pixels (`Dpi`) and `PdfLimits` are for
+(see [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md)).
 
 ## What is rendered
 

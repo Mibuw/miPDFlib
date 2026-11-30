@@ -94,6 +94,7 @@ internal static class CcittFaxDecoder
         var coding = new List<int>();
         while (rows == 0 || output.Count < rows)
         {
+            WorkLimit.Check(1 + columns / 256);
             bool twoDimensional = k < 0;
             if (k >= 0)
             {
@@ -141,6 +142,7 @@ internal static class CcittFaxDecoder
         var coding = new List<int>();
         for (int y = 0; y < rows; y++)
         {
+            WorkLimit.Check(1 + columns / 256);
             coding.Clear();
             if (!DecodeTwoDimensional(reader, reference, coding, columns)) break;
             // the changing elements are the starts of the black and white runs, starting with black

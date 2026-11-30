@@ -47,6 +47,7 @@ internal static class FlateFilter
                 while ((n = z.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     limits.CheckDecodedSize(output.Length + n); // before writing: keeps the buffer from growing beyond the limit
+                    WorkLimit.Check(1 + n / 512);
                     output.Write(buffer, 0, n);
                 }
             }
@@ -96,6 +97,7 @@ internal static class Predictor
         int pos = 0;
         for (int r = 0; r < rows; r++)
         {
+            WorkLimit.Check(1 + rowLength / 1024);
             int type = data[pos++];
             var row = output.AsSpan(r * rowLength, rowLength);
             data.AsSpan(pos, rowLength).CopyTo(row);
@@ -168,8 +170,10 @@ internal static class LzwFilter
         long bitBuffer = 0;
         int bitCount = 0;
         byte[]? previous = null;
+        int read = 0;
         foreach (byte b in data)
         {
+            if ((++read & 0xFFF) == 0) WorkLimit.Check(64);
             bitBuffer = (bitBuffer << 8) | b;
             bitCount += 8;
             while (bitCount >= codeLength)

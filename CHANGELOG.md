@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- miPDFlib.Rendering: a time limit and cancellation for rendering. `PdfRenderOptions.Timeout` gives up a page that
+  takes longer with a `PdfException`; the new overloads `PdfRenderer.Render(page, options, cancellationToken)` and
+  `RenderToPng(page, options, cancellationToken)` end with an `OperationCanceledException` when the token is cancelled.
+  A page can be built to take hours – nine kilobytes of content that is drawn again and again through nested forms, a
+  path of 400,000 lines, one huge JPEG 2000 image – and no limit on sizes prevents that, so set a time limit for
+  documents from untrusted sources. The limit is looked at while the content is drawn, while images are decoded (in the
+  core library: JPEG 2000, JPEG, JBIG2, CCITT, Flate, LZW and the color conversion) and while the PNG is encoded: 18
+  pages built to be expensive, seven of which take more than a minute, end at most 30 ms after limits of 0.1, 0.5 and
+  2 seconds. After a rendering that was given up the document can be used as before. Rendering is as fast as it was,
+  with and without a limit.
+
 ## 1.5.3
 
 Faster rendering, hardening after a stress test and inline formatting in the Markdown export; no breaking API changes.

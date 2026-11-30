@@ -199,6 +199,7 @@ internal static class ImageDecoder
         var alpha = new byte[width * height];
         for (int y = 0; y < height; y++)
         {
+            WorkLimit.Check(1 + width / 256);
             long row = y * rowBytes;
             for (int x = 0; x < width; x++)
             {
@@ -247,6 +248,7 @@ internal static class ImageDecoder
         for (int x = 0; x < dw; x++) columns[x] = (int)((long)x * sw / dw) * n;
         for (int y = 0; y < dh; y++)
         {
+            WorkLimit.Check(1 + dw / 256);
             long row = (long)y * sh / dh * sw * n, target = (long)y * dw * n;
             for (int x = 0; x < dw; x++)
                 for (int c = 0; c < n; c++) result[target + x * n + c] = source[row + columns[x] + c];
@@ -350,6 +352,7 @@ internal static class ImageDecoder
         var result = new byte[width * height * n];
         for (int y = 0; y < height; y++)
         {
+            WorkLimit.Check(1 + width / 256);
             int row = (int)((long)y * jpx.Height / height) * jpx.Width;
             for (int x = 0; x < width; x++)
             {
@@ -404,8 +407,22 @@ internal static class ImageDecoder
         long rowBytes = ((long)width * components * bpc + 7) / 8;
         if (rowBytes * height > data.Length) return null;
         var result = new byte[width * height * components];
+        // in bands of rows with a look at a time limit in between: the loop over the samples is a method of its own,
+        // free of calls (a call beside it makes it a fifth slower)
+        int band = Math.Max(1, PixelsPerCheck / Math.Max(1, width * components));
+        for (int y = 0; y < height; y += band)
+        {
+            WorkLimit.Check(256);
+            Unpack(data, result, y, Math.Min(height, y + band), width, components, bpc, rowBytes, raw);
+        }
+        return result;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void Unpack(byte[] data, byte[] result, int firstRow, int endRow, int width, int components, int bpc, long rowBytes, bool raw)
+    {
         int max = (1 << Math.Min(bpc, 8)) - 1;
-        for (int y = 0; y < height; y++)
+        for (int y = firstRow; y < endRow; y++)
         {
             long row = y * rowBytes;
             for (int i = 0; i < width * components; i++)
@@ -419,7 +436,6 @@ internal static class ImageDecoder
                 result[y * width * components + i] = bpc is 8 or 16 || raw ? (byte)value : bpc == 1 ? (byte)value : (byte)(value * 255 / max);
             }
         }
-        return result;
     }
 
     /// <summary>
@@ -449,11 +465,16 @@ internal static class ImageDecoder
         if (ReferenceEquals(space, ColorSpace.Gray) || ReferenceEquals(space, ColorSpace.Rgb))
         {
             var bytes = values.Select(t => t.Select(v => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255)).ToArray()).ToArray();
-            for (int i = 0; i < pixels; i++)
+            for (int start = 0; start < pixels; start += PixelsPerCheck)
             {
-                rgb[i * 3] = bytes[0][samples[i * n]];
-                rgb[i * 3 + 1] = n == 1 ? rgb[i * 3] : bytes[1][samples[i * n + 1]];
-                rgb[i * 3 + 2] = n == 1 ? rgb[i * 3] : bytes[2][samples[i * n + 2]];
+                WorkLimit.Check(256);
+                int end = Math.Min(pixels, start + PixelsPerCheck);
+                for (int i = start; i < end; i++)
+                {
+                    rgb[i * 3] = bytes[0][samples[i * n]];
+                    rgb[i * 3 + 1] = n == 1 ? rgb[i * 3] : bytes[1][samples[i * n + 1]];
+                    rgb[i * 3 + 2] = n == 1 ? rgb[i * 3] : bytes[2][samples[i * n + 2]];
+                }
             }
             return true;
         }
@@ -467,26 +488,39 @@ internal static class ImageDecoder
                 one[0] = values[0][v];
                 palette[v] = space.ToRgb(one);
             }
-            for (int i = 0; i < pixels; i++) SetPixel(rgb, i, palette[samples[i]]);
+            for (int start = 0; start < pixels; start += PixelsPerCheck)
+            {
+                WorkLimit.Check(256);
+                int end = Math.Min(pixels, start + PixelsPerCheck);
+                for (int i = start; i < end; i++) SetPixel(rgb, i, palette[samples[i]]);
+            }
             return true;
         }
         // several components: per pixel, with a cache of the colors seen (images often repeat colors)
         var cache = new Dictionary<long, Rgb>();
         Span<double> components = stackalloc double[n];
-        for (int i = 0; i < pixels; i++)
+        for (int start = 0; start < pixels; start += PixelsPerCheck / 64)
         {
-            long key = 0;
-            for (int c = 0; c < n && c < 8; c++) key = (key << 8) | samples[i * n + c];
-            if (n > 8 || !cache.TryGetValue(key, out var color))
+            WorkLimit.Check(64); // a color conversion can take a microsecond: looked at more often
+            int end = Math.Min(pixels, start + PixelsPerCheck / 64);
+            for (int i = start; i < end; i++)
             {
-                for (int c = 0; c < n; c++) components[c] = values[c][samples[i * n + c]];
-                color = space.ToRgb(components);
-                if (n <= 8 && cache.Count < 1 << 18) cache[key] = color;
+                long key = 0;
+                for (int c = 0; c < n && c < 8; c++) key = (key << 8) | samples[i * n + c];
+                if (n > 8 || !cache.TryGetValue(key, out var color))
+                {
+                    for (int c = 0; c < n; c++) components[c] = values[c][samples[i * n + c]];
+                    color = space.ToRgb(components);
+                    if (n <= 8 && cache.Count < 1 << 18) cache[key] = color;
+                }
+                SetPixel(rgb, i, color);
             }
-            SetPixel(rgb, i, color);
         }
         return true;
     }
+
+    /// <summary>The pixels converted between two looks at a time limit (the loops themselves stay free of calls).</summary>
+    private const int PixelsPerCheck = 1 << 16;
 
     private static void SetPixel(byte[] rgb, int i, Rgb color)
     {
@@ -528,6 +562,7 @@ public static class PngEncoder
         var raw = new byte[(width * channels + 1) * height];
         for (int y = 0, p = 0; y < height; y++)
         {
+            WorkLimit.Check(1 + width / 128);
             raw[p++] = 1; // Sub filter
             int rowStart = p;
             for (int x = 0; x < width; x++)
@@ -541,7 +576,13 @@ public static class PngEncoder
             for (int i = p - 1; i >= rowStart + channels; i--) raw[i] = (byte)(raw[i] - raw[i - channels]);
         }
         using var compressed = new MemoryStream();
-        using (var z = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true)) z.Write(raw);
+        // in pieces, so that a time limit is looked at in between (the result is the same)
+        using (var z = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+            for (int offset = 0; offset < raw.Length; offset += 1 << 16)
+            {
+                WorkLimit.CheckNow();
+                z.Write(raw, offset, Math.Min(1 << 16, raw.Length - offset));
+            }
 
         using var png = new MemoryStream();
         png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });

@@ -57,6 +57,7 @@ internal static class Jbig2Decoder
 
     private static void Charge(long pixels)
     {
+        WorkLimit.Check();
         t_decoded += pixels;
         if (t_decoded > PdfLimits.Current.MaxDecodedStreamSize)
             throw new PdfException($"JBIG2 data decodes to more than {PdfLimits.Current.MaxDecodedStreamSize} pixels (PdfLimits.MaxDecodedStreamSize).");
@@ -874,6 +875,7 @@ internal static class Jbig2Decoder
         bool ltp = false;
         for (int y = 0; y < height; y++)
         {
+            WorkLimit.Check(1 + width / 64);
             if (typicalPrediction)
             {
                 ltp ^= decoder.Decode(cx, TypicalPredictionContexts[template]) != 0;
@@ -934,6 +936,7 @@ internal static class Jbig2Decoder
         bool ltp = false;
         for (int y = 0; y < height; y++)
         {
+            WorkLimit.Check(1 + width / 64);
             if (typicalPrediction)
             {
                 ltp ^= decoder.Decode(cx, template == 0 ? 0x0100 : 0x0080) != 0;

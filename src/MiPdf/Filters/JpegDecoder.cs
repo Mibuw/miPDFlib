@@ -303,6 +303,7 @@ internal static class JpegDecoder
             int sinceRestart = 0;
             for (int mcu = 0; mcu < mcus; mcu++)
             {
+                if ((mcu & 63) == 0) WorkLimit.Check(64);
                 if (_restartInterval > 0 && sinceRestart == _restartInterval)
                 {
                     Restart();
@@ -470,6 +471,7 @@ internal static class JpegDecoder
             for (int i = 0; i < count; i++) upsampled[i] = Upsample(Components[i], planes[i]);
             for (int y = 0; y < Height; y++)
             {
+                WorkLimit.Check(1 + Width / 128);
                 for (int x = 0; x < Width; x++)
                 {
                     int p = y * Width + x;
@@ -511,9 +513,12 @@ internal static class JpegDecoder
             var plane = new byte[(long)stride * rows * 8];
             Span<int> workspace = stackalloc int[64];
             for (int row = 0; row < rows; row++)
+            {
+                WorkLimit.Check(1 + c.StoredBlocksPerLine / 4);
                 for (int col = 0; col < c.StoredBlocksPerLine; col++)
                     Idct.IslowBlock(c.Coefficients.AsSpan((row * c.StoredBlocksPerLine + col) * 64, 64), quant, workspace,
                         plane.AsSpan(row * 8 * stride + col * 8), stride);
+            }
             return plane;
         }
 
@@ -535,6 +540,7 @@ internal static class JpegDecoder
                 var row = new byte[outWidth];
                 for (int y = 0; y < Height; y++)
                 {
+                    WorkLimit.Check(1 + Width / 256);
                     if (factorV == 1) H2V1(plane.AsSpan(y * stride, inWidth), row);
                     else
                     {
@@ -549,6 +555,7 @@ internal static class JpegDecoder
             // other ratios: replicate samples
             for (int y = 0; y < Height; y++)
             {
+                WorkLimit.Check(1 + Width / 256);
                 int sy = Math.Min(y * c.V / _maxV, c.Height - 1);
                 for (int x = 0; x < Width; x++) result[y * Width + x] = plane[sy * stride + Math.Min(x * c.H / _maxH, c.Width - 1)];
             }

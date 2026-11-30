@@ -67,6 +67,7 @@ internal sealed class PathGeometry
     public List<(List<(double X, double Y)> Points, bool Closed)> Flatten(Matrix matrix, double tolerance,
         (double MinX, double MinY, double MaxX, double MaxY)? visible = null)
     {
+        WorkLimit.Check(1 + Segments.Count / 8);
         var result = new List<(List<(double, double)>, bool)>();
         List<(double X, double Y)>? points = null;
         // an open subpath needs a segment (a single moveto paints nothing; "m x y l x y" is a point)

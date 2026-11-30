@@ -747,6 +747,7 @@ internal static class JpxDecoder
             foreach (var (layer, resolution, component, precinct) in Packets(part, components, tx0, ty0))
             {
                 if (reader.AtEnd) break;
+                WorkLimit.Check();
                 var tc = components[component];
                 if (resolution >= tc.Resolutions.Length) continue;
                 var res = tc.Resolutions[resolution];
@@ -811,6 +812,7 @@ internal static class JpxDecoder
                 int ow = outputWidth[c];
                 for (int y = 0; y < h; y++)
                 {
+                    WorkLimit.Check(1 + w / 256);
                     long target = (long)(oy + y) * ow + ox;
                     for (int x = 0; x < w; x++)
                     {
@@ -1249,6 +1251,7 @@ internal static class JpxDecoder
             if (w <= 0 || h <= 0 || block.Passes == 0) return;
             int planes = band.MagnitudeBits + tc.RoiShift - block.ZeroBitplanes;
             if (planes <= 0 || planes > 30) return;
+            WorkLimit.Check(1 + w * h / 16);
             var coder = new BlockCoder(w, h, band.Orientation, tc.Style.BlockStyle);
             coder.Decode(block, planes, body);
             // reconstruction (one fractional bit)
@@ -1538,12 +1541,14 @@ internal static class JpxDecoder
                 var line = new int[Math.Max(nw, nh) + 16];
                 for (int y = 0; y < nh; y++)
                 {
+                    WorkLimit.Check(1 + nw / 128);
                     Array.Copy(a, (long)y * nw, line, 8, nw);
                     Lift53(line, 8, nw, res.X0);
                     Array.Copy(line, 8, a, (long)y * nw, nw);
                 }
                 for (int x = 0; x < nw; x++)
                 {
+                    WorkLimit.Check(1 + nh / 64);
                     for (int y = 0; y < nh; y++) line[8 + y] = a[(long)y * nw + x];
                     Lift53(line, 8, nh, res.Y0);
                     for (int y = 0; y < nh; y++) a[(long)y * nw + x] = line[8 + y];
@@ -1571,12 +1576,14 @@ internal static class JpxDecoder
                 var line = new float[Math.Max(nw, nh) + 16];
                 for (int y = 0; y < nh; y++)
                 {
+                    WorkLimit.Check(1 + nw / 128);
                     Array.Copy(a, (long)y * nw, line, 8, nw);
                     Lift97(line, 8, nw, res.X0);
                     Array.Copy(line, 8, a, (long)y * nw, nw);
                 }
                 for (int x = 0; x < nw; x++)
                 {
+                    WorkLimit.Check(1 + nh / 64);
                     for (int y = 0; y < nh; y++) line[8 + y] = a[(long)y * nw + x];
                     Lift97(line, 8, nh, res.Y0);
                     for (int y = 0; y < nh; y++) a[(long)y * nw + x] = line[8 + y];
@@ -1595,6 +1602,7 @@ internal static class JpxDecoder
             int lowX0 = (u0 + 1) / 2, highX0 = u0 / 2, lowY0 = (v0 + 1) / 2, highY0 = v0 / 2;
             for (int y = 0; y < h; y++)
             {
+                WorkLimit.Check(1 + w / 128);
                 int gy = v0 + y;
                 bool highY = (gy & 1) != 0;
                 int by = highY ? (gy - 1) / 2 - highY0 : gy / 2 - lowY0;

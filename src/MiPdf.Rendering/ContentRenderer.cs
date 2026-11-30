@@ -130,6 +130,7 @@ internal sealed class ContentRenderer
         foreach (var op in ContentParser.Parse(content))
         {
             var o = op.Operands;
+            WorkLimit.Check();
             // an operation that fails on damaged data is skipped, as viewers do; the page is drawn as far as it can be
             try
             {
@@ -423,6 +424,7 @@ internal sealed class ContentRenderer
         if (filled) _rasterizer.Clear();
         foreach (var glyph in font.Decoder.Decode(bytes))
         {
+            WorkLimit.Check();
             // text space -> user space for this glyph
             var trm = new Matrix(scale, 0, 0, gs.FontSize, 0, gs.Rise).Multiply(tm);
             if (font.Type3 != null)
@@ -852,6 +854,7 @@ internal sealed class ContentRenderer
             for (int y = layer.Y0; y < layer.Y0 + layer.Height; y++)
                 for (int x = layer.X0; x < layer.X0 + layer.Width; x++)
                 {
+                    if (x == layer.X0) WorkLimit.Check(1 + layer.Width / 4); // once per row
                     double r = 0, g = 0, b = 0, a = 0;
                     for (int j = 0; j < n; j++)
                         for (int i = 0; i < n; i++)
@@ -1097,6 +1100,7 @@ internal sealed class ContentRenderer
         long count = (long)group.Width * group.Height;
         for (long i = 0; i < count; i++)
         {
+            if ((i & 0xFFFF) == 0) WorkLimit.Check(256);
             byte a = px[4 * i + 3];
             // the group's shape and opacity (its alpha divided by its shape) when the shape was recorded
             double shape = group.Shape != null ? group.Shape[i] / 255.0 : a / 255.0;
@@ -1160,6 +1164,7 @@ internal sealed class ContentRenderer
         var clipMask = clip?.Mask;
         for (int y = region.Y0; y <= region.Y1; y++)
         {
+            WorkLimit.Check(1 + (region.X1 - region.X0) / 32);
             int clipRow = clipMask != null ? clip!.RowStart(y) : 0;
             for (int x = region.X0; x <= region.X1; x++)
             {

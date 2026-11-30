@@ -152,6 +152,7 @@ internal abstract class Shading
             for (int y = layer.Y0; y < layer.Y0 + layer.Height; y++)
                 for (int x = layer.X0; x < layer.X0 + layer.Width; x++)
                 {
+                    if (x == layer.X0) WorkLimit.Check(1 + layer.Width / 4); // once per row
                     var (u, v) = inverse.Transform(x + 0.5, y + 0.5);
                     if (u < _domain[0] || u > _domain[1] || v < _domain[2] || v > _domain[3]) continue;
                     xy[0] = u;
@@ -198,6 +199,7 @@ internal abstract class Shading
             for (int y = layer.Y0; y < layer.Y0 + layer.Height; y++)
                 for (int x = layer.X0; x < layer.X0 + layer.Width; x++)
                 {
+                    if (x == layer.X0) WorkLimit.Check(1 + layer.Width / 16); // once per row
                     var (px, py) = inverse.Transform(x + 0.5, y + 0.5);
                     double? s = _radial ? RadialParameter(px, py) : AxialParameter(px, py);
                     if (s is not { } value) continue;
@@ -353,6 +355,7 @@ internal abstract class Shading
             var pending = new List<Vertex>();
             while (!reader.AtEnd(_bitsPerFlag + VertexBits) && triangles.Count < 2_000_000)
             {
+                WorkLimit.Check();
                 int flag = (int)reader.Read(_bitsPerFlag);
                 var (x, y) = ReadPoint(reader);
                 var vertex = new Vertex(x, y, ReadValues(reader));
@@ -379,6 +382,7 @@ internal abstract class Shading
             var rows = new List<Vertex[]>();
             while (!reader.AtEnd(VertexBits * _verticesPerRow) && rows.Count < 100_000)
             {
+                WorkLimit.Check(1 + _verticesPerRow / 8);
                 var row = new Vertex[_verticesPerRow];
                 for (int i = 0; i < row.Length; i++)
                 {
@@ -406,6 +410,7 @@ internal abstract class Shading
             int patches = 0;
             while (!reader.AtEnd(_bitsPerFlag) && patches++ < 200_000)
             {
+                WorkLimit.Check(8);
                 int flag = (int)reader.Read(_bitsPerFlag);
                 if (flag != 0 && !havePrevious) flag = 0;
                 int newPoints = flag == 0 ? points : points - 4, newColors = flag == 0 ? 4 : 2;
@@ -514,9 +519,11 @@ internal abstract class Shading
             int count = ValueCount;
             Span<double> values = stackalloc double[count];
             const double eps = -1e-6;
+            WorkLimit.Check();
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
                 {
+                    if (x == x0) WorkLimit.Check(1 + (x1 - x0) / 16); // once per row
                     double px = x + 0.5, py = y + 0.5;
                     double wa = ((b.X - px) * (c.Y - py) - (c.X - px) * (b.Y - py)) / area;
                     double wb = ((c.X - px) * (a.Y - py) - (a.X - px) * (c.Y - py)) / area;
