@@ -106,7 +106,9 @@ PostScript package miPDFlib.PostScript (item 4), shaping of the Indic scripts, J
 PDF417 barcodes. 1.4.0 adds the reading order across columns, letters with fonts and colors, the layout analysis with
 tables and its export to Markdown, hOCR and ALTO (item 5), and incremental updates of repaired files. 1.5.0 adds
 the vector paths of a page, the export to PAGE XML and the ink boxes of letters; 1.5.1 and 1.5.2 fix the
-conversion of print files of the Windows PostScript driver (TrueType fonts). Next steps:
+conversion of print files of the Windows PostScript driver (TrueType fonts). 1.5.3 adds inline formatting to the
+Markdown export, renders two to five times as fast and is hardened by a stress test with mutated documents (rows 66
+and 67 above). Next steps:
 
 1. **Rendering** (pages to images, e.g. for previews and printing) as a separate package `miPDFlib.Rendering` in
    this repository: managed code only, no native dependencies and no System.Drawing; output as bitmaps/PNG at any

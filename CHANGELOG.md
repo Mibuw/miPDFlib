@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.5.3
+
+Faster rendering, hardening after a stress test and inline formatting in the Markdown export; no breaking API changes.
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.5.3.
 
 - Markdown export with inline formatting: bold words as `**bold**`, italic ones as `*italic*`, struck-out ones as
   `~~struck out~~`, and words under a link annotation as `[text](uri)` (web and mail links). A style of a whole block

@@ -1767,10 +1767,14 @@ MiPdf.Text.LayoutTableCell.Text.get -> string!
 MiPdf.Text.MarkdownExportOptions
 MiPdf.Text.MarkdownExportOptions.IncludeHeadersAndFooters.get -> bool
 MiPdf.Text.MarkdownExportOptions.IncludeHeadersAndFooters.set -> void
+MiPdf.Text.MarkdownExportOptions.InlineFormatting.get -> bool
+MiPdf.Text.MarkdownExportOptions.InlineFormatting.set -> void
 MiPdf.Text.MarkdownExportOptions.JoinBrokenParagraphs.get -> bool
 MiPdf.Text.MarkdownExportOptions.JoinBrokenParagraphs.set -> void
 MiPdf.Text.MarkdownExportOptions.JoinHyphenatedWords.get -> bool
 MiPdf.Text.MarkdownExportOptions.JoinHyphenatedWords.set -> void
+MiPdf.Text.MarkdownExportOptions.Links.get -> bool
+MiPdf.Text.MarkdownExportOptions.Links.set -> void
 MiPdf.Text.MarkdownExportOptions.MarkdownExportOptions() -> void
 MiPdf.Text.MarkdownExportOptions.PageSeparator.get -> string?
 MiPdf.Text.MarkdownExportOptions.PageSeparator.set -> void
@@ -1791,6 +1795,11 @@ MiPdf.Text.PdfDocEncoding
 MiPdf.Text.PdfLayoutAnalyzer
 MiPdf.Text.PdfLayoutExport
 MiPdf.Text.PdfTextExtractor
+MiPdf.Text.TextDecorations
+MiPdf.Text.TextDecorations.Highlight = 4 -> MiPdf.Text.TextDecorations
+MiPdf.Text.TextDecorations.None = 0 -> MiPdf.Text.TextDecorations
+MiPdf.Text.TextDecorations.StrikeOut = 2 -> MiPdf.Text.TextDecorations
+MiPdf.Text.TextDecorations.Underline = 1 -> MiPdf.Text.TextDecorations
 MiPdf.Text.TextExtractionOptions
 MiPdf.Text.TextExtractionOptions.DetectColumns.get -> bool
 MiPdf.Text.TextExtractionOptions.DetectColumns.set -> void
@@ -1852,11 +1861,19 @@ MiPdf.Text.TextWord.<Clone>$() -> MiPdf.Text.TextWord!
 MiPdf.Text.TextWord.Bounds.get -> MiPdf.PdfRectangle
 MiPdf.Text.TextWord.Bounds.init -> void
 MiPdf.Text.TextWord.Deconstruct(out string! Text, out MiPdf.PdfRectangle Bounds, out double FontSize, out string! FontName) -> void
+MiPdf.Text.TextWord.Decorations.get -> MiPdf.Text.TextDecorations
+MiPdf.Text.TextWord.Decorations.init -> void
 MiPdf.Text.TextWord.Equals(MiPdf.Text.TextWord? other) -> bool
 MiPdf.Text.TextWord.FontName.get -> string!
 MiPdf.Text.TextWord.FontName.init -> void
 MiPdf.Text.TextWord.FontSize.get -> double
 MiPdf.Text.TextWord.FontSize.init -> void
+MiPdf.Text.TextWord.IsBold.get -> bool
+MiPdf.Text.TextWord.IsBold.init -> void
+MiPdf.Text.TextWord.IsItalic.get -> bool
+MiPdf.Text.TextWord.IsItalic.init -> void
+MiPdf.Text.TextWord.Link.get -> string?
+MiPdf.Text.TextWord.Link.init -> void
 MiPdf.Text.TextWord.Text.get -> string!
 MiPdf.Text.TextWord.Text.init -> void
 MiPdf.Text.TextWord.TextWord(string! Text, MiPdf.PdfRectangle Bounds, double FontSize, string! FontName) -> void

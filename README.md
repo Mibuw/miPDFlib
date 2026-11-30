@@ -33,11 +33,16 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc and QuestPDF) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.5.2** (stable) – all planned feature areas are implemented and tested (743 unit tests, real-world
+> Status: **1.5.3** (stable) – all planned feature areas are implemented and tested (768 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
-### New in 1.5.0
+### New in 1.5
 
+- **Faster rendering** (1.5.3) – pages are rendered two to five times as fast with a sixth of the allocations, and
+  the library is hardened by a stress test with about 170,000 mutated documents.
+- **Markdown with inline formatting** (1.5.3) – the Markdown export marks bold, italic and struck-out words and links
+  (`**bold**`, `*italic*`, `~~struck out~~`, `[text](uri)`); `TextWord` has `IsBold`, `IsItalic`, `Decorations` and
+  `Link`.
 - **Vector graphics** – `PdfGraphicsExtractor.ExtractPaths` returns every path of a page with its lines and curves,
   colors, opacity and line style, e.g. for charts, underlines or form boxes.
 - **PAGE XML** – the layout analysis also exports to PAGE (`PdfLayoutExport.ToPageXml`), the format of Transkribus,
