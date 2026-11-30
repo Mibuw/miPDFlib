@@ -10,10 +10,14 @@ MiPdf.Rendering.PdfRenderOptions.ForPrinting.set -> void
 MiPdf.Rendering.PdfRenderOptions.PdfRenderOptions() -> void
 MiPdf.Rendering.PdfRenderOptions.RenderAnnotations.get -> bool
 MiPdf.Rendering.PdfRenderOptions.RenderAnnotations.set -> void
+MiPdf.Rendering.PdfRenderOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Rendering.PdfRenderOptions.Timeout.set -> void
 MiPdf.Rendering.RenderedPage
 MiPdf.Rendering.RenderedPage.Height.get -> int
 MiPdf.Rendering.RenderedPage.Rgba.get -> byte[]!
 MiPdf.Rendering.RenderedPage.ToPng() -> byte[]!
 MiPdf.Rendering.RenderedPage.Width.get -> int
 static MiPdf.Rendering.PdfRenderer.Render(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options = null) -> MiPdf.Rendering.RenderedPage!
+static MiPdf.Rendering.PdfRenderer.Render(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options, System.Threading.CancellationToken cancellationToken) -> MiPdf.Rendering.RenderedPage!
 static MiPdf.Rendering.PdfRenderer.RenderToPng(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options = null) -> byte[]!
+static MiPdf.Rendering.PdfRenderer.RenderToPng(MiPdf.PdfPage! page, MiPdf.Rendering.PdfRenderOptions? options, System.Threading.CancellationToken cancellationToken) -> byte[]!

@@ -33,22 +33,18 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc and QuestPDF) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.5.3** (stable) – all planned feature areas are implemented and tested (768 unit tests, real-world
+> Status: **1.6.0** (stable) – all planned feature areas are implemented and tested (780 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
-### New in 1.5
+### New in 1.6.0
 
-- **Faster rendering** (1.5.3) – pages are rendered two to five times as fast with a sixth of the allocations, and
-  the library is hardened by a stress test with about 170,000 mutated documents.
-- **Markdown with inline formatting** (1.5.3) – the Markdown export marks bold, italic and struck-out words and links
-  (`**bold**`, `*italic*`, `~~struck out~~`, `[text](uri)`); `TextWord` has `IsBold`, `IsItalic`, `Decorations` and
-  `Link`.
-- **Vector graphics** – `PdfGraphicsExtractor.ExtractPaths` returns every path of a page with its lines and curves,
-  colors, opacity and line style, e.g. for charts, underlines or form boxes.
-- **PAGE XML** – the layout analysis also exports to PAGE (`PdfLayoutExport.ToPageXml`), the format of Transkribus,
-  OCR-D and eScriptorium, besides Markdown, hOCR and ALTO.
-- **Ink boxes** – `TextLetter.InkBounds` is the area a glyph actually covers, from the outlines of the embedded fonts
-  or the metrics of the standard fonts.
+- **Time limit and cancellation for rendering** – `PdfRenderOptions.Timeout` gives up a page that takes too long, and
+  `PdfRenderer.Render` takes a `CancellationToken`. A page can be built to take hours to render; with a limit, the
+  rendering of documents from untrusted sources ends when you say so (see the
+  [rendering guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/rendering.md)).
+- Since 1.5: rendering two to five times as fast and hardened by a stress test with about 170,000 mutated documents;
+  Markdown export with bold, italic and struck-out words and links; the vector graphics of a page
+  (`PdfGraphicsExtractor.ExtractPaths`); export to PAGE XML; ink boxes of letters (`TextLetter.InkBounds`).
 - Since 1.4.0: reading order across columns, layout analysis with headings, lists and tables down to their cells.
 
 See the [text extraction guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/text-extraction.md).

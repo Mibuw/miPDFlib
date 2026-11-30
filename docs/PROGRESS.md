@@ -109,7 +109,7 @@ tables and its export to Markdown, hOCR and ALTO (item 5), and incremental updat
 the vector paths of a page, the export to PAGE XML and the ink boxes of letters; 1.5.1 and 1.5.2 fix the
 conversion of print files of the Windows PostScript driver (TrueType fonts). 1.5.3 adds inline formatting to the
 Markdown export, renders two to five times as fast and is hardened by a stress test with mutated documents (rows 66
-and 67 above). Not released yet: the time limit and the cancellation of rendering (row 68). Next steps:
+and 67 above). 1.6.0 adds the time limit and the cancellation of rendering (row 68). Next steps:
 
 1. **Rendering** (pages to images, e.g. for previews and printing) as a separate package `miPDFlib.Rendering` in
    this repository: managed code only, no native dependencies and no System.Drawing; output as bitmaps/PNG at any

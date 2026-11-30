@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
+
+A time limit and cancellation for rendering: new API in miPDFlib.Rendering, no breaking API changes. All three
+packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.6.0.
 
 - miPDFlib.Rendering: a time limit and cancellation for rendering. `PdfRenderOptions.Timeout` gives up a page that
   takes longer with a `PdfException`; the new overloads `PdfRenderer.Render(page, options, cancellationToken)` and
