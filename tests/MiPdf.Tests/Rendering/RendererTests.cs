@@ -96,6 +96,29 @@ public class RendererTests
     }
 
     [Fact]
+    public void AnImageDrawnSeveralTimesIsTheSameEachTime()
+    {
+        // one image object at three places (decoded once), in between an inline image
+        var pixels = new byte[] { 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0 }; // 2x2: red green / blue yellow
+        var page = Render(c =>
+        {
+            var image = PdfImage.FromPixels(2, 2, pixels, 3);
+            c.DrawImage(image, 0, 0, 20, 20);
+            c.WriteRaw("q 20 0 0 20 30 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \u0000 EI Q\n");
+            c.DrawImage(image, 60, 0, 20, 20).DrawImage(image, 0, 30, 40, 20);
+        });
+        foreach (var (x, y, width) in new[] { (0, 30, 20), (60, 30, 20), (0, 0, 40) })
+        {
+            Assert.Equal((255, 0, 0, 255), Pixel(page, x + width / 4, y + 5));       // top left
+            Assert.Equal((0, 255, 0, 255), Pixel(page, x + 3 * width / 4, y + 5));
+            Assert.Equal((0, 0, 255, 255), Pixel(page, x + width / 4, y + 15));
+            Assert.Equal((255, 255, 0, 255), Pixel(page, x + 3 * width / 4, y + 15));
+        }
+        Assert.Equal((0, 0, 0, 255), Pixel(page, 40, 40));                           // the inline image: one black pixel
+        Assert.Equal((255, 255, 255, 255), Pixel(page, 55, 40));
+    }
+
+    [Fact]
     public void HiddenLayersAndAnnotations()
     {
         PdfLayer? hidden = null;

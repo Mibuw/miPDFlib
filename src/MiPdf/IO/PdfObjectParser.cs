@@ -16,6 +16,12 @@ internal sealed class PdfObjectParser
 
     public PdfLexer Lexer { get; }
 
+    /// <summary>
+    /// False for content streams, which have no indirect references: an integer is then not followed up to see
+    /// whether it begins a reference ("12 0 R").
+    /// </summary>
+    public bool AllowReferences { get; init; } = true;
+
     /// <summary>Parses the next object. Returns null at end of data or when a non-object keyword is found.</summary>
     public PdfObject? ParseObject()
     {
@@ -30,7 +36,7 @@ internal sealed class PdfObjectParser
         switch (Lexer.Kind)
         {
             case TokenKind.Integer:
-                return ParseIntegerOrReference();
+                return AllowReferences ? ParseIntegerOrReference() : new PdfNumber(Lexer.IntValue);
             case TokenKind.Real:
                 return new PdfNumber(Lexer.RealValue);
             case TokenKind.String:

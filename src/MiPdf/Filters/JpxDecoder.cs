@@ -167,7 +167,8 @@ internal static class JpxDecoder
                     var source = image.Channels[component];
                     var target = new int[source.Length];
                     var p = palette[column];
-                    for (int i = 0; i < source.Length; i++) target[i] = p[Math.Clamp(source[i], 0, p.Length - 1)];
+                    if (p.Length > 0)
+                        for (int i = 0; i < source.Length; i++) target[i] = p[Math.Clamp(source[i], 0, p.Length - 1)];
                     channels.Add(target);
                     precision.Add(paletteDepth![column]);
                 }

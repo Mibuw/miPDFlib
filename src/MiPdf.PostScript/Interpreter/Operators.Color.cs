@@ -343,25 +343,25 @@ internal sealed partial class PsInterpreter
         if (space.Family == PsColorFamily.CIEBasedA)
         {
             var range = CieNumbers(d, "RangeA", 2, 0, 1);
-            double a = Decode(d, "DecodeA", 0, Math.Clamp(C(0), range[0], range[1]));
+            double a = Decode(d, "DecodeA", 0, global::MiPdf.Graphics.Numeric.Clamp(C(0), range[0], range[1]));
             var matrix = CieMatrix(d, "MatrixA", 3, new double[] { 1, 1, 1 });
             (l, m, n) = (a * matrix[0], a * matrix[1], a * matrix[2]);
         }
         else
         {
             var range = CieNumbers(d, "RangeABC", 6, 0, 1);
-            double a = Decode(d, "DecodeABC", 0, Math.Clamp(C(0), range[0], range[1]));
-            double b = Decode(d, "DecodeABC", 1, Math.Clamp(C(1), range[2], range[3]));
-            double cc = Decode(d, "DecodeABC", 2, Math.Clamp(C(2), range[4], range[5]));
+            double a = Decode(d, "DecodeABC", 0, global::MiPdf.Graphics.Numeric.Clamp(C(0), range[0], range[1]));
+            double b = Decode(d, "DecodeABC", 1, global::MiPdf.Graphics.Numeric.Clamp(C(1), range[2], range[3]));
+            double cc = Decode(d, "DecodeABC", 2, global::MiPdf.Graphics.Numeric.Clamp(C(2), range[4], range[5]));
             var matrix = CieMatrix(d, "MatrixABC", 9, new double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
             l = a * matrix[0] + b * matrix[3] + cc * matrix[6];
             m = a * matrix[1] + b * matrix[4] + cc * matrix[7];
             n = a * matrix[2] + b * matrix[5] + cc * matrix[8];
         }
         var rangeLmn = CieNumbers(d, "RangeLMN", 6, 0, 1);
-        l = Decode(d, "DecodeLMN", 0, Math.Clamp(l, rangeLmn[0], rangeLmn[1]));
-        m = Decode(d, "DecodeLMN", 1, Math.Clamp(m, rangeLmn[2], rangeLmn[3]));
-        n = Decode(d, "DecodeLMN", 2, Math.Clamp(n, rangeLmn[4], rangeLmn[5]));
+        l = Decode(d, "DecodeLMN", 0, global::MiPdf.Graphics.Numeric.Clamp(l, rangeLmn[0], rangeLmn[1]));
+        m = Decode(d, "DecodeLMN", 1, global::MiPdf.Graphics.Numeric.Clamp(m, rangeLmn[2], rangeLmn[3]));
+        n = Decode(d, "DecodeLMN", 2, global::MiPdf.Graphics.Numeric.Clamp(n, rangeLmn[4], rangeLmn[5]));
         var lmn = CieMatrix(d, "MatrixLMN", 9, new double[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
         double x = l * lmn[0] + m * lmn[3] + n * lmn[6];
         double y = l * lmn[1] + m * lmn[4] + n * lmn[7];

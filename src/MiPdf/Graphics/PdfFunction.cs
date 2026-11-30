@@ -72,7 +72,9 @@ internal abstract class PdfFunction
         return Load(value);
     }
 
-    protected virtual bool Validate() => Inputs >= 1 && Outputs >= 1 && Outputs <= 32;
+    // a domain or range whose bounds are the wrong way round (or not finite) makes the function invalid
+    protected virtual bool Validate() =>
+        Inputs >= 1 && Outputs >= 1 && Outputs <= 32 && Numeric.AreOrderedPairs(Domain) && (Range == null || Numeric.AreOrderedPairs(Range));
 
     protected static double[] Numbers(PdfArray? array) =>
         array?.Select(v => (v.Resolve() as PdfNumber)?.Value ?? 0).ToArray() ?? Array.Empty<double>();
@@ -128,7 +130,7 @@ internal abstract class PdfFunction
             return f;
         }
 
-        protected override bool Validate() => base.Validate() && _size.Length == Inputs && Inputs <= 8;
+        protected override bool Validate() => base.Validate() && _size.Length == Inputs && Inputs <= 8 && Array.TrueForAll(_size, s => s >= 1);
 
         protected override void Compute(ReadOnlySpan<double> x, Span<double> output)
         {

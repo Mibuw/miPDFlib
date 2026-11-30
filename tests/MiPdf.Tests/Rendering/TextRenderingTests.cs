@@ -149,6 +149,38 @@ public class TextRenderingTests
     }
 
     [Fact]
+    public void GlyphsShownAgainAndAgainAreDrawnWhereTheyStand()
+    {
+        // 20 pt: squares of 10 pt, 12 pt apart (a glyph in one size is flattened once and moved from then on);
+        // another one behind a clip that leaves nothing of it
+        var page = RenderText(CffFontDict(), "BT /F1 20 Tf 10 10 Td (AAA) Tj 0 30 Td (A) Tj ET q 0 0 5 5 re W n BT /F1 20 Tf 100 60 Td (A) Tj ET Q");
+        foreach (int left in new[] { 10, 22, 34 })
+        {
+            Assert.Equal(Black, Pixel(page, left + 5, 100 - 15));
+            Assert.Equal(White, Pixel(page, left + 10, 100 - 15)); // the gap of 2 pt after each square
+        }
+        Assert.Equal(Black, Pixel(page, 15, 100 - 45));
+        Assert.Equal(White, Pixel(page, 27, 100 - 45));
+        Assert.Equal(White, Pixel(page, 105, 100 - 65));
+        // half a pixel further right: the same square, its edges shared between two pixels
+        var shifted = RenderText(CffFontDict(), "BT /F1 20 Tf 10.5 10 Td (A) Tj ET");
+        Assert.InRange(Pixel(shifted, 10, 100 - 15).R, 120, 135);
+        Assert.Equal(Black, Pixel(shifted, 15, 100 - 15));
+        Assert.InRange(Pixel(shifted, 20, 100 - 15).R, 120, 135);
+    }
+
+    [Fact]
+    public void GlyphsLargerThanThePageAreDrawn()
+    {
+        // 2000 pt: the square spans 1000 pt and covers the page; the triangle after it lies beside the page
+        var page = RenderText(CffFontDict(), "BT /F1 2000 Tf -100 -100 Td (AB) Tj ET");
+        Assert.DoesNotContain(page.Rgba, b => b is > 0 and < 255);
+        Assert.Equal(Black, Pixel(page, 100, 50));
+        Assert.Equal(Black, Pixel(page, 0, 0));
+        Assert.Equal(Black, Pixel(page, 199, 99));
+    }
+
+    [Fact]
     public void TextStateAndRenderingModes()
     {
         var font = Type1Font();

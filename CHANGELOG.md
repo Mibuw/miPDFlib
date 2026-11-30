@@ -14,6 +14,40 @@
   embedded font program (OS/2 or head table, Type 1 and CFF weight and italic angle).
 - Layout analysis: a bold line in the size of the running text that is a row of three cells or more (a table head) or
   ends with an amount ("Total 18,08") is no heading.
+- Rendering is two to five times as fast and allocates a sixth of the memory. Measured per page at 72 dpi: arXiv papers
+  81 → 33 ms, ZUGFeRD invoices 20 → 9 ms, IRS forms 39 → 19 ms; at 110 dpi a mixed set of 400 pages 167 → 31 ms. A clip
+  costs time and memory for its own region instead of for the whole page, nothing outside of the clip is rasterized,
+  rectangles take a shortcut in the rasterizer, a glyph in one size is flattened once per page, and an image drawn
+  several times on a page is decoded once (a page with two photos drawn 216 times each: 5.8 → 0.14 s). The 400 pages
+  come out the same pixel for pixel at 72 dpi; at 110 dpi a few pixels on 13 of them differ by one of the sixteen
+  coverage steps of a row (glyph edges that lie exactly on a sampling line).
+- Content streams are parsed with a third less memory (operators and plain names are not allocated again for every
+  token, numbers are not looked at as possible references); text extraction, layout analysis and the path API are 2 to
+  10 % faster.
+- Hardening after a stress test with about 170,000 mutated documents (bytes, stream contents and dictionary entries of
+  sample documents changed; about 35 operations on each result, from opening to rendering, signature validation,
+  saving and redacting):
+  - A CFF font whose accented character has itself as its base or accent no longer ends the process with a stack
+    overflow.
+  - TrueType fonts: a composite glyph that contains itself is drawn without that part, and at most 128 parts over all
+    levels are drawn; a glyph that claims more points than it has bytes is not drawn. A page of text in such a font
+    took half a minute and gigabytes of memory to render.
+  - Curves that reach far beyond the page are flattened only where they can be seen, and curves outside of the clip
+    not at all.
+  - Rendering: an operator that fails on damaged data is skipped with a `ContentDamaged` diagnostic, as viewers do
+    (a `PdfException` after 1,000 of them); nothing but a `PdfException` leaves the renderer.
+  - Rendering: clip paths and fills with coordinates beyond the range of pixel numbers no longer depend on the
+    runtime (on .NET 8 nothing was drawn after such a clip).
+  - `/W` arrays of composite fonts that repeat their ranges over and over (each range of three numbers gives up to
+    65,536 widths) are not read to the end; text extraction took a second per page and font.
+  - The ALTO, PAGE, hOCR and XFDF exports and the XMP metadata written on saving replace characters XML 1.0 does not
+    allow (control characters, lone surrogates) by U+FFFD instead of failing with an exception of the XML writer.
+  - Functions, Lab color spaces and PostScript color ranges with bounds the wrong way round no longer raise an
+    `ArgumentException`: such a function is invalid, the other bounds are swapped.
+  - Flate data the native library rejects with an error of its own (a preset dictionary) is damaged data with a
+    `StreamDamaged` diagnostic instead of an `IOException`.
+  - Signature validation: a signature without `/Contents` is reported as invalid instead of raising a
+    `NullReferenceException`, and a signature that cannot be evaluated no longer stops the validation of the others.
 
 ## 1.5.2
 

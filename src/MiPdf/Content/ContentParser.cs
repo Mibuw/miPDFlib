@@ -6,7 +6,7 @@ namespace MiPdf.Content;
 /// <summary>An operator with its operands from a content stream.</summary>
 public sealed class ContentOperation
 {
-    internal ContentOperation(string op, List<PdfObject> operands)
+    internal ContentOperation(string op, PdfObject[] operands)
     {
         Operator = op;
         Operands = operands;
@@ -37,8 +37,9 @@ public static class ContentParser
     public static IEnumerable<ContentOperation> Parse(byte[] content, bool strict = false)
     {
         var lexer = new PdfLexer(content);
-        var parser = new PdfObjectParser(lexer);
-        var operands = new List<PdfObject>();
+        var parser = new PdfObjectParser(lexer) { AllowReferences = false };
+        // the operands are gathered in one list and handed out as an array of their number
+        var operands = new List<PdfObject>(8);
         while (lexer.Next())
         {
             if (lexer.Kind == TokenKind.Keyword)
@@ -49,10 +50,10 @@ public static class ContentParser
                     operands.Add(parser.ParseCurrent(0)!);
                     continue;
                 }
-                var operation = new ContentOperation(op, operands);
+                var operation = new ContentOperation(op, operands.Count == 0 ? Array.Empty<PdfObject>() : operands.ToArray());
+                operands.Clear();
                 if (op == "BI") operation.InlineImage = ReadInlineImage(lexer, parser);
                 yield return operation;
-                operands = new List<PdfObject>();
                 continue;
             }
             if (lexer.Kind is TokenKind.ArrayEnd or TokenKind.DictEnd or TokenKind.BraceOpen or TokenKind.BraceClose) continue;

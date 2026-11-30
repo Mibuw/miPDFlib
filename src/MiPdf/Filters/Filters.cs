@@ -51,8 +51,9 @@ internal static class FlateFilter
                 }
             }
         }
-        catch (InvalidDataException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
         {
+            // damaged data: InvalidDataException, or the ZLibException (an IOException) of the native library
             ok = false;
         }
         if (!ok)

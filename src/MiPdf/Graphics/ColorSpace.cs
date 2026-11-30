@@ -185,7 +185,7 @@ internal abstract class ColorSpace
         public override Rgb ToRgb(ReadOnlySpan<double> c)
         {
             // CIE L*a*b* (D50 white point assumed) to sRGB
-            double a = Math.Clamp(c[1], _range[0], _range[1]), bb = Math.Clamp(c[2], _range[2], _range[3]);
+            double a = Numeric.Clamp(c[1], _range[0], _range[1]), bb = Numeric.Clamp(c[2], _range[2], _range[3]);
             double fy = (c[0] + 16) / 116, fx = fy + a / 500, fz = fy - bb / 200;
             static double F(double t) => t > 6.0 / 29 ? t * t * t : 3 * (6.0 / 29) * (6.0 / 29) * (t - 4.0 / 29);
             double x = 0.9642 * F(fx), y = F(fy), z = 0.8249 * F(fz);

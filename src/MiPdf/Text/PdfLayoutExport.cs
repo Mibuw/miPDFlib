@@ -369,7 +369,7 @@ public static class PdfLayoutExport
                     {
                         word++;
                         sb.Append($"<span class=\"ocrx_word\" id=\"word_{word}\" title=\"{Box(w.Bounds, box)}; x_wconf 100; x_fsize {N(w.FontSize)}\">")
-                          .Append(WebUtility.HtmlEncode(w.Text)).Append("</span> ");
+                          .Append(WebUtility.HtmlEncode(XmlText.Clean(w.Text))).Append("</span> ");
                     }
                     sb.Append("</span>\n");
                 }
@@ -435,7 +435,7 @@ public static class PdfLayoutExport
             {
                 x.WriteStartElement("TextStyle", ns);
                 x.WriteAttributeString("ID", id);
-                x.WriteAttributeString("FONTFAMILY", font.Length > 0 ? font : "unknown");
+                x.WriteAttributeString("FONTFAMILY", font.Length > 0 ? XmlText.Clean(font) : "unknown");
                 x.WriteAttributeString("FONTSIZE", N(size));
                 if (bold) x.WriteAttributeString("FONTSTYLE", "bold");
                 x.WriteEndElement();
@@ -505,7 +505,7 @@ public static class PdfLayoutExport
                                 x.WriteAttributeString("ID", $"STRING{++wordId}");
                                 Position(w.Bounds);
                                 x.WriteAttributeString("STYLEREFS", styles[(w.FontName, w.FontSize, b.IsBold)]);
-                                x.WriteAttributeString("CONTENT", w.Text);
+                                x.WriteAttributeString("CONTENT", XmlText.Clean(w.Text));
                                 x.WriteEndElement();
                             }
                             x.WriteEndElement();
@@ -578,7 +578,7 @@ public static class PdfLayoutExport
             x.WriteEndElement();
 
             x.WriteStartElement("Page", ns);
-            x.WriteAttributeString("imageFilename", options.ImageFileName(page.PageNumber));
+            x.WriteAttributeString("imageFilename", XmlText.Clean(options.ImageFileName(page.PageNumber)));
             x.WriteAttributeString("imageWidth", I(Math.Ceiling(box.Width * scale)));
             x.WriteAttributeString("imageHeight", I(Math.Ceiling(box.Height * scale)));
             x.WriteAttributeString("imageXResolution", N(options.Resolution));
@@ -713,7 +713,7 @@ public static class PdfLayoutExport
             void Equiv(string text)
             {
                 x.WriteStartElement("TextEquiv", ns);
-                x.WriteElementString("Unicode", ns, text);
+                x.WriteElementString("Unicode", ns, XmlText.Clean(text));
                 x.WriteEndElement();
             }
 

@@ -180,9 +180,20 @@ internal sealed class SfntFont
     {
         if (Cff != null) return Cff.GetOutline(glyph);
         var path = new PathGeometry();
-        AddGlyph(path, glyph, Graphics.Matrix.Identity, 0);
+        int components = MaxComponents;
+        Span<int> within = stackalloc int[MaxCompositeDepth + 2];
+        AddGlyph(path, glyph, Graphics.Matrix.Identity, 0, ref components, within);
         return path;
     }
+
+    /// <summary>
+    /// The glyphs a composite glyph is put together from at most, over all of its levels. Fonts use a handful (the
+    /// most in a survey of some hundred fonts: 27, on three levels at most); in a damaged font composite glyphs refer
+    /// to composite glyphs again and again, and the levels allowed would multiply into millions of parts.
+    /// </summary>
+    private const int MaxComponents = 128;
+
+    private const int MaxCompositeDepth = 8;
 
     private bool TryGetGlyphRange(int glyph, out int start, out int end)
     {
@@ -201,12 +212,16 @@ internal sealed class SfntFont
         return end > start && end <= glyf.Offset + glyf.Length;
     }
 
-    private void AddGlyph(PathGeometry path, int glyph, Graphics.Matrix matrix, int depth)
+    private void AddGlyph(PathGeometry path, int glyph, Graphics.Matrix matrix, int depth, ref int components, Span<int> within)
     {
-        if (depth > 8 || !TryGetGlyphRange(glyph, out int start, out int end)) return;
+        if (depth > MaxCompositeDepth || !TryGetGlyphRange(glyph, out int start, out int end)) return;
+        // a glyph that is a part of itself (directly or through its parts) is damaged: the part is left out
+        for (int i = 0; i < depth; i++)
+            if (within[i] == glyph) return;
+        within[depth] = glyph;
         int contours = S16(start);
         if (contours >= 0) AddSimpleGlyph(path, start, end, contours, matrix);
-        else AddCompositeGlyph(path, start + 10, end, matrix, depth);
+        else AddCompositeGlyph(path, start + 10, end, matrix, depth, ref components, within);
     }
 
     private void AddSimpleGlyph(PathGeometry path, int start, int end, int contours, Graphics.Matrix matrix)
@@ -216,7 +231,8 @@ internal sealed class SfntFont
         for (int i = 0; i < contours; i++) endPoints[i] = U16(p + 2 * i);
         p += 2 * contours;
         int points = contours > 0 ? endPoints[^1] + 1 : 0;
-        if (points <= 0 || points > 65536) return;
+        // every point takes at least a byte of the glyph's data; a glyph that claims more is damaged
+        if (points <= 0 || points > 65536 || points > end - start) return;
         p += 2 + U16(p); // instructions
         var flags = new byte[points];
         for (int i = 0; i < points && p < end;)
@@ -301,10 +317,11 @@ internal sealed class SfntFont
     private static void Quad(PathGeometry path, (double X, double Y) p0, (double X, double Y) c, (double X, double Y) p1) =>
         path.CurveTo(p0.X + 2.0 / 3 * (c.X - p0.X), p0.Y + 2.0 / 3 * (c.Y - p0.Y), p1.X + 2.0 / 3 * (c.X - p1.X), p1.Y + 2.0 / 3 * (c.Y - p1.Y), p1.X, p1.Y);
 
-    private void AddCompositeGlyph(PathGeometry path, int p, int end, Graphics.Matrix matrix, int depth)
+    private void AddCompositeGlyph(PathGeometry path, int p, int end, Graphics.Matrix matrix, int depth, ref int components, Span<int> within)
     {
         while (p + 4 <= end)
         {
+            if (--components < 0) return;
             int flags = U16(p), glyph = U16(p + 2);
             p += 4;
             double dx, dy;
@@ -316,7 +333,7 @@ internal sealed class SfntFont
             else if ((flags & 0x80) != 0) { a = F2Dot14(p); b = F2Dot14(p + 2); c = F2Dot14(p + 4); d = F2Dot14(p + 6); p += 8; }
             // flag 2: offsets are x/y values (point matching is not supported)
             var component = new Graphics.Matrix(a, b, c, d, (flags & 2) != 0 ? dx : 0, (flags & 2) != 0 ? dy : 0);
-            AddGlyph(path, glyph, component.Multiply(matrix), depth + 1);
+            AddGlyph(path, glyph, component.Multiply(matrix), depth + 1, ref components, within);
             if ((flags & 0x20) == 0) break;
         }
     }

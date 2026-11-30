@@ -119,7 +119,8 @@ public static class XmpMetadata
     public static byte[] Create(PdfDocumentInfo info, PdfAConformance? conformance, PdfUAConformance? ua, string? language,
         IEnumerable<XmpExtensionSchema> extensions)
     {
-        static string E(string s) => SecurityElement.Escape(s);
+        // characters XML does not allow (a control character in a title) are replaced
+        static string E(string s) => SecurityElement.Escape(Text.XmlText.Clean(s));
         static string D(DateTimeOffset d) => d.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
         var schemas = extensions.ToList();
         if (ua is { } uaConformance) schemas.Insert(0, PdfUASchema(uaConformance));
@@ -263,6 +264,7 @@ public static class XmpMetadata
         void Set(XNamespace ns, string prefix, string name, string value)
         {
             changed = true;
+            value = Text.XmlText.Clean(value);
             var element = document.Descendants(ns + name).FirstOrDefault();
             if (element != null && !element.HasElements)
             {
@@ -292,6 +294,7 @@ public static class XmpMetadata
         void SetList(XNamespace ns, string prefix, string name, string container, string value)
         {
             changed = true;
+            value = Text.XmlText.Clean(value);
             foreach (var attribute in document.Descendants(Rdf + "Description").Attributes(ns + name).ToList()) attribute.Remove();
             var element = document.Descendants(ns + name).FirstOrDefault();
             if (element == null)

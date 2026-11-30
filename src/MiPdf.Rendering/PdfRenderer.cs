@@ -77,6 +77,18 @@ public static class PdfRenderer
         ArgumentNullException.ThrowIfNull(page);
         options ??= new PdfRenderOptions();
         if (!(options.Dpi > 0) || options.Dpi > 10_000) throw new ArgumentOutOfRangeException(nameof(options), "Dpi must be between 0 and 10000.");
+        try
+        {
+            return RenderPage(page, options);
+        }
+        catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
+        {
+            throw new PdfException("Rendering failed (damaged content): " + ex.Message, ex);
+        }
+    }
+
+    private static RenderedPage RenderPage(PdfPage page, PdfRenderOptions options)
+    {
         var crop = page.CropBox;
         double userUnit = page.Dictionary.GetDouble(PdfName.Get("UserUnit"), 1);
         double scale = options.Dpi / 72 * (userUnit > 0 ? userUnit : 1);
@@ -102,7 +114,7 @@ public static class PdfRenderer
         var surface = new Surface(width, height, null);
         var renderer = new ContentRenderer(surface, page.Document);
         page.Document.PrepareFontsForReading();
-        renderer.Render(page.GetContentBytes(), page.GetInheritable(PdfName.Resources) as PdfDictionary, matrix, null);
+        renderer.Render(page.GetContentBytes(), page.GetInheritable(PdfName.Resources) as PdfDictionary, matrix);
         if (options.RenderAnnotations) RenderAnnotations(page, renderer, matrix, options);
         if (background is { } paper) Flatten(surface.Pixels, paper);
         return new RenderedPage(width, height, surface.Pixels, background != null);

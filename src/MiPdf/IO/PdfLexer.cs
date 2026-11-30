@@ -222,11 +222,42 @@ internal sealed class PdfLexer
         while (Position < _end && IsRegular(_data[Position])) Position++;
         if (Position == start) Position++; // unexpected delimiter; consume it
         Kind = TokenKind.Keyword;
-        Text = Encoding.Latin1.GetString(_data, start, Position - start);
+        int length = Position - start;
+        // the operators of content streams and the keywords of files are not allocated again for every token
+        Text = length <= 3 && ShortKeywords.TryGetValue(Pack(_data[start], length > 1 ? _data[start + 1] : (byte)0, length > 2 ? _data[start + 2] : (byte)0, length), out var known)
+            ? known
+            : Encoding.Latin1.GetString(_data, start, length);
+    }
+
+    private static int Pack(byte b0, byte b1, byte b2, int length) => b0 | b1 << 8 | b2 << 16 | length << 24;
+
+    private static readonly Dictionary<int, string> ShortKeywords = BuildShortKeywords();
+
+    private static Dictionary<int, string> BuildShortKeywords()
+    {
+        var result = new Dictionary<int, string>();
+        string[] keywords =
+        {
+            "b", "B", "b*", "B*", "BDC", "BI", "BMC", "BT", "BX", "c", "cm", "CS", "cs", "d", "d0", "d1", "Do", "DP", "EI", "EMC", "ET", "EX", "f", "F", "f*", "G", "g", "gs",
+            "h", "i", "ID", "j", "J", "K", "k", "l", "m", "M", "MP", "n", "q", "Q", "re", "RG", "rg", "ri", "s", "S", "SC", "sc", "SCN", "scn", "sh", "T*", "Tc", "Td", "TD", "Tf",
+            "Tj", "TJ", "TL", "Tm", "Tr", "Ts", "Tw", "Tz", "v", "w", "W", "W*", "y", "'", "\"", "R", "obj",
+        };
+        foreach (var k in keywords) result[Pack((byte)k[0], k.Length > 1 ? (byte)k[1] : (byte)0, k.Length > 2 ? (byte)k[2] : (byte)0, k.Length)] = k;
+        return result;
     }
 
     private void ReadName()
     {
+        // the usual case: plain ASCII without escapes ("/F1", "/GS0"), read without a buffer
+        int scan = Position;
+        while (scan < _end && IsRegular(_data[scan]) && _data[scan] != '#' && _data[scan] < 0x80) scan++;
+        if (scan >= _end || !IsRegular(_data[scan]))
+        {
+            Kind = TokenKind.Name;
+            Text = Encoding.ASCII.GetString(_data, Position, scan - Position);
+            Position = scan;
+            return;
+        }
         var buffer = new List<byte>(16);
         while (Position < _end && IsRegular(_data[Position]))
         {

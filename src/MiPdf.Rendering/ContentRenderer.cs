@@ -36,11 +36,31 @@ internal sealed class ContentRenderer
         _document = document;
     }
 
+    /// <summary>
+    /// The clip of a graphics state: a rectangle of device pixels (inclusive bounds, empty when X1 is below X0) and
+    /// the share of each of its pixels that lies inside. Nothing is painted outside of the rectangle, so a clip costs
+    /// memory and time for its own region only, not for the page.
+    /// </summary>
+    private sealed class ClipRegion(int x0, int y0, int x1, int y1, byte[]? mask)
+    {
+        public static readonly ClipRegion Nothing = new(0, 0, -1, -1, null);
+
+        public readonly int X0 = x0, Y0 = y0, X1 = x1, Y1 = y1;
+
+        /// <summary>One value per pixel of the rectangle, row by row (0 outside, 255 inside); null if all of them are inside.</summary>
+        public readonly byte[]? Mask = mask;
+
+        public (int X0, int Y0, int X1, int Y1) Bounds => (X0, Y0, X1, Y1);
+
+        /// <summary>Where a pixel row starts in <see cref="Mask"/>, less X0: the column is added to it.</summary>
+        public int RowStart(int y) => (y - Y0) * (X1 - X0 + 1) - X0;
+    }
+
     private sealed class GraphicsState
     {
         public Matrix Ctm;
-        public byte[]? Clip;
-        public (int X0, int Y0, int X1, int Y1)? ClipBounds; // device pixels covered by Clip (inclusive)
+        public ClipRegion? Clip;
+        public (int X0, int Y0, int X1, int Y1)? ClipBounds => Clip?.Bounds; // device pixels the clip leaves (inclusive)
         public ColorSpace FillSpace = ColorSpace.Gray, StrokeSpace = ColorSpace.Gray;
         public double[] FillColor = { 0 }, StrokeColor = { 0 };
         public double LineWidth = 1, MiterLimit = 10, DashPhase;
@@ -48,7 +68,7 @@ internal sealed class ContentRenderer
         public double[] Dash = Array.Empty<double>();
         public double FillAlpha = 1, StrokeAlpha = 1;
         public BlendMode BlendMode;
-        public byte[]? SoftMask;          // per device pixel, like Clip
+        public byte[]? SoftMask;          // per device pixel of the surface
         public PdfDictionary? FillPattern, StrokePattern;
         public Matrix BaseCtm;            // the default space of the content stream (pattern space parent)
         public PdfDictionary? Resources;  // of the content stream (for shading color spaces)
@@ -67,8 +87,8 @@ internal sealed class ContentRenderer
         private static double[] Pad(double[] values, int n) => values.Length >= n ? values : values.Concat(new double[n - values.Length]).ToArray();
     }
 
-    public void Render(byte[] content, PdfDictionary? resources, Matrix ctm, byte[]? clip) =>
-        Render(content, resources, new GraphicsState { Ctm = ctm, BaseCtm = ctm, Clip = clip }, 0);
+    public void Render(byte[] content, PdfDictionary? resources, Matrix ctm) =>
+        Render(content, resources, new GraphicsState { Ctm = ctm, BaseCtm = ctm }, 0);
 
     /// <summary>Renders a form XObject (e.g. an annotation appearance) with <paramref name="ctm"/> as the current matrix.</summary>
     public void RenderForm(PdfStream form, PdfDictionary? resources, Matrix ctm) =>
@@ -93,6 +113,9 @@ internal sealed class ContentRenderer
         }
     }
 
+    private const int MaxFailedOperations = 1000;
+    private int _failedOperations;
+
     private void RenderOperators(byte[] content, PdfDictionary? resources, GraphicsState gs, int depth)
     {
         gs.Resources = resources;
@@ -107,216 +130,226 @@ internal sealed class ContentRenderer
         foreach (var op in ContentParser.Parse(content))
         {
             var o = op.Operands;
-            switch (op.Operator)
+            // an operation that fails on damaged data is skipped, as viewers do; the page is drawn as far as it can be
+            try
             {
-                // graphics state
-                case "q":
-                    if (stack.Count < 256) stack.Push(gs.Clone());
-                    break;
-                case "Q":
-                    if (stack.Count > 0) gs = stack.Pop();
-                    break;
-                case "cm":
-                    if (o.Count >= 6) gs.Ctm = M(o).Multiply(gs.Ctm);
-                    break;
-                case "w":
-                    gs.LineWidth = N(o, 0);
-                    break;
-                case "J":
-                    gs.LineCap = (int)N(o, 0);
-                    break;
-                case "j":
-                    gs.LineJoin = (int)N(o, 0);
-                    break;
-                case "M":
-                    gs.MiterLimit = N(o, 0);
-                    break;
-                case "d":
-                    if (o.Count >= 2 && o[0] is PdfArray dash)
-                    {
-                        gs.Dash = dash.Select(v => (v.Resolve() as PdfNumber)?.Value ?? 0).ToArray();
-                        gs.DashPhase = N(o, 1);
-                    }
-                    break;
-                case "gs":
-                    if (o.Count >= 1 && o[0] is PdfName gsName && resources?.GetDictionary(PdfName.ExtGState)?.GetDictionary(gsName) is { } ext)
-                        ApplyExtGState(ext, gs);
-                    break;
-
-                // colors
-                case "CS":
-                    gs.StrokeSpace = ColorSpace.Resolve(o.Count > 0 ? o[0] : null, resources);
-                    gs.StrokeColor = gs.StrokeSpace.Initial;
-                    break;
-                case "cs":
-                    gs.FillSpace = ColorSpace.Resolve(o.Count > 0 ? o[0] : null, resources);
-                    gs.FillColor = gs.FillSpace.Initial;
-                    break;
-                case "SC" or "SCN":
-                    gs.StrokeColor = Numbers(o);
-                    gs.StrokePattern = gs.StrokeSpace.IsPattern ? PatternOf(o, resources) : null;
-                    break;
-                case "sc" or "scn":
-                    gs.FillColor = Numbers(o);
-                    gs.FillPattern = gs.FillSpace.IsPattern ? PatternOf(o, resources) : null;
-                    break;
-                case "G":
-                    (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Gray, Numbers(o));
-                    break;
-                case "g":
-                    (gs.FillSpace, gs.FillColor) = (ColorSpace.Gray, Numbers(o));
-                    break;
-                case "RG":
-                    (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Rgb, Numbers(o));
-                    break;
-                case "rg":
-                    (gs.FillSpace, gs.FillColor) = (ColorSpace.Rgb, Numbers(o));
-                    break;
-                case "K":
-                    (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Cmyk, Numbers(o));
-                    break;
-                case "k":
-                    (gs.FillSpace, gs.FillColor) = (ColorSpace.Cmyk, Numbers(o));
-                    break;
-
-                // path construction
-                case "m":
-                    path.MoveTo(N(o, 0), N(o, 1));
-                    break;
-                case "l":
-                    path.LineTo(N(o, 0), N(o, 1));
-                    break;
-                case "c":
-                    path.CurveTo(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 4), N(o, 5));
-                    break;
-                case "v":
-                    path.CurveTo(path.Current.X, path.Current.Y, N(o, 0), N(o, 1), N(o, 2), N(o, 3));
-                    break;
-                case "y":
-                    path.CurveTo(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 2), N(o, 3));
-                    break;
-                case "h":
-                    path.Close();
-                    break;
-                case "re":
-                    path.Rectangle(N(o, 0), N(o, 1), N(o, 2), N(o, 3));
-                    break;
-
-                // path painting
-                case "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*" or "n":
-                    string p = op.Operator;
-                    if (p is "s" or "b" or "b*") path.Close();
-                    if (hidden == 0)
-                    {
-                        if (p is "f" or "F" or "B" or "b") Fill(path, gs, evenOdd: false);
-                        else if (p is "f*" or "B*" or "b*") Fill(path, gs, evenOdd: true);
-                        if (p is "S" or "s" or "B" or "B*" or "b" or "b*") Stroke(path, gs);
-                    }
-                    if (pendingClip is { } rule) ApplyClip(path, gs, rule == 1);
-                    pendingClip = null;
-                    path.Clear();
-                    break;
-                case "W":
-                    pendingClip = 0;
-                    break;
-                case "W*":
-                    pendingClip = 1;
-                    break;
-
-                // shadings
-                case "sh":
-                    if (hidden == 0 && o.Count >= 1 && o[0] is PdfName shadingName
-                        && GetShading(resources?.GetDictionary(PdfName.Get("Shading"))?.Get(shadingName), resources) is { } shading)
-                        PaintShading(shading, gs);
-                    break;
-
-                // XObjects and images
-                case "Do":
-                    if (hidden > 0 || o.Count < 1 || o[0] is not PdfName name) break;
-                    if (resources?.GetDictionary(PdfName.XObject)?.GetStream(name) is { } xobject && !_document.IsHiddenContent(xobject[PdfName.Get("OC")]))
-                    {
-                        if (xobject.GetName(PdfName.Subtype)?.Value == "Form") DrawForm(xobject, resources, gs, depth);
-                        else if (xobject.GetName(PdfName.Subtype)?.Value == "Image") DrawImage(xobject, gs);
-                    }
-                    break;
-                case "BI":
-                    if (hidden == 0 && op.InlineImage is { } inline) DrawImage(GraphicsWalker.ExpandInline(inline), gs);
-                    break;
-
-                // text
-                case "BT":
-                    tm = tlm = Matrix.Identity;
-                    textClip = null;
-                    break;
-                case "ET":
-                    if (textClip != null) ApplyClip(textClip, gs, evenOdd: false);
-                    textClip = null;
-                    break;
-                case "Tf":
-                    if (o.Count >= 2 && o[0] is PdfName fontName)
-                    {
-                        gs.Font = resources?.GetDictionary(PdfName.Font)?.GetDictionary(fontName);
-                        gs.FontSize = N(o, 1);
-                    }
-                    break;
-                case "Tc": gs.CharSpacing = N(o, 0); break;
-                case "Tw": gs.WordSpacing = N(o, 0); break;
-                case "Tz": gs.HorizontalScale = N(o, 0) / 100; break;
-                case "TL": gs.Leading = N(o, 0); break;
-                case "Ts": gs.Rise = N(o, 0); break;
-                case "Tr": gs.RenderMode = (int)N(o, 0); break;
-                case "Td":
-                    tm = tlm = Matrix.Translate(N(o, 0), N(o, 1)).Multiply(tlm);
-                    break;
-                case "TD":
-                    gs.Leading = -N(o, 1);
-                    tm = tlm = Matrix.Translate(N(o, 0), N(o, 1)).Multiply(tlm);
-                    break;
-                case "Tm":
-                    if (o.Count >= 6) tm = tlm = M(o);
-                    break;
-                case "T*":
-                    tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
-                    break;
-                case "Tj":
-                    if (o.Count >= 1 && o[0] is PdfString text) ShowText(text.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
-                    break;
-                case "'":
-                    tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
-                    if (o.Count >= 1 && o[^1] is PdfString text1) ShowText(text1.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
-                    break;
-                case "\"":
-                    if (o.Count >= 3)
-                    {
-                        gs.WordSpacing = N(o, 0);
-                        gs.CharSpacing = N(o, 1);
-                    }
-                    tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
-                    if (o.Count >= 1 && o[^1] is PdfString text2) ShowText(text2.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
-                    break;
-                case "TJ":
-                    if (o.Count >= 1 && o[0] is PdfArray parts)
-                        foreach (var part in parts)
+                switch (op.Operator)
+                {
+                    // graphics state
+                    case "q":
+                        if (stack.Count < 256) stack.Push(gs.Clone());
+                        break;
+                    case "Q":
+                        if (stack.Count > 0) gs = stack.Pop();
+                        break;
+                    case "cm":
+                        if (o.Count >= 6) gs.Ctm = M(o).Multiply(gs.Ctm);
+                        break;
+                    case "w":
+                        gs.LineWidth = N(o, 0);
+                        break;
+                    case "J":
+                        gs.LineCap = (int)N(o, 0);
+                        break;
+                    case "j":
+                        gs.LineJoin = (int)N(o, 0);
+                        break;
+                    case "M":
+                        gs.MiterLimit = N(o, 0);
+                        break;
+                    case "d":
+                        if (o.Count >= 2 && o[0] is PdfArray dash)
                         {
-                            if (part is PdfString piece) ShowText(piece.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
-                            else if (part is PdfNumber adjust)
-                                tm = Matrix.Translate(-adjust.Value / 1000 * gs.FontSize * gs.HorizontalScale, 0).Multiply(tm);
+                            gs.Dash = dash.Select(v => (v.Resolve() as PdfNumber)?.Value ?? 0).ToArray();
+                            gs.DashPhase = N(o, 1);
                         }
-                    break;
+                        break;
+                    case "gs":
+                        if (o.Count >= 1 && o[0] is PdfName gsName && resources?.GetDictionary(PdfName.ExtGState)?.GetDictionary(gsName) is { } ext)
+                            ApplyExtGState(ext, gs);
+                        break;
 
-                // optional content
-                case "BMC":
-                    marked.Push(false);
-                    break;
-                case "BDC":
-                    bool hides = o.Count >= 2 && o[0] is PdfName { Value: "OC" } && o[1] is PdfName property
-                        && _document.IsHiddenContent(resources?.GetDictionary(PdfName.Get("Properties"))?[property]);
-                    marked.Push(hides);
-                    if (hides) hidden++;
-                    break;
-                case "EMC":
-                    if (marked.Count > 0 && marked.Pop()) hidden--;
-                    break;
+                    // colors
+                    case "CS":
+                        gs.StrokeSpace = ColorSpace.Resolve(o.Count > 0 ? o[0] : null, resources);
+                        gs.StrokeColor = gs.StrokeSpace.Initial;
+                        break;
+                    case "cs":
+                        gs.FillSpace = ColorSpace.Resolve(o.Count > 0 ? o[0] : null, resources);
+                        gs.FillColor = gs.FillSpace.Initial;
+                        break;
+                    case "SC" or "SCN":
+                        gs.StrokeColor = Numbers(o);
+                        gs.StrokePattern = gs.StrokeSpace.IsPattern ? PatternOf(o, resources) : null;
+                        break;
+                    case "sc" or "scn":
+                        gs.FillColor = Numbers(o);
+                        gs.FillPattern = gs.FillSpace.IsPattern ? PatternOf(o, resources) : null;
+                        break;
+                    case "G":
+                        (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Gray, Numbers(o));
+                        break;
+                    case "g":
+                        (gs.FillSpace, gs.FillColor) = (ColorSpace.Gray, Numbers(o));
+                        break;
+                    case "RG":
+                        (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Rgb, Numbers(o));
+                        break;
+                    case "rg":
+                        (gs.FillSpace, gs.FillColor) = (ColorSpace.Rgb, Numbers(o));
+                        break;
+                    case "K":
+                        (gs.StrokeSpace, gs.StrokeColor) = (ColorSpace.Cmyk, Numbers(o));
+                        break;
+                    case "k":
+                        (gs.FillSpace, gs.FillColor) = (ColorSpace.Cmyk, Numbers(o));
+                        break;
+
+                    // path construction
+                    case "m":
+                        path.MoveTo(N(o, 0), N(o, 1));
+                        break;
+                    case "l":
+                        path.LineTo(N(o, 0), N(o, 1));
+                        break;
+                    case "c":
+                        path.CurveTo(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 4), N(o, 5));
+                        break;
+                    case "v":
+                        path.CurveTo(path.Current.X, path.Current.Y, N(o, 0), N(o, 1), N(o, 2), N(o, 3));
+                        break;
+                    case "y":
+                        path.CurveTo(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 2), N(o, 3));
+                        break;
+                    case "h":
+                        path.Close();
+                        break;
+                    case "re":
+                        path.Rectangle(N(o, 0), N(o, 1), N(o, 2), N(o, 3));
+                        break;
+
+                    // path painting
+                    case "S" or "s" or "f" or "F" or "f*" or "B" or "B*" or "b" or "b*" or "n":
+                        string p = op.Operator;
+                        if (p is "s" or "b" or "b*") path.Close();
+                        if (hidden == 0)
+                        {
+                            if (p is "f" or "F" or "B" or "b") Fill(path, gs, evenOdd: false);
+                            else if (p is "f*" or "B*" or "b*") Fill(path, gs, evenOdd: true);
+                            if (p is "S" or "s" or "B" or "B*" or "b" or "b*") Stroke(path, gs);
+                        }
+                        if (pendingClip is { } rule) ApplyClip(path, gs, rule == 1);
+                        pendingClip = null;
+                        path.Clear();
+                        break;
+                    case "W":
+                        pendingClip = 0;
+                        break;
+                    case "W*":
+                        pendingClip = 1;
+                        break;
+
+                    // shadings
+                    case "sh":
+                        if (hidden == 0 && o.Count >= 1 && o[0] is PdfName shadingName
+                            && GetShading(resources?.GetDictionary(PdfName.Get("Shading"))?.Get(shadingName), resources) is { } shading)
+                            PaintShading(shading, gs);
+                        break;
+
+                    // XObjects and images
+                    case "Do":
+                        if (hidden > 0 || o.Count < 1 || o[0] is not PdfName name) break;
+                        if (resources?.GetDictionary(PdfName.XObject)?.GetStream(name) is { } xobject && !_document.IsHiddenContent(xobject[PdfName.Get("OC")]))
+                        {
+                            if (xobject.GetName(PdfName.Subtype)?.Value == "Form") DrawForm(xobject, resources, gs, depth);
+                            else if (xobject.GetName(PdfName.Subtype)?.Value == "Image") DrawImage(xobject, gs);
+                        }
+                        break;
+                    case "BI":
+                        if (hidden == 0 && op.InlineImage is { } inline) DrawImage(GraphicsWalker.ExpandInline(inline), gs, drawnOnce: true);
+                        break;
+
+                    // text
+                    case "BT":
+                        tm = tlm = Matrix.Identity;
+                        textClip = null;
+                        break;
+                    case "ET":
+                        if (textClip != null) ApplyClip(textClip, gs, evenOdd: false);
+                        textClip = null;
+                        break;
+                    case "Tf":
+                        if (o.Count >= 2 && o[0] is PdfName fontName)
+                        {
+                            gs.Font = resources?.GetDictionary(PdfName.Font)?.GetDictionary(fontName);
+                            gs.FontSize = N(o, 1);
+                        }
+                        break;
+                    case "Tc": gs.CharSpacing = N(o, 0); break;
+                    case "Tw": gs.WordSpacing = N(o, 0); break;
+                    case "Tz": gs.HorizontalScale = N(o, 0) / 100; break;
+                    case "TL": gs.Leading = N(o, 0); break;
+                    case "Ts": gs.Rise = N(o, 0); break;
+                    case "Tr": gs.RenderMode = (int)N(o, 0); break;
+                    case "Td":
+                        tm = tlm = Matrix.Translate(N(o, 0), N(o, 1)).Multiply(tlm);
+                        break;
+                    case "TD":
+                        gs.Leading = -N(o, 1);
+                        tm = tlm = Matrix.Translate(N(o, 0), N(o, 1)).Multiply(tlm);
+                        break;
+                    case "Tm":
+                        if (o.Count >= 6) tm = tlm = M(o);
+                        break;
+                    case "T*":
+                        tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
+                        break;
+                    case "Tj":
+                        if (o.Count >= 1 && o[0] is PdfString text) ShowText(text.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
+                        break;
+                    case "'":
+                        tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
+                        if (o.Count >= 1 && o[^1] is PdfString text1) ShowText(text1.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
+                        break;
+                    case "\"":
+                        if (o.Count >= 3)
+                        {
+                            gs.WordSpacing = N(o, 0);
+                            gs.CharSpacing = N(o, 1);
+                        }
+                        tm = tlm = Matrix.Translate(0, -gs.Leading).Multiply(tlm);
+                        if (o.Count >= 1 && o[^1] is PdfString text2) ShowText(text2.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
+                        break;
+                    case "TJ":
+                        if (o.Count >= 1 && o[0] is PdfArray parts)
+                            foreach (var part in parts)
+                            {
+                                if (part is PdfString piece) ShowText(piece.Bytes, gs, resources, ref tm, ref textClip, hidden > 0, depth);
+                                else if (part is PdfNumber adjust)
+                                    tm = Matrix.Translate(-adjust.Value / 1000 * gs.FontSize * gs.HorizontalScale, 0).Multiply(tm);
+                            }
+                        break;
+
+                    // optional content
+                    case "BMC":
+                        marked.Push(false);
+                        break;
+                    case "BDC":
+                        bool hides = o.Count >= 2 && o[0] is PdfName { Value: "OC" } && o[1] is PdfName property
+                            && _document.IsHiddenContent(resources?.GetDictionary(PdfName.Get("Properties"))?[property]);
+                        marked.Push(hides);
+                        if (hides) hidden++;
+                        break;
+                    case "EMC":
+                        if (marked.Count > 0 && marked.Pop()) hidden--;
+                        break;
+                }
+            }
+            catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
+            {
+                if (++_failedOperations == 1)
+                    DiagnosticContext.Warning(PdfDiagnosticCode.ContentDamaged, $"The operator {op.Operator} cannot be drawn ({ex.GetType().Name}: {ex.Message}); it is skipped.");
+                if (_failedOperations > MaxFailedOperations) throw new PdfException("Rendering stopped: too many operations of the content cannot be drawn.", ex);
             }
         }
     }
@@ -384,6 +417,10 @@ internal sealed class ContentRenderer
         bool clip = mode >= 4;
         var outlines = new PathGeometry();
         double scale = gs.FontSize * gs.HorizontalScale;
+        // filled text, the usual case: the glyphs go to the rasterizer as polygons, without a path in between
+        bool filled = paint && mode == 0 && font.Type3 == null;
+        var visible = filled ? Visible(gs) : null;
+        if (filled) _rasterizer.Clear();
         foreach (var glyph in font.Decoder.Decode(bytes))
         {
             // text space -> user space for this glyph
@@ -392,11 +429,21 @@ internal sealed class ContentRenderer
             {
                 if (paint) DrawType3Glyph(font, glyph, trm, gs, resources, depth);
             }
+            else if (filled)
+            {
+                if (visible is { } region && font.GetGlyph(glyph) is { IsEmpty: false } shape)
+                    AddGlyph(font, glyph.Cid >= 0 ? glyph.Cid : glyph.Code, shape, font.FontMatrix.Multiply(trm).Multiply(gs.Ctm), region);
+            }
             else if ((paint || clip) && font.GetGlyph(glyph) is { IsEmpty: false } outline)
                 AppendTransformed(outlines, outline, font.FontMatrix.Multiply(trm));
             double width = font.Advance?.Invoke(glyph) ?? glyph.Width;
             double advance = (width * gs.FontSize + gs.CharSpacing + (glyph.IsSingleByteSpace ? gs.WordSpacing : 0)) * gs.HorizontalScale;
             tm = Matrix.Translate(advance, 0).Multiply(tm);
+        }
+        if (filled)
+        {
+            PaintCoverage(evenOdd: false, gs, stroke: false);
+            return;
         }
         if (outlines.IsEmpty) return;
         if (paint)
@@ -409,6 +456,93 @@ internal sealed class ContentRenderer
             textClip ??= new PathGeometry();
             AppendTransformed(textClip, outlines, Matrix.Identity);
         }
+    }
+
+    // ------------------------------------------------------------------ glyph polygons
+
+    /// <summary>
+    /// A glyph as polygons in device pixels, apart from where it stands (its origin is 0, 0): a glyph in one size is
+    /// flattened once and only moved for every further time it is shown.
+    /// </summary>
+    private sealed class GlyphPolygons(double[][] contours, double minX, double minY, double maxX, double maxY)
+    {
+        /// <summary>Stands for a glyph that is flattened each time it is shown (see <see cref="MaxCachedGlyphExtent"/>).</summary>
+        public static readonly GlyphPolygons NotKept = new(Array.Empty<double[]>(), 0, 0, 0, 0);
+
+        public readonly double[][] Contours = contours; // x, y, x, y, ... of each closed contour
+        public readonly double MinX = minX, MinY = minY, MaxX = maxX, MaxY = maxY;
+    }
+
+    private readonly record struct GlyphKey(FontOutlines Font, int Glyph, double A, double B, double C, double D);
+
+    private readonly Dictionary<GlyphKey, GlyphPolygons> _glyphPolygons = new();
+    private long _glyphPolygonPoints;
+
+    /// <summary>
+    /// Glyphs larger than this many device pixels are not kept: they are rare, and their curves are flattened with the
+    /// visible region in view (a letter larger than the page, or the far-flung outline of a damaged font).
+    /// </summary>
+    private const double MaxCachedGlyphExtent = 512;
+
+    /// <summary>The points kept at most; beyond that the glyphs kept so far are dropped.</summary>
+    private const long MaxCachedGlyphPoints = 2_000_000;
+
+    /// <summary>Adds a glyph to the rasterizer: its outline (glyph space) with the matrix from glyph space to the device.</summary>
+    private void AddGlyph(FontOutlines font, int glyph, PathGeometry outline, Matrix matrix, (double MinX, double MinY, double MaxX, double MaxY) visible)
+    {
+        if (!double.IsFinite(matrix.A + matrix.B + matrix.C + matrix.D + matrix.E + matrix.F)) return;
+        var key = new GlyphKey(font, glyph, matrix.A, matrix.B, matrix.C, matrix.D);
+        if (!_glyphPolygons.TryGetValue(key, out var polygons))
+        {
+            polygons = Flattened(outline, new Matrix(matrix.A, matrix.B, matrix.C, matrix.D, 0, 0));
+            if (_glyphPolygonPoints > MaxCachedGlyphPoints)
+            {
+                _glyphPolygons.Clear();
+                _glyphPolygonPoints = 0;
+            }
+            _glyphPolygons[key] = polygons;
+            foreach (var contour in polygons.Contours) _glyphPolygonPoints += contour.Length / 2;
+        }
+        if (ReferenceEquals(polygons, GlyphPolygons.NotKept))
+        {
+            foreach (var (points, _) in outline.Flatten(matrix, Tolerance, visible))
+                if (points.Count >= 2) _rasterizer.AddPolygon(points);
+            return;
+        }
+        // closed contours beside the visible region change nothing within it
+        double dx = matrix.E, dy = matrix.F;
+        if (polygons.MaxX + dx < visible.MinX || polygons.MinX + dx > visible.MaxX || polygons.MaxY + dy < visible.MinY || polygons.MinY + dy > visible.MaxY) return;
+        foreach (var contour in polygons.Contours) _rasterizer.AddPolygon(contour, dx, dy);
+    }
+
+    /// <summary>The polygons of an outline with a matrix that does not move it, or <see cref="GlyphPolygons.NotKept"/>.</summary>
+    private static GlyphPolygons Flattened(PathGeometry outline, Matrix matrix)
+    {
+        // the bounds of all points of the outline: its curves lie within them
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        void Include(double x, double y)
+        {
+            var p = matrix.Transform(x, y);
+            minX = Math.Min(minX, p.X); maxX = Math.Max(maxX, p.X);
+            minY = Math.Min(minY, p.Y); maxY = Math.Max(maxY, p.Y);
+        }
+        foreach (var seg in outline.Segments)
+        {
+            Include(seg.X1, seg.Y1);
+            if (seg.Kind != PathGeometry.Kind.Curve) continue;
+            Include(seg.X2, seg.Y2);
+            Include(seg.X3, seg.Y3);
+        }
+        if (!(maxX - minX <= MaxCachedGlyphExtent && maxY - minY <= MaxCachedGlyphExtent)) return GlyphPolygons.NotKept;
+        var contours = new List<double[]>();
+        foreach (var (points, _) in outline.Flatten(matrix, Tolerance))
+        {
+            if (points.Count < 2) continue;
+            var xy = new double[2 * points.Count];
+            for (int i = 0; i < points.Count; i++) (xy[2 * i], xy[2 * i + 1]) = points[i];
+            contours.Add(xy);
+        }
+        return new GlyphPolygons(contours.ToArray(), minX, minY, maxX, maxY);
     }
 
     private static void AppendTransformed(PathGeometry target, PathGeometry source, Matrix m)
@@ -468,24 +602,50 @@ internal sealed class ContentRenderer
 
     private void Fill(PathGeometry path, GraphicsState gs, bool evenOdd)
     {
+        if (Visible(gs) is not { } visible) return;
         _rasterizer.Clear();
-        foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance))
+        foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance, visible))
             if (points.Count >= 2) _rasterizer.AddPolygon(points);
         PaintCoverage(evenOdd, gs, stroke: false);
+    }
+
+    /// <summary>The device rectangle the clip leaves (the surface without a clip), or null if it leaves nothing.</summary>
+    private (double MinX, double MinY, double MaxX, double MaxY)? Visible(GraphicsState gs)
+    {
+        var (x0, y0, x1, y1) = gs.Clip?.Bounds ?? (0, 0, _surface.Width - 1, _surface.Height - 1);
+        return x1 < x0 || y1 < y0 ? null : (x0, y0, x1 + 1.0, y1 + 1.0);
     }
 
     private void Stroke(PathGeometry path, GraphicsState gs)
     {
         var ctm = gs.Ctm;
         double scale = Math.Sqrt(Math.Abs(ctm.A * ctm.D - ctm.B * ctm.C));
-        if (scale <= 0 || !double.IsFinite(scale)) return;
+        if (scale <= 0 || !double.IsFinite(scale) || Visible(gs) is not { } visible) return;
         // lines are at least one device pixel wide (also width 0, the thinnest line the device can render)
         double width = Math.Max(gs.LineWidth, _minLineWidth / scale);
         var style = new StrokeStyle(width, gs.LineCap, gs.LineJoin, gs.MiterLimit, gs.Dash, gs.DashPhase);
-        var polygons = Stroker.Stroke(path.Flatten(Matrix.Identity, Tolerance / scale), style, Tolerance / scale);
+        var polygons = Stroker.Stroke(path.Flatten(Matrix.Identity, Tolerance / scale, StrokeRegion(visible, gs, width)), style, Tolerance / scale);
         _rasterizer.Clear();
         foreach (var polygon in polygons) _rasterizer.AddPolygon(polygon.Select(pt => ctm.Transform(pt.X, pt.Y)).ToList());
         PaintCoverage(evenOdd: false, gs, stroke: true);
+    }
+
+    /// <summary>
+    /// The region of user space a stroked line can be seen in: the visible device rectangle in user space, widened by
+    /// what a line reaches beside its path (half its width, more at miter joins). Null for a dashed line, whose dashes
+    /// depend on the length of the whole path, and where the matrix cannot be inverted.
+    /// </summary>
+    private static (double MinX, double MinY, double MaxX, double MaxY)? StrokeRegion((double MinX, double MinY, double MaxX, double MaxY) visible, GraphicsState gs, double width)
+    {
+        if (gs.Dash.Length > 0 || MatrixMath.Invert(gs.Ctm) is not { } inverse) return null;
+        var a = inverse.Transform(visible.MinX, visible.MinY);
+        var b = inverse.Transform(visible.MaxX, visible.MinY);
+        var c = inverse.Transform(visible.MinX, visible.MaxY);
+        var d = inverse.Transform(visible.MaxX, visible.MaxY);
+        double reach = width * Math.Max(2, gs.MiterLimit);
+        if (!double.IsFinite(reach)) return null;
+        return (Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)) - reach, Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)) - reach,
+            Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X)) + reach, Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y)) + reach);
     }
 
     /// <summary>Paints the rasterizer's polygons with the fill or stroke color (or pattern) of the graphics state.</summary>
@@ -507,17 +667,21 @@ internal sealed class ContentRenderer
     {
         var surface = _surface;
         var clip = gs.Clip;
+        var clipMask = clip?.Mask;
         var softMask = gs.SoftMask;
         var mode = gs.BlendMode;
-        _rasterizer.Rasterize(surface.Width, surface.Height, evenOdd, (y, x0, x1, coverage) =>
+        // only the pixels the clip leaves are rasterized
+        var (left, top, right, bottom) = clip?.Bounds ?? (0, 0, surface.Width - 1, surface.Height - 1);
+        _rasterizer.Rasterize(left, top, right, bottom, evenOdd, (y, x0, x1, coverage) =>
         {
             long row = (long)y * surface.Width;
+            int clipRow = clipMask != null ? clip!.RowStart(y) : 0;
             for (int x = x0; x <= x1; x++)
             {
                 double shape = coverage[x];
                 if (shape <= 0) continue;
                 long i = row + x;
-                if (clip != null) shape *= clip[i] / 255.0;
+                if (clipMask != null) shape *= clipMask[clipRow + x] / 255.0;
                 double opacity = softMask != null ? alpha * softMask[i] / 255.0 : alpha;
                 if (shape <= 0 || opacity <= 0 && !surface.Knockout) continue;
                 if (layer == null)
@@ -534,32 +698,61 @@ internal sealed class ContentRenderer
 
     /// <summary>A device rectangle (inclusive pixel bounds clipped to the surface) around a floating-point box.</summary>
     private (int X0, int Y0, int X1, int Y1) DeviceRegion((double MinX, double MinY, double MaxX, double MaxY) box) =>
-        (Math.Max(0, (int)Math.Floor(box.MinX)), Math.Max(0, (int)Math.Floor(box.MinY)),
-            Math.Min(_surface.Width - 1, (int)Math.Ceiling(box.MaxX)), Math.Min(_surface.Height - 1, (int)Math.Ceiling(box.MaxY)));
+        (Math.Max(0, Rasterizer.ToPixel(Math.Floor(box.MinX))), Math.Max(0, Rasterizer.ToPixel(Math.Floor(box.MinY))),
+            Math.Min(_surface.Width - 1, Rasterizer.ToPixel(Math.Ceiling(box.MaxX))), Math.Min(_surface.Height - 1, Rasterizer.ToPixel(Math.Ceiling(box.MaxY))));
 
-    /// <summary>Intersects the clip of the graphics state with the path (mask and bounding rectangle).</summary>
+    /// <summary>Intersects the clip of the graphics state with the path.</summary>
     private void ApplyClip(PathGeometry path, GraphicsState gs, bool evenOdd)
     {
-        var mask = new byte[_surface.Width * _surface.Height];
-        _rasterizer.Clear();
-        foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance))
-            if (points.Count >= 2) _rasterizer.AddPolygon(points);
-        var bounds = _rasterizer.IsEmpty ? (0, 0, -1, -1) : Intersect(DeviceRegion(_rasterizer.Bounds), gs.ClipBounds);
         var previous = gs.Clip;
-        int width = _surface.Width;
-        _rasterizer.Rasterize(_surface.Width, _surface.Height, evenOdd, (y, x0, x1, coverage) =>
+        if (Visible(gs) is not { } visible) return; // nothing is left to be clipped
+        _rasterizer.Clear();
+        foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance, visible))
+            if (points.Count >= 2) _rasterizer.AddPolygon(points);
+        var (x0, y0, x1, y1) = _rasterizer.IsEmpty ? (0, 0, -1, -1) : Intersect(DeviceRegion(_rasterizer.Bounds), previous?.Bounds);
+        if (x1 < x0 || y1 < y0)
         {
-            for (int x = x0; x <= x1; x++)
+            gs.Clip = ClipRegion.Nothing;
+            return;
+        }
+        int stride = x1 - x0 + 1;
+        var mask = new byte[stride * (y1 - y0 + 1)];
+        var previousMask = previous?.Mask;
+        int inside = 0; // pixels that lie within the path as a whole (counted when no clip before can change them)
+        _rasterizer.Rasterize(x0, y0, x1, y1, evenOdd, (y, first, last, coverage) =>
+        {
+            int target = (y - y0) * stride - x0;
+            int source = previousMask != null ? previous!.RowStart(y) : 0;
+            // the coverage values as bit patterns: runs of full coverage (1.0f) are found many at a time
+            var bits = System.Runtime.InteropServices.MemoryMarshal.Cast<float, int>(coverage.AsSpan(first, last - first + 1));
+            int x = first;
+            while (x <= last)
             {
-                int i = y * width + x;
+                int run = bits[(x - first)..].IndexOfAnyExcept(FullCoverageBits);
+                if (run < 0) run = last - x + 1;
+                if (run > 0)
+                {
+                    // fully covered pixels keep what the clip before left of them
+                    if (previousMask != null) Array.Copy(previousMask, source + x, mask, target + x, run);
+                    else
+                    {
+                        mask.AsSpan(target + x, run).Fill(255);
+                        inside += run;
+                    }
+                    x += run;
+                    continue;
+                }
                 double value = coverage[x] * 255;
-                if (previous != null) value = value * previous[i] / 255;
-                mask[i] = (byte)Math.Round(value);
+                if (previousMask != null) value = value * previousMask[source + x] / 255;
+                mask[target + x] = (byte)Math.Round(value);
+                x++;
             }
         });
-        gs.Clip = mask;
-        gs.ClipBounds = bounds;
+        // a clip that takes nothing away within its rectangle needs no mask
+        gs.Clip = new ClipRegion(x0, y0, x1, y1, inside == mask.Length ? null : mask);
     }
+
+    private const int FullCoverageBits = 0x3F800000; // 1.0f
 
     private static (int X0, int Y0, int X1, int Y1) Intersect((int X0, int Y0, int X1, int Y1) a, (int X0, int Y0, int X1, int Y1)? b) =>
         b is { } c ? (Math.Max(a.X0, c.X0), Math.Max(a.Y0, c.Y0), Math.Min(a.X1, c.X1), Math.Min(a.Y1, c.Y1)) : a;
@@ -915,9 +1108,19 @@ internal sealed class ContentRenderer
     }
 
     /// <summary>Draws an image XObject: the unit square in user space, sampled per device pixel (nearest neighbor).</summary>
-    private void DrawImage(PdfStream image, GraphicsState gs)
+    private readonly Dictionary<PdfStream, (int Width, int Height, byte[] Rgb, byte[]? Alpha)?> _images = new(ReferenceEqualityComparer.Instance);
+    private long _imageBytes;
+
+    /// <summary>The decoded images kept at most (bytes); an image of more than a quarter of it is not kept.</summary>
+    private const long MaxCachedImageBytes = 64L * 1024 * 1024;
+
+    /// <summary>
+    /// The pixels of an image, or null if it cannot be decoded. An image drawn again and again on a page (a logo, a
+    /// bullet, the tiles of a background) is decoded once; an inline image is part of the content and drawn once.
+    /// </summary>
+    private (int Width, int Height, byte[] Rgb, byte[]? Alpha)? Decoded(PdfStream image, bool drawnOnce)
     {
-        bool stencil = image.GetBool(PdfName.Get("ImageMask"));
+        if (!drawnOnce && _images.TryGetValue(image, out var known)) return known;
         (int Width, int Height, byte[] Rgb, byte[]? Alpha)? decoded;
         try
         {
@@ -925,9 +1128,24 @@ internal sealed class ContentRenderer
         }
         catch (PdfException)
         {
-            return;
+            decoded = null;
         }
-        if (decoded is not { } img || img.Width <= 0 || img.Height <= 0) return;
+        long size = decoded is { } d ? d.Rgb.LongLength + (d.Alpha?.LongLength ?? 0) : 0;
+        if (drawnOnce || size > MaxCachedImageBytes / 4) return decoded;
+        if (_imageBytes + size > MaxCachedImageBytes)
+        {
+            _images.Clear();
+            _imageBytes = 0;
+        }
+        _images[image] = decoded;
+        _imageBytes += size;
+        return decoded;
+    }
+
+    private void DrawImage(PdfStream image, GraphicsState gs, bool drawnOnce = false)
+    {
+        bool stencil = image.GetBool(PdfName.Get("ImageMask"));
+        if (Decoded(image, drawnOnce) is not { } img || img.Width <= 0 || img.Height <= 0) return;
         var ctm = gs.Ctm;
         if (MatrixMath.Invert(ctm) is not { } inverse) return;
         var corners = new[] { ctm.Transform(0, 0), ctm.Transform(1, 0), ctm.Transform(0, 1), ctm.Transform(1, 1) };
@@ -938,8 +1156,11 @@ internal sealed class ContentRenderer
         if (stencil && gs.FillSpace.IsNone) return;
         if (stencil && gs.FillSpace.IsPattern && (layer = PatternLayer(gs, stroke: false, region)) == null) return;
         var fill = gs.Fill;
+        var clip = gs.Clip;
+        var clipMask = clip?.Mask;
         for (int y = region.Y0; y <= region.Y1; y++)
         {
+            int clipRow = clipMask != null ? clip!.RowStart(y) : 0;
             for (int x = region.X0; x <= region.X1; x++)
             {
                 var (u, v) = inverse.Transform(x + 0.5, y + 0.5);
@@ -948,7 +1169,7 @@ internal sealed class ContentRenderer
                 int p = iy * img.Width + ix;
                 // stencil masks and masked images: the mask is shape; the alpha constant and the soft mask are opacity
                 long index = (long)y * _surface.Width + x;
-                double shape = gs.Clip != null ? gs.Clip[index] / 255.0 : 1;
+                double shape = clipMask != null ? clipMask[clipRow + x] / 255.0 : 1;
                 if (stencil && img.Alpha != null) shape *= img.Alpha[p] / 255.0;
                 double opacity = gs.FillAlpha * (!stencil && img.Alpha != null ? img.Alpha[p] / 255.0 : 1);
                 if (gs.SoftMask != null) opacity *= gs.SoftMask[index] / 255.0;

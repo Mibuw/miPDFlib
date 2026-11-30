@@ -177,7 +177,7 @@ internal static class CcittFaxDecoder
 
     private static void AddChange(List<int> changes, int position, int columns)
     {
-        position = Math.Clamp(position, changes.Count > 0 ? changes[^1] : 0, columns);
+        position = Math.Clamp(position, Math.Min(changes.Count > 0 ? changes[^1] : 0, Math.Max(0, columns)), Math.Max(0, columns));
         if (position < columns) changes.Add(position);
     }
 
@@ -223,7 +223,7 @@ internal static class CcittFaxDecoder
                     a0 = start + run1 + run2;
                     break;
                 case Mode.Vertical:
-                    int a1 = Math.Clamp(b1 + offset, Math.Max(a0, 0), columns);
+                    int a1 = Math.Clamp(b1 + offset, Math.Clamp(a0, 0, Math.Max(0, columns)), Math.Max(0, columns));
                     AddChange(coding, a1, columns);
                     a0 = a1;
                     color ^= 1;

@@ -179,6 +179,18 @@ public static class PdfSignatureValidator
 
     private static IReadOnlyList<SignatureValidationResult> Validate(PdfDocument document, SignatureValidationOptions? options, string? password)
     {
+        try
+        {
+            return ValidateAll(document, options, password);
+        }
+        catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
+        {
+            throw new PdfException("Signature validation failed (damaged document): " + ex.Message, ex);
+        }
+    }
+
+    private static IReadOnlyList<SignatureValidationResult> ValidateAll(PdfDocument document, SignatureValidationOptions? options, string? password)
+    {
         options ??= new SignatureValidationOptions();
         var results = new List<SignatureValidationResult>();
         var form = document.GetForm();
@@ -186,7 +198,21 @@ public static class PdfSignatureValidator
         var file = document.Store.File;
         foreach (var field in form.Fields.OfType<PdfSignatureField>())
         {
-            if (field.SignatureDictionary is { } sig) results.Add(Verify(field.FullName, sig, file, options));
+            if (field.SignatureDictionary is not { } sig) continue;
+            try
+            {
+                results.Add(Verify(field.FullName, sig, file, options));
+            }
+            catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex) || ex is PdfException)
+            {
+                // a signature whose data cannot be read is invalid; the others are still evaluated
+                results.Add(new SignatureValidationResult
+                {
+                    FieldName = field.FullName,
+                    SubFilter = sig.GetName(PdfName.SubFilter)?.Value ?? "",
+                    Errors = new List<string> { "The signature cannot be evaluated (damaged data): " + ex.Message },
+                });
+            }
         }
         AnalyzeChanges(results, file, password, document.OpenCertificate);
         var dss = document.Catalog.GetDictionary(PdfName.Get("DSS"));
@@ -285,7 +311,8 @@ public static class PdfSignatureValidator
             return hash.GetHashAndReset();
         }
         // the excluded range must be exactly the /Contents hex string
-        if (br[2] - br[1] != sig.GetString(PdfName.Contents)!.Bytes.Length * 2 + 2 || file.ReadByte(br[1]) != '<' || file.ReadByte(br[2] - 1) != '>')
+        if (sig.GetString(PdfName.Contents) is not { } contentsString || br[2] - br[1] != contentsString.Bytes.Length * 2 + 2
+            || file.ReadByte(br[1]) != '<' || file.ReadByte(br[2] - 1) != '>')
             errors.Add("The byte range does not exclude exactly the signature contents.");
         bool coversWhole = br[2] + br[3] == file.Length || IsOnlyTrailingWhitespace(file, br[2] + br[3]);
 

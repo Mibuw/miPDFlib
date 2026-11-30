@@ -174,25 +174,32 @@ internal sealed class FontDecoder
 
     private void ReadCidWidths(PdfArray w)
     {
+        // A CID has two bytes, so an array gives 65,536 widths at most. One that gives many times more (ranges
+        // repeated over and over, each a few bytes long) is damaged or made to keep the reader busy: reading stops,
+        // and the CIDs it has not reached keep the default width.
+        int budget = 4 * (MaxCid + 1);
         int i = 0;
-        while (i < w.Count)
+        while (i < w.Count && budget > 0)
         {
             int first = w.GetInt(i);
             if (i + 1 < w.Count && w.Get(i + 1) is PdfArray list)
             {
-                for (int k = 0; k < list.Count; k++) _cidWidths[first + k] = list.GetDouble(k);
+                for (int k = 0; k < list.Count && budget > 0; k++, budget--)
+                    if (first + (long)k is >= 0 and <= MaxCid) _cidWidths[first + k] = list.GetDouble(k);
                 i += 2;
             }
             else if (i + 2 < w.Count)
             {
-                int last = w.GetInt(i + 1);
+                int last = Math.Min(w.GetInt(i + 1), MaxCid);
                 double width = w.GetDouble(i + 2);
-                for (int cid = first; cid <= last && cid - first < 65536; cid++) _cidWidths[cid] = width;
+                for (int cid = Math.Max(first, 0); cid <= last && budget > 0; cid++, budget--) _cidWidths[cid] = width;
                 i += 3;
             }
             else break;
         }
     }
+
+    private const int MaxCid = 65535;
 
     /// <summary>
     /// Without ToUnicode map: for Identity-encoded embedded TrueType fonts the CID is the glyph id, which can

@@ -36,9 +36,11 @@ public sealed partial class PdfAcroForm
     {
         XNamespace ns = XfdfNamespace;
         var fields = new XElement(ns + "fields");
-        foreach (var (name, values) in ExportableValues()) Node(fields, ns, name.Split('.')).Add(values.Select(v => new XElement(ns + "value", v)));
+        // field names and values may hold characters XML does not allow
+        foreach (var (name, values) in ExportableValues())
+            Node(fields, ns, Text.XmlText.Clean(name).Split('.')).Add(values.Select(v => new XElement(ns + "value", Text.XmlText.Clean(v))));
         var root = new XElement(ns + "xfdf", new XAttribute(XNamespace.Xml + "space", "preserve"));
-        if (pdfFileName != null) root.Add(new XElement(ns + "f", new XAttribute("href", pdfFileName)));
+        if (pdfFileName != null) root.Add(new XElement(ns + "f", new XAttribute("href", Text.XmlText.Clean(pdfFileName))));
         root.Add(fields);
         var sb = new StringBuilder();
         using (var writer = XmlWriter.Create(new StringWriterUtf8(sb), new XmlWriterSettings { Indent = true, Encoding = Encoding.UTF8 }))

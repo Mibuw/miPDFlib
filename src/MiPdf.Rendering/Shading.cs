@@ -123,6 +123,7 @@ internal abstract class Shading
     protected static Rgb FromTable(Rgb[] table, double t0, double t1, double t)
     {
         double f = t1 == t0 ? 0 : (t - t0) / (t1 - t0);
+        if (table.Length == 0) return default;
         return table[Math.Clamp((int)Math.Round(f * (table.Length - 1)), 0, table.Length - 1)];
     }
 

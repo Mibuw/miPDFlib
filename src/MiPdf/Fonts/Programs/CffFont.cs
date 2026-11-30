@@ -278,10 +278,17 @@ internal sealed class CffFont
 
     // ------------------------------------------------------------------ Type 2 charstrings
 
-    public PathGeometry? GetOutline(int glyph)
+    public PathGeometry? GetOutline(int glyph) => GetOutline(glyph, 0);
+
+    /// <summary>
+    /// The outline of a glyph; <paramref name="composition"/> counts the accented characters it is drawn within. The
+    /// parts of an accented character are plain glyphs: a font whose parts are accented characters again (in the end
+    /// the character itself) is damaged, and its parts are left out below the first levels.
+    /// </summary>
+    private PathGeometry? GetOutline(int glyph, int composition)
     {
-        if (glyph < 0 || glyph >= _charStrings.Count) return null;
-        var state = new CharStringState { Path = new PathGeometry() };
+        if (glyph < 0 || glyph >= _charStrings.Count || composition > MaxComposition) return null;
+        var state = new CharStringState { Path = new PathGeometry(), Composition = composition };
         var local = _localSubrs.Count == 0 ? new() : _localSubrs[Math.Clamp(glyph < _fdSelect.Length ? _fdSelect[glyph] : 0, 0, _localSubrs.Count - 1)];
         state.Local = local;
         try
@@ -305,7 +312,10 @@ internal sealed class CffFont
         public double X, Y;
         public int Stems;
         public bool WidthDone, Open, Ended;
+        public int Composition;
     }
+
+    private const int MaxComposition = 2;
 
     private static int Bias(int count) => count < 1240 ? 107 : count < 33900 ? 1131 : 32768;
 
@@ -584,8 +594,8 @@ internal sealed class CffFont
     private void Compose(CharStringState s, int baseCode, int accentCode, double adx, double ady)
     {
         if (CffStandardStrings.StandardEncoding(baseCode) is not { } baseName || CffStandardStrings.StandardEncoding(accentCode) is not { } accentName) return;
-        if (GetOutline(GlyphByName(baseName)) is { } basePath) Append(s.Path, basePath, 0, 0);
-        if (GetOutline(GlyphByName(accentName)) is { } accentPath) Append(s.Path, accentPath, adx, ady);
+        if (GetOutline(GlyphByName(baseName), s.Composition + 1) is { } basePath) Append(s.Path, basePath, 0, 0);
+        if (GetOutline(GlyphByName(accentName), s.Composition + 1) is { } accentPath) Append(s.Path, accentPath, adx, ady);
     }
 
     internal static void Append(PathGeometry target, PathGeometry source, double dx, double dy)

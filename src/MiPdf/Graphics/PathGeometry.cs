@@ -59,9 +59,13 @@ internal sealed class PathGeometry
 
     /// <summary>
     /// The subpaths as polylines after transforming with <paramref name="matrix"/>, curves flattened to within
-    /// <paramref name="tolerance"/> (in the transformed space).
+    /// <paramref name="tolerance"/> (in the transformed space). With <paramref name="visible"/> (a rectangle of the
+    /// transformed space) curves that lie beside it are straight lines, and so are the parts beside it of very large
+    /// curves: what a fill covers within the rectangle stays the same, and content beyond the page or outside of the
+    /// clip (or the far-flung curves of a damaged document) costs no more than what can be seen of it.
     /// </summary>
-    public List<(List<(double X, double Y)> Points, bool Closed)> Flatten(Matrix matrix, double tolerance)
+    public List<(List<(double X, double Y)> Points, bool Closed)> Flatten(Matrix matrix, double tolerance,
+        (double MinX, double MinY, double MaxX, double MaxY)? visible = null)
     {
         var result = new List<(List<(double, double)>, bool)>();
         List<(double X, double Y)>? points = null;
@@ -82,7 +86,7 @@ internal sealed class PathGeometry
                     points!.Add(matrix.Transform(s.X1, s.Y1));
                     break;
                 case Kind.Curve:
-                    FlattenCurve(points!, points![^1], matrix.Transform(s.X1, s.Y1), matrix.Transform(s.X2, s.Y2), matrix.Transform(s.X3, s.Y3), tolerance);
+                    FlattenCurve(points!, points![^1], matrix.Transform(s.X1, s.Y1), matrix.Transform(s.X2, s.Y2), matrix.Transform(s.X3, s.Y3), tolerance, visible, 0);
                     break;
                 case Kind.Close:
                     if (points is { Count: >= 2 }) result.Add((points, true));
@@ -151,19 +155,49 @@ internal sealed class PathGeometry
         return (b0 * p0.X + b1 * p1.X + b2 * p2.X + b3 * p3.X, b0 * p0.Y + b1 * p1.Y + b2 * p2.Y + b3 * p3.Y);
     }
 
+    /// <summary>A curve of more segments than this, and partly within the visible region, is flattened part by part.</summary>
+    private const int LargeCurve = 100;
+
     private static void FlattenCurve(List<(double X, double Y)> points, (double X, double Y) p0, (double X, double Y) p1,
-        (double X, double Y) p2, (double X, double Y) p3, double tolerance)
+        (double X, double Y) p2, (double X, double Y) p3, double tolerance, (double MinX, double MinY, double MaxX, double MaxY)? visible, int depth)
     {
         // number of segments from the second differences (Wang's formula)
         double dx = Math.Max(Math.Abs(p0.X - 2 * p1.X + p2.X), Math.Abs(p1.X - 2 * p2.X + p3.X));
         double dy = Math.Max(Math.Abs(p0.Y - 2 * p1.Y + p2.Y), Math.Abs(p1.Y - 2 * p2.Y + p3.Y));
         double d = Math.Sqrt(dx * dx + dy * dy);
         int n = d <= 0 || !double.IsFinite(d) ? 1 : (int)Math.Clamp(Math.Ceiling(Math.Sqrt(0.75 * d / tolerance)), 1, 1000);
+        if (n > 1 && visible is { } v)
+        {
+            // a curve lies within the bounds of its four points
+            double minX = Math.Min(Math.Min(p0.X, p1.X), Math.Min(p2.X, p3.X)), maxX = Math.Max(Math.Max(p0.X, p1.X), Math.Max(p2.X, p3.X));
+            double minY = Math.Min(Math.Min(p0.Y, p1.Y), Math.Min(p2.Y, p3.Y)), maxY = Math.Max(Math.Max(p0.Y, p1.Y), Math.Max(p2.Y, p3.Y));
+            if (maxX < v.MinX || minX > v.MaxX || maxY < v.MinY || minY > v.MaxY)
+            {
+                // beside the region: where it runs there changes nothing within the region, only where it ends
+                points.Add(p3);
+                return;
+            }
+            if (n > LargeCurve && depth < 48 && !(minX >= v.MinX && maxX <= v.MaxX && minY >= v.MinY && maxY <= v.MaxY))
+            {
+                // large and partly beside it: the two halves (de Casteljau) are looked at again
+                var p01 = Middle(p0, p1);
+                var p12 = Middle(p1, p2);
+                var p23 = Middle(p2, p3);
+                var p012 = Middle(p01, p12);
+                var p123 = Middle(p12, p23);
+                var half = Middle(p012, p123);
+                FlattenCurve(points, p0, p01, p012, half, tolerance, visible, depth + 1);
+                FlattenCurve(points, half, p123, p23, p3, tolerance, visible, depth + 1);
+                return;
+            }
+        }
         for (int i = 1; i <= n; i++)
         {
             double t = (double)i / n, u = 1 - t;
             double a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
             points.Add((a * p0.X + b * p1.X + c * p2.X + e * p3.X, a * p0.Y + b * p1.Y + c * p2.Y + e * p3.Y));
         }
+
+        static (double X, double Y) Middle((double X, double Y) a, (double X, double Y) b) => ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
     }
 }
