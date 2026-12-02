@@ -1620,6 +1620,8 @@ MiPdf.Signatures.PdfSignatureOptions.SignerName.get -> string?
 MiPdf.Signatures.PdfSignatureOptions.SignerName.set -> void
 MiPdf.Signatures.PdfSignatureOptions.SigningTime.get -> System.DateTimeOffset?
 MiPdf.Signatures.PdfSignatureOptions.SigningTime.set -> void
+MiPdf.Signatures.PdfSignatureOptions.Tagging.get -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.PdfSignatureOptions.Tagging.set -> void
 MiPdf.Signatures.PdfSignatureOptions.TimestampClient.get -> MiPdf.Signatures.ITimestampClient?
 MiPdf.Signatures.PdfSignatureOptions.TimestampClient.set -> void
 MiPdf.Signatures.PdfSignatureOptions.TimestampOptional.get -> bool
@@ -1650,6 +1652,10 @@ MiPdf.Signatures.SignatureImagePosition.Background = 1 -> MiPdf.Signatures.Signa
 MiPdf.Signatures.SignatureImagePosition.ImageOnly = 2 -> MiPdf.Signatures.SignatureImagePosition
 MiPdf.Signatures.SignatureImagePosition.Left = 0 -> MiPdf.Signatures.SignatureImagePosition
 MiPdf.Signatures.SignatureImagePosition.Top = 3 -> MiPdf.Signatures.SignatureImagePosition
+MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Always = 1 -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Automatic = 0 -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Never = 2 -> MiPdf.Signatures.SignatureTagging
 MiPdf.Signatures.SignatureValidationOptions
 MiPdf.Signatures.SignatureValidationOptions.CheckCertificateChain.get -> bool
 MiPdf.Signatures.SignatureValidationOptions.CheckCertificateChain.set -> void

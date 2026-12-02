@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
+
+Fixes for signatures as Adobe Acrobat shows them – visible signatures with an image, and further signatures in tagged
+documents – with one new option; no breaking API changes. All three packages (miPDFlib, miPDFlib.Rendering,
+miPDFlib.PostScript) have the version 1.7.0.
 
 - Signatures: the visible appearance of a signature is built of the layers Adobe Acrobat uses for its own: the
   appearance stream paints the form `/FRM`, which paints the forms `/n0` (empty) and `/n2` (text, image, drawing).
