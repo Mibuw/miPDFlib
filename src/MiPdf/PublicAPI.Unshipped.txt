@@ -1,1 +1,7 @@
 #nullable enable
+MiPdf.Signatures.PdfSignatureOptions.Tagging.get -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.PdfSignatureOptions.Tagging.set -> void
+MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Always = 1 -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Automatic = 0 -> MiPdf.Signatures.SignatureTagging
+MiPdf.Signatures.SignatureTagging.Never = 2 -> MiPdf.Signatures.SignatureTagging

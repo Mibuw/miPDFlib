@@ -44,6 +44,33 @@ public enum SignatureImagePosition
     Top,
 }
 
+/// <summary>
+/// Whether a signature in a tagged document (PDF/UA) is added to the logical structure: a Form structure element for
+/// its field and the tab order of its page (<see cref="PdfSignatureOptions.Tagging"/>).
+/// </summary>
+public enum SignatureTagging
+{
+    /// <summary>
+    /// The first signature of a tagged document is added to the structure; in a document that is signed already the
+    /// structure is left as it is. A change of the structure after a signature is no part of the new signature:
+    /// viewers list it as a change of the document (Acrobat: "miscellaneous change"), and strict validators may
+    /// reject it. A field that was created and tagged before the first signature is not affected: signing it changes
+    /// nothing of the structure.
+    /// </summary>
+    Automatic,
+
+    /// <summary>
+    /// The signature is added to the structure also in a document that is signed already, so that the document stays
+    /// PDF/UA (every widget in a Form structure element); the earlier signatures stay valid. This holds for a field
+    /// the signature creates: a field that exists in a signed document is never changed beyond its value and its
+    /// appearance, because viewers take that for a change of the signed form.
+    /// </summary>
+    Always,
+
+    /// <summary>The structure is never changed.</summary>
+    Never,
+}
+
 /// <summary>PAdES baseline level of a signature.</summary>
 public enum PadesLevel
 {
@@ -204,4 +231,10 @@ public sealed class PdfSignatureOptions
     /// document contains no signatures yet). Default false: such documents are rejected.
     /// </summary>
     public bool RepairDamagedDocument { get; set; }
+
+    /// <summary>
+    /// Whether the signature of a tagged document is added to its logical structure (default
+    /// <see cref="SignatureTagging.Automatic"/>: the first signature is, further ones leave the structure as it is).
+    /// </summary>
+    public SignatureTagging Tagging { get; set; }
 }

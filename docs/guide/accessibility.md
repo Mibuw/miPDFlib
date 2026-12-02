@@ -121,9 +121,13 @@ signature and extending to PAdES B-LTA. The same documents pass PDF/UA-2 and PDF
 - Check boxes and radio buttons draw their symbol (check, cross, circle, square, diamond) as vector graphics, so no
   ZapfDingbats font is needed.
 - Give every field a description: `field.ToolTip = "..."`.
-- `PdfSigner` keeps tagged documents accessible: the signature field gets a description, the page `/Tabs /S`, and a
-  visible signature widget is added to the structure tree as `Form` element. Use an embedded font for the signature
-  text (`options.Appearance.Font`).
+- `PdfSigner` keeps tagged documents accessible: the signature field gets a description, and with the first signature
+  of a document the page gets `/Tabs /S` and a visible signature widget is added to the structure tree as `Form`
+  element. Use an embedded font for the signature text (`options.Appearance.Font`).
+- A further signature leaves the structure as it is, because viewers list a change of the structure as a change of
+  the signed document. For several signatures in a PDF/UA document, create the signature fields with their
+  descriptions and their `Form` elements before the first signature, or set `PdfSignatureOptions.Tagging` to
+  `SignatureTagging.Always`; see [several signatures in tagged documents](signatures.md#several-signatures-in-tagged-documents).
 
 ## Merging, splitting and extracting
 

@@ -10,6 +10,18 @@
   not affected. The appearance looks as before, on rotated pages too.
 - Signatures: a visible signature in a new field no longer leaves an empty appearance stream in the file that no
   object refers to.
+- Signatures in tagged documents: only the first signature of a document is added to the logical structure (a `Form`
+  structure element for its field, `/Tabs /S` for its page); a further signature and a document time-stamp leave the
+  structure as it is. A change of the structure after a signature is no part of the new signature: Acrobat lists it
+  as "1 miscellaneous change" under the earlier signature, and strict validators may reject it. The new option
+  `PdfSignatureOptions.Tagging` (`SignatureTagging.Automatic`, `Always`, `Never`) changes that. Note for PDF/UA: the
+  widget of a further signature is then in no structure element (veraPDF rule 7.18.4-1) unless the fields and their
+  structure elements are created before the first signature – signing such a field never changed the structure – or
+  `Tagging` is set to `Always`.
+- Signatures: a signature field that exists in a tagged document which is signed already gets its value and its
+  appearance when it is signed, and nothing else. Signing it added a description to the field (`/TU`, `/Contents`);
+  Acrobat takes that for a change of the properties of a form field and reported the earlier signature as invalid.
+  Documents without tags were not affected.
 - Incremental updates: the cross-reference stream of an update lists object 0, as its cross-reference table does and
   as Acrobat writes it. An update of a repaired file with object streams, which is the only section of its file, now
   covers all object numbers from 0.

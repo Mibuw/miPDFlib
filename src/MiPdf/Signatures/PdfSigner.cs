@@ -297,12 +297,14 @@ public static class PdfSigner
         X509Certificate2? certificate, DateTimeOffset signingTime)
     {
         var form = doc.GetOrCreateForm();
+        bool signedBefore = form.Fields.OfType<PdfSignatureField>().Any(f => f.IsSigned);
         form.Dictionary.Set(PdfName.SigFlags, 3); // signatures exist, append only
 
         string fieldName = options.FieldName ?? NextFieldName(form, type == PdfName.Sig ? "Signature" : "Timestamp");
         var field = form.GetField(fieldName) as PdfSignatureField;
         if (form.GetField(fieldName) is { } other && field == null) throw new PdfException($"Field '{fieldName}' is not a signature field.");
         if (field?.IsSigned == true) throw new PdfException($"Signature field '{fieldName}' is already signed.");
+        bool existingField = field != null;
         if (field == null)
         {
             var rect = type == PdfName.Sig ? options.Rectangle ?? default : default;
@@ -371,22 +373,36 @@ public static class PdfSigner
         var widget = field.Widgets.FirstOrDefault();
         if (widget != null && type == PdfName.Sig && widget.Rect.Width > 0 && widget.Rect.Height > 0)
             SignatureAppearanceBuilder.Apply(doc, widget, options, certificate, signingTime);
-        if (widget != null && doc.IsTagged)
+        // A field that was there when the document was signed gets its value and its appearance, nothing else: Acrobat
+        // takes any other change of it (a description, a link to the structure) for a change of the properties of a
+        // form field and reports the earlier signatures as invalid.
+        if (widget != null && doc.IsTagged && !(existingField && signedBefore))
         {
             string? signerName = options.SignerName ?? certificate?.GetNameInfo(X509NameType.SimpleName, false);
+            // a change of the structure after a signature is listed by viewers as a change of the signed document
+            bool structure = options.Tagging switch
+            {
+                SignatureTagging.Always => true,
+                SignatureTagging.Never => false,
+                _ => !signedBefore,
+            };
             TagSignatureField(doc, field, widget, type != PdfName.Sig ? "Document time-stamp"
-                : string.IsNullOrEmpty(signerName) ? "Digital signature" : "Digital signature of " + signerName);
+                : string.IsNullOrEmpty(signerName) ? "Digital signature" : "Digital signature of " + signerName, structure);
         }
 
         return fieldName;
     }
 
-    /// <summary>Keeps tagged (PDF/UA) documents accessible: description, tab order and a Form structure element.</summary>
-    private static void TagSignatureField(PdfDocument doc, PdfSignatureField field, PdfWidget widget, string description)
+    /// <summary>
+    /// Keeps tagged (PDF/UA) documents accessible: a description of the field and, with <paramref name="structure"/>,
+    /// the tab order of its page and a Form structure element. The description is part of the field the signature
+    /// changes anyway; page and structure are objects of their own.
+    /// </summary>
+    private static void TagSignatureField(PdfDocument doc, PdfSignatureField field, PdfWidget widget, string description, bool structure)
     {
         field.ToolTip ??= description;
         widget.Dictionary.SetText(PdfName.Contents, widget.Dictionary.GetText(PdfName.Contents) ?? field.ToolTip); // PDF/UA-2
-        if (widget.Page is not { } page) return;
+        if (!structure || widget.Page is not { } page) return;
         page.Dictionary[PdfName.Get("Tabs")] = PdfName.S;
         if (widget.Rect.Width <= 0 || widget.Rect.Height <= 0 || widget.Dictionary.ContainsKey(PdfName.Get("StructParent"))) return;
         var annotation = page.Annotations.FirstOrDefault(a => ReferenceEquals(a.Dictionary, widget.Dictionary));

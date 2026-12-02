@@ -44,6 +44,7 @@ PdfSigningResult result = PdfSigner.SignFile("archive.pdf", "archive-signed.pdf"
 | `FieldLock` | form fields locked by this signature (FieldMDP): `PdfFieldLock.All()`, `Include(..)`, `Exclude(..)` |
 | `Appearance` | text template (`{name}`, `{date}`, `{reason}`, `{location}`, `{contact}`), image (left, background or image only), font, colors |
 | `Password` | password of an encrypted document |
+| `Tagging` | tagged documents: whether the signature is added to the logical structure – `Automatic` (default: the first signature of a document), `Always`, `Never`; see [below](#several-signatures-in-tagged-documents) |
 | `SignatureSize` | reserved container size (default: estimated automatically) |
 
 ### Key types
@@ -184,6 +185,42 @@ On rotated pages (`/Rotate`) the appearance is drawn upright as seen in viewers 
 existing signature field with `/MK /R` is drawn with that rotation. `Rectangle` stays in unrotated page coordinates,
 so on a page rotated by 90 or 270 degrees the visible width of the signature is the rectangle's height. The `Draw`
 callback receives the upright width and height.
+
+Adobe Acrobat expects the appearance of a signature in the layers it uses for its own: the appearance stream paints
+the form `/FRM`, which paints the forms `/n0` (empty) and `/n2` (text, image, drawing). miPDFlib builds every
+appearance this way. An appearance stream that paints an image directly makes Acrobat report "Error during signature
+verification. Expected a dict object." for a signature that is valid.
+
+## Several signatures in tagged documents
+
+In a tagged document (PDF/UA) the first signature is added to the logical structure: its field gets a `Form`
+structure element and its page `/Tabs /S`. A further signature leaves the structure as it is. A change of the
+structure is no part of the new signature, so viewers list it as a change of the document the earlier signatures
+signed (Acrobat: "1 miscellaneous change"), and strict validators may reject it. The price is that the widget of the
+further signature is in no structure element, which PDF/UA requires (veraPDF: rule 7.18.4-1).
+
+For several signatures in a PDF/UA document, create the fields, their descriptions and their structure elements
+before the first signature:
+
+```csharp
+var field = form.AddSignatureField(page, "Seller", new PdfRectangle(300, 80, 500, 160));
+field.ToolTip = "Signature of the seller";
+field.Widgets[0].Dictionary.SetText(PdfName.Contents, field.ToolTip);   // PDF/UA-2 wants it on the widget as well
+var widget = page.Annotations.Single(a => ReferenceEquals(a.Dictionary, field.Widgets[0].Dictionary));
+doc.EnableTagging().Root.AddChild(StructureType.Form, field.ToolTip).AddAnnotation(widget, page);
+page.Dictionary[PdfName.Get("Tabs")] = PdfName.S;
+// ... later, for each signer:
+PdfSigner.Sign(pdf, certificate, new PdfSignatureOptions { FieldName = "Seller" });
+```
+
+A field that exists in a signed document gets its value and its appearance when it is signed, and nothing else.
+Acrobat takes any other change of such a field – a description, a link to the structure – for a change of the
+properties of a form field and reports the earlier signatures as invalid. So a field that is to be signed later has
+to be complete when the first signature is made.
+
+Where the fields cannot be prepared, `Tagging = SignatureTagging.Always` adds every signature that creates its own
+field to the structure (the earlier signatures stay valid, with the change listed), and `SignatureTagging.Never`
+leaves the structure alone also for the first signature.
 
 ## Long-term validation: PAdES B-LT and B-LTA
 
