@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Signatures: the visible appearance of a signature is built of the layers Adobe Acrobat uses for its own: the
+  appearance stream paints the form `/FRM`, which paints the forms `/n0` (empty) and `/n2` (text, image, drawing).
+  Acrobat reported "Error during signature verification. Expected a dict object." for signatures with an image in
+  their appearance (`PdfSignatureAppearance.Image`), although they were valid: it expects what a signature appearance
+  stream paints to be forms with `/Resources`, and the image was painted there directly. Appearances of text only were
+  not affected. The appearance looks as before, on rotated pages too.
+- Signatures: a visible signature in a new field no longer leaves an empty appearance stream in the file that no
+  object refers to.
+- Incremental updates: the cross-reference stream of an update lists object 0, as its cross-reference table does and
+  as Acrobat writes it. An update of a repaired file with object streams, which is the only section of its file, now
+  covers all object numbers from 0.
+- PDF/A-1: a font that is added to a PDF/A-1 document read from a file – the text of a signature appearance in an
+  embedded TrueType font – gets the `CIDSet` entry PDF/A-1 requires. veraPDF reported rule 6.3.5-3 for signed
+  PDF/A-1b documents; PDF/A-2, PDF/A-3 and PDF/UA were not affected.
+
 ## 1.6.0
 
 A time limit and cancellation for rendering: new API in miPDFlib.Rendering, no breaking API changes. All three

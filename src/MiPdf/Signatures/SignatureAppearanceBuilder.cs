@@ -7,7 +7,13 @@ using MiPdf.Objects;
 
 namespace MiPdf.Signatures;
 
-/// <summary>Builds the visible appearance (/AP /N) of a signature widget.</summary>
+/// <summary>
+/// Builds the visible appearance (/AP /N) of a signature widget, in the layers Acrobat builds its own signature
+/// appearances of (Adobe, "Digital Signature Appearances"): the appearance stream paints the form /FRM, which paints
+/// the forms /n0 (empty) and /n2 (text, image, drawing). Acrobat expects what a signature appearance stream paints
+/// to be such forms with /Resources; an image painted there directly makes it report "Error during signature
+/// verification. Expected a dict object." although the signature is valid.
+/// </summary>
 internal static class SignatureAppearanceBuilder
 {
     private const string DefaultTemplate = "Digitally signed by {name}\nDate: {date}\nReason: {reason}\nLocation: {location}";
@@ -20,9 +26,16 @@ internal static class SignatureAppearanceBuilder
             : widget.Dictionary.GetDictionary(PdfName.MK)?.ContainsKey(PdfName.Get("R")) == true ? AppearanceGenerator.GetRotation(widget.Dictionary)
             : widget.Page?.Rotation ?? 0;
         var xobject = AppearanceGenerator.CreateRotated(doc, widget.Rect, rotation, out double w, out double h);
+        var box = new PdfRectangle(0, 0, w, h);
+        var layers = new PdfFormXObject(doc, box);
+        var blank = new PdfFormXObject(doc, new PdfRectangle(0, 0, 100, 100));
+        var content = new PdfFormXObject(doc, box);
+        Paint(xobject, "q 1 0 0 1 0 0 cm /FRM Do Q\n", ("FRM", layers));
+        Paint(layers, "q 1 0 0 1 0 0 cm /n0 Do Q\nq 1 0 0 1 0 0 cm /n2 Do Q\n", ("n0", blank), ("n2", content));
+        Paint(blank, "% DSBlank\n");
         string text = BuildText(appearance, options, certificate, signingTime);
 
-        using (var canvas = xobject.GetCanvas())
+        using (var canvas = content.GetCanvas())
         {
             if (appearance.Background is { } bg) canvas.DrawRectangle(0, 0, w, h, fill: bg);
             if (appearance.Border is { } border) canvas.DrawRectangle(0.5, 0.5, w - 1, h - 1, border, lineWidth: 1);
@@ -62,6 +75,15 @@ internal static class SignatureAppearanceBuilder
             if (text.Length > 0) DrawText(canvas, text, appearance, textBox);
         }
         widget.Dictionary[PdfName.AP] = new PdfDictionary { [PdfName.N] = xobject.Reference };
+    }
+
+    /// <summary>Gives a form its content and the forms this content paints.</summary>
+    private static void Paint(PdfFormXObject form, string content, params (string Name, PdfFormXObject Form)[] painted)
+    {
+        var xobjects = new PdfDictionary();
+        foreach (var (name, inner) in painted) xobjects[PdfName.Get(name)] = inner.Reference;
+        form.Stream[PdfName.Resources] = painted.Length > 0 ? new PdfDictionary { [PdfName.XObject] = xobjects } : new PdfDictionary();
+        form.Stream.SetBytes(System.Text.Encoding.ASCII.GetBytes(content), compress: false);
     }
 
     private static string BuildText(PdfSignatureAppearance appearance, PdfSignatureOptions options, X509Certificate2? certificate, DateTimeOffset signingTime)

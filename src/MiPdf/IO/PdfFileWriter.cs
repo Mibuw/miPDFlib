@@ -340,6 +340,9 @@ internal sealed class PdfFileWriter
         if (xrefNumber > 0)
         {
             var entries = offsets.Select(kv => (kv.Key, kv.Value.Type, kv.Value.Field2, kv.Value.Field3)).ToList();
+            // object 0, the head of the list of free objects, as in a cross-reference table: Acrobat and others write
+            // it in every section, and a section without /Prev (after a repair) has to cover all numbers from 0
+            if (!offsets.ContainsKey(0)) entries.Add((0, 0, 0, 65535));
             entries.Add((xrefNumber, 1, output.Position, 0));
             trailer.Set(PdfName.Size, _store.Size);
             WriteXrefStream(output, serializer, trailer, entries, xrefNumber, prev);

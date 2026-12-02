@@ -306,7 +306,8 @@ public static class PdfSigner
         if (field == null)
         {
             var rect = type == PdfName.Sig ? options.Rectangle ?? default : default;
-            field = form.AddSignatureField(doc.GetPage(Math.Clamp(options.PageNumber, 1, doc.PageCount)), fieldName, rect);
+            // a visible signature gets its appearance below
+            field = form.AddSignatureField(doc.GetPage(Math.Clamp(options.PageNumber, 1, doc.PageCount)), fieldName, rect, emptyAppearance: type != PdfName.Sig);
         }
 
         var sig = new PdfDictionary(type);

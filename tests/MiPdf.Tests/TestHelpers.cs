@@ -6,6 +6,19 @@ namespace MiPdf.Tests;
 
 internal static class TestHelpers
 {
+    /// <summary>
+    /// The layer of a signature appearance that holds its content: the appearance stream (/AP /N) paints the form
+    /// /FRM, which paints the forms /n0 (empty) and /n2.
+    /// </summary>
+    public static MiPdf.Objects.PdfStream SignatureContentLayer(MiPdf.Objects.PdfDictionary widget)
+    {
+        var xobject = MiPdf.Objects.PdfName.XObject;
+        var resources = MiPdf.Objects.PdfName.Resources;
+        var normal = widget.GetDictionary(MiPdf.Objects.PdfName.AP)!.GetStream(MiPdf.Objects.PdfName.N)!;
+        var layers = normal.GetDictionary(resources)!.GetDictionary(xobject)!.GetStream(MiPdf.Objects.PdfName.Get("FRM"))!;
+        return layers.GetDictionary(resources)!.GetDictionary(xobject)!.GetStream(MiPdf.Objects.PdfName.Get("n2"))!;
+    }
+
     /// <summary>A TrueType font available on the current platform (Windows or typical Linux CI images).</summary>
     public static string? FindSystemFont()
     {

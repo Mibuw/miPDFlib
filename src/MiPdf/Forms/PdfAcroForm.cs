@@ -389,11 +389,17 @@ public sealed partial class PdfAcroForm
     }
 
     /// <summary>Adds an empty signature field (use an empty rectangle for an invisible signature).</summary>
-    public PdfSignatureField AddSignatureField(PdfPage page, string name, PdfRectangle rect)
+    public PdfSignatureField AddSignatureField(PdfPage page, string name, PdfRectangle rect) => AddSignatureField(page, name, rect, emptyAppearance: true);
+
+    /// <summary>
+    /// Adds a signature field; without <paramref name="emptyAppearance"/> a visible field gets no appearance (the
+    /// signer builds one right away, and an empty one would be left behind in the file as an object nothing refers to).
+    /// </summary>
+    internal PdfSignatureField AddSignatureField(PdfPage page, string name, PdfRectangle rect, bool emptyAppearance)
     {
         var field = NewWidgetField(page, name, rect, "Sig");
         field.Set(PdfName.F, 132); // print + locked
-        if (rect.Width > 0 && rect.Height > 0)
+        if (emptyAppearance && rect.Width > 0 && rect.Height > 0)
         {
             var ap = new PdfFormXObject(Document, new PdfRectangle(0, 0, rect.Width, rect.Height));
             ap.Stream.SetBytes(Array.Empty<byte>());

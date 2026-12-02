@@ -234,8 +234,7 @@ public class AdvancedSignatureTests : IClassFixture<TestPki>
         var signed = PdfSigner.Sign(CreatePdf(), _pki.Rsa, options);
         Assert.True(PdfSignatureValidator.Validate(signed)[0].IsIntegrityValid);
         var widget = PdfDocument.Open(signed).GetPage(1).Annotations.Single(a => a.Subtype == "Widget");
-        var ap = (PdfStream)widget.Dictionary.GetDictionary(PdfName.AP)!.Get(PdfName.N)!;
-        var content = Encoding.Latin1.GetString(ap.GetBytes());
+        var content = Encoding.Latin1.GetString(TestHelpers.SignatureContentLayer(widget.Dictionary).GetBytes());
         Assert.Contains("1 J", content);           // round caps
         Assert.Contains(" l\n", content);           // stroke segments
         Assert.Contains("1 0 0 -1 0 70 cm", content); // top-left origin flipped
@@ -249,7 +248,7 @@ public class AdvancedSignatureTests : IClassFixture<TestPki>
             Appearance = new PdfSignatureAppearance { Image = MiPdf.Images.PdfImage.FromBytes(png), ImagePosition = SignatureImagePosition.Top, Text = "Signed by {name}" },
         });
         var imageWidget = PdfDocument.Open(withImage).GetPage(1).Annotations.Single(a => a.Subtype == "Widget");
-        var imageAp = Encoding.Latin1.GetString(((PdfStream)imageWidget.Dictionary.GetDictionary(PdfName.AP)!.Get(PdfName.N)!).GetBytes());
+        var imageAp = Encoding.Latin1.GetString(TestHelpers.SignatureContentLayer(imageWidget.Dictionary).GetBytes());
         Assert.Contains("(Signed by Max Mustermann) Tj", imageAp);
         Assert.Contains(" Do", imageAp);
     }

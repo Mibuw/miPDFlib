@@ -258,7 +258,10 @@ public sealed class PdfTrueTypeFont : PdfFont
                 _fontFile.Set(PdfName.Get("Length1"), subset.Length);
             }
             _toUnicode.SetBytes(ToUnicodeCMap.Build(_glyphToText, 2));
-            if (Document.Conformance == PdfA.PdfAConformance.PdfA1B && !ttf.IsCff)
+            // also a font that is added to a document of PDF/A-1 read from a file (the appearance of a signature)
+            bool pdfA1 = Document.Conformance == PdfA.PdfAConformance.PdfA1B
+                || Document.Conformance == null && Document.IsOpenedFromFile && Document.GetPdfAIdentification()?.Part == 1;
+            if (pdfA1 && !ttf.IsCff)
             {
                 // PDF/A-1 requires a CIDSet identifying the glyphs of a subset CID font
                 var bits = new byte[(_glyphToText.Keys.DefaultIfEmpty(0).Max() + 8) / 8];

@@ -152,7 +152,11 @@ public class DocumentRoundTripTests
         var appended = Encoding.Latin1.GetString(updated, original.Length, updated.Length - original.Length);
         Assert.DoesNotContain("/Prev", appended);
         // objects in object streams can only be listed in a cross-reference stream
-        if (objectStreams) Assert.Contains("/XRef", appended);
+        if (objectStreams)
+        {
+            Assert.Contains("/XRef", appended);
+            Assert.Matches(@"/Index\s*\[\s*0 ", appended); // the only section there is covers the numbers from 0
+        }
 
         var reopened = PdfDocument.Open(updated);
         Assert.False(reopened.WasRepaired);
