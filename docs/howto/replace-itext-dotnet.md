@@ -4,7 +4,8 @@ iText for .NET is mature and powerful, but licensed under the AGPLv3 or a commer
 uses it under the AGPL and is distributed or offered over a network must publish its own source code. For a closed
 product that means a commercial licence. [miPDFlib](https://github.com/Mibuw/miPDFlib) is an alternative under the
 Apache-2.0 licence – free in closed commercial products, without revenue limits or licence keys – for the typical
-iText tasks: forms, digital signatures (PAdES), text extraction, merging, stamping and PDF/A.
+iText tasks: forms, digital signatures (PAdES) and their verification, text extraction, merging, stamping, redaction
+and PDF/A.
 
 This how-to shows the most common tasks side by side. The complete API mapping is in the
 [migration guide](../MIGRATION.md); an honest comparison of the libraries is in [COMPARISON.md](../COMPARISON.md).
@@ -67,6 +68,36 @@ HSM and cloud signers implement `IExternalSigner` (the counterpart of iText's `I
 signing (`IExternalSignatureContainer` + `SignDeferred`) is `PdfSigner.PrepareExternalSignature` +
 `CompleteExternalSignature`. Details: [How to sign a PDF with PAdES in .NET](sign-pdf-pades-dotnet.md).
 
+## Verify signatures
+
+```csharp
+// iText: SignatureUtil.ReadSignatureData(name).VerifySignatureIntegrityAndAuthenticity() + certificate verification
+var options = new SignatureValidationOptions { CheckCertificateChain = true };   // system trust store, or TrustedRoots
+foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-signed.pdf"), options))
+    Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
+                      $"whole document {result.CoversWholeDocument}, disallowed changes {result.HasDisallowedChanges}");
+```
+
+The certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the
+signature is older; the signing time a signature states is not used. Changes made after signing are listed in
+`ChangesAfterSigning` and checked against what the signature or certification permits. Nothing is downloaded for the
+certificates of the document unless online revocation checking is switched on. Details:
+[Verifying signatures](../guide/signatures.md#verifying-signatures).
+
+## Redact text
+
+```csharp
+// iText pdfSweep: PdfCleaner.AutoSweepCleanUp(pdf, new RegexBasedCleanupStrategy(..))
+using var doc = PdfDocument.Open("contract.pdf");
+var result = doc.RedactText(new Regex(@"AT\d{2}(?: ?\d{4}){4}"));   // IBANs
+Console.WriteLine(result);                                            // what was removed
+doc.Save("contract-redacted.pdf");
+```
+
+The text is removed from the page content, not only covered; comments and form fields that contain it are removed and
+the texts of the tags are cleared. Areas are redacted with `page.Redact(..)`. Details:
+[Redaction](../guide/redaction.md).
+
 ## Extract text
 
 ```csharp
@@ -86,8 +117,9 @@ merged.Save("complete.pdf");
 
 ## What miPDFlib does not do
 
-HTML to PDF (iText pdfHTML), rendering PDF pages to images and OCR are not part of miPDFlib; the
-[migration guide](../MIGRATION.md#not-yet-covered-by-mipdflib) lists alternatives. Office documents can be converted
+HTML to PDF (iText pdfHTML) and OCR are not part of miPDFlib; the
+[migration guide](../MIGRATION.md#not-yet-covered-by-mipdflib) lists alternatives. Rendering pages to images is in the
+separate package miPDFlib.Rendering ([Rendering](../guide/rendering.md)). Office documents can be converted
 with LibreOffice via Gotenberg (see the [README](https://github.com/Mibuw/miPDFlib#office-documents-word-excel-powerpoint)).
 
 ## Checklist

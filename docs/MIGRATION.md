@@ -94,6 +94,19 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | With positions | `LocationTextExtractionStrategy` / `IEventListener` | `ExtractText(out TextLineCollection)` | `PdfTextExtractor.ExtractLines(page)` / `ExtractWords(page)` |
 | Search | `RegexBasedLocationExtractionStrategy` | `loadedDoc.FindText(..)` | `page.FindText("..")` |
 
+## Redaction
+
+| Task | iText (pdfSweep add-on) | Syncfusion | miPDFlib |
+|---|---|---|---|
+| Redact areas | `PdfCleaner.CleanUp(pdf, locations)` with `PdfCleanUpLocation` | `loadedPage.AddRedaction(new PdfRedaction(bounds))` + `loadedDoc.Redact()` | `page.Redact(areas, options)` |
+| Redact text and patterns | `PdfCleaner.AutoSweepCleanUp(pdf, new RegexBasedCleanupStrategy(..))` | `loadedDoc.FindText(..)` + a redaction per hit | `doc.RedactText("..")` / `doc.RedactText(regex)` – also removes comments and form fields that contain the text and clears it from the tags; see [Redaction](guide/redaction.md) |
+
+## Rendering
+
+| Task | iText | Syncfusion | miPDFlib |
+|---|---|---|---|
+| Page to image | – | `PdfToImageConverter` (package Syncfusion.PdfToImageConverter.Net) | `PdfRenderer.RenderToPng(page, options)` (package miPDFlib.Rendering, managed code only) – see [Rendering](guide/rendering.md) |
+
 ## Security
 
 | Task | iText | Syncfusion | miPDFlib |
@@ -116,7 +129,7 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | Certify | `signer.SetCertificationLevel(..)` | `signature.Certificated = true` | `Certification = CertificationLevel.FormFilling` |
 | Lock fields (FieldMDP) | `signer.SetFieldLockDict(new PdfSigFieldLock()..)` | – | `FieldLock = PdfFieldLock.Include("name", "date")` |
 | Doc time-stamp | `signer.Timestamp(tsa, name)` | `PdfSignature.AddTimeStamp` | `PdfSigner.AddDocumentTimestamp(pdf, tsa)` |
-| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, options)` |
+| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
 
 ## PDF/A
 
@@ -137,7 +150,6 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | Feature | Alternative |
 |---|---|
 | HTML → PDF (iText pdfHTML, Syncfusion HtmlConverter) | headless browser (e.g. Playwright/Chromium `page.PdfAsync`) |
-| PDF → image rendering | PDFium-based libraries, Ghostscript |
 | Office → PDF | LibreOffice headless, OpenXML-based converters |
 | OCR | Tesseract |
 | XFA forms | not planned |
