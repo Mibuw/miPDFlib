@@ -1,1 +1,6 @@
 #nullable enable
+MiPdf.Redaction.RedactionResult.StructureTextsRemoved.get -> int
+MiPdf.Signatures.SignatureValidationOptions.RevocationSource.get -> MiPdf.Signatures.IRevocationSource?
+MiPdf.Signatures.SignatureValidationOptions.RevocationSource.set -> void
+MiPdf.Signatures.SignatureValidationResult.IsTimestampTrusted.get -> bool?
+MiPdf.Signatures.SignatureValidationResult.ValidationTime.get -> System.DateTimeOffset?

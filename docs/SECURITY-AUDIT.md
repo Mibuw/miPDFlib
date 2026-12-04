@@ -14,7 +14,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
 | High | 6 | 6 | 0 |
-| Medium | 8 | 0 | 8 |
+| Medium | 8 | 4 | 4 |
 | Low | 4 | 0 | 4 |
 | Informational | 2 | 0 | 2 |
 | Supply chain | 5 | 0 | 5 |
@@ -66,15 +66,15 @@ random mutation finds.
 | F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed in 1.7.1** |
 | F-04 | High (7.5) | Text extraction could take minutes for a small document | **Fixed** (next release) |
 | F-05 | High (7.5) | Names of documents stayed in memory after the documents were closed | **Fixed** (next release) |
-| F-06 | Medium (5.8) | Certificate chain building can make requests to URLs from a document | Open |
-| F-07 | Medium (5.3) | Certificate validity is checked at a time the document claims | Open |
-| F-08 | Medium (6.5) | Some changes after signing that overlay content are reported as permitted | Open |
+| F-06 | Medium (5.8) | Certificate chain building could make requests to URLs from a document | **Fixed** (next release) |
+| F-07 | Medium (5.3) | Certificate validity was checked at a time the document claims | **Fixed** (next release) |
+| F-08 | Medium (6.5) | Some changes after signing that overlay content were reported as permitted | **Fixed** (next release) |
 | F-09 | Medium (5.9) | Rendering can allocate gigabytes for a small document | Open |
 | F-10 | Medium (5.3) | Rendering time grows exponentially with nested tiling patterns | Open |
 | F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed** (next release) |
 | F-12 | Medium (6.1) | PostScript conversion passes actions such as JavaScript into the PDF | Open |
 | F-13 | Medium | Invisible text is part of the extracted text and of the Markdown export | Open |
-| F-14 | Medium (6.5) | Redaction leaves the redacted text in some places | Open |
+| F-14 | Medium (6.5) | Redaction left the redacted text in some places | **Fixed** (next release) |
 | F-15 | Low (3.7) | Signatures with weak algorithms validate without a warning | Open |
 | F-16 | Low | No API to remove active content from untrusted documents | Open |
 | F-17 | Low (3.1) | Diagnostic messages contain unescaped text from the document | Open |
@@ -132,34 +132,57 @@ to the document and is released with it. The table itself is limited to 16,384 n
 process keeps as much memory as after eight. Code that works with `PdfName` should compare names by value (`==`,
 `Equals`), not by reference: a name read from a document is no longer always the instance `PdfName.Get` returns.
 
-### F-06 · Certificate chain building can make requests to URLs from a document (open)
+### F-06 · Certificate chain building could make requests to URLs from a document (fixed)
 
 **CWE-918** · `PdfSignatureValidator` with `CheckCertificateChain = true`
 
-With the chain check, .NET's `X509Chain` may download issuer certificates (and, with `RevocationMode.Online`,
-revocation data) from URLs in the certificates of the document, past the address checks that miPDFlib applies to its
-own requests. *Until fixed:* validate untrusted documents with the chain check only on hosts whose outgoing traffic is
-restricted, or leave `CheckCertificateChain` off and check certificates separately.
+With the chain check, .NET's `X509Chain` could download missing issuer certificates – and, with
+`RevocationMode.Online`, revocation data – from the URLs in the certificates of the document, past the address checks
+that miPDFlib applies to its own requests. **Fix:** the validator no longer lets the operating system download
+anything. Chains are built from the certificates of the signature, the validation data of the document (DSS), the
+certificate store and `TrustedRoots`. With `RevocationMode.Online` the validator fetches missing issuers, OCSP
+responses and CRLs itself through `SignatureValidationOptions.RevocationSource` – by default `HttpRevocationSource`,
+which connects only to public internet addresses – and evaluates them like the revocation data stored in a document.
+A chain whose intermediate certificate is in none of these places is now reported as incomplete unless
+`RevocationMode.Online` is set. A regression test validates a signature whose certificates point to a server on the
+local machine with every revocation mode; no request arrives.
 
-### F-07 · Certificate validity is checked at a time the document claims (open)
+### F-07 · Certificate validity was checked at a time the document claims (fixed)
 
 **CWE-295** · `PdfSignatureValidator`, `IsCertificateTrusted`, `Level`
 
-The certificate chain is checked at the signing time the signature states, or at the time of a signature time-stamp
-whose authority is not checked against trust anchors. A signature with an expired certificate can therefore be
-reported as trusted, and a time-stamp of any authority counts for level B-T. *Until fixed:* do not rely on
-`IsCertificateTrusted` alone – check that the signer certificate is valid now (or at the time of a time-stamp from an
-authority you trust), and check the time-stamp authority's certificate yourself.
+The certificate chain was checked at the signing time the signature states, or at the time of a signature time-stamp
+whose authority was not checked against the trust anchors. A signature with an expired certificate and a signing time
+within its validity was therefore reported as trusted, and a time-stamp of any authority counted for level B-T.
+**Fix:** following the proof of existence of ETSI EN 319 102-1, the chain is checked at the time of validation, unless
+a time-stamp proves that the signature existed earlier – its own signature time-stamp or a later document time-stamp,
+in each case only from an authority whose certificate chain reaches the trust anchors and is meant for time-stamping.
+The signing time the signature states is no longer used. With the chain check, `Level` counts only time-stamps of
+trusted authorities (B-T, B-LTA). The new `ValidationTime` tells at which time the chain was checked and
+`IsTimestampTrusted` whether the time-stamp authority is trusted; applications that pass their own `TrustedRoots` have
+to include the roots of the time-stamping authorities. Regression tests: an expired certificate is trusted only with a
+time-stamp of a trusted authority, and a time-stamp of an untrusted authority counts neither for the time nor for the
+level.
 
-### F-08 · Some changes after signing that overlay content are reported as permitted (open)
+### F-08 · Some changes after signing that overlay content were reported as permitted (fixed)
 
 **CWE-345** · `SignatureValidationResult.ChangesAfterSigning`, `HasDisallowedChanges`
 
 Changes of an already signed signature field after signing, new signature fields on certified documents and changes of
-form-field properties are reported as permitted. Such changes can overlay the signed content (the "shadow" and "sneaky
-signature" attacks). *Until fixed:* treat every change after a signature other than a further signature, a document
-time-stamp or validation data (DSS) as a modification of the signed document – `HasDisallowedChanges = false` alone does
-not mean that the visible content is unchanged.
+form-field properties were reported as permitted. With them, the pages shown after signing can differ from what was
+signed: the appearance of a signed field replaced (shadow attack), a new signature field whose appearance covers the
+signed text (sneaky signature attack), a field made read-only or given another tooltip. **Fix:** these changes are now
+reported as not permitted:
+
+- any change of a signature field that was already signed;
+- moving, resizing, showing or hiding an existing signature field (`/Rect`, `/F`);
+- changes of form-field properties other than the value and its appearance (kind `FormFields`);
+- after a certification, a new signature field or a new free-text, stamp or redaction annotation that covers visible
+  text or images of the signed page (evil annotation attack, also where the certification permits comments).
+
+Regression tests cover each of these attacks. Changes that remain permitted – filling in a field, a comment where the
+certification allows comments – can still change what a viewer shows: `HasDisallowedChanges = false` does not mean
+that the pages look as they did when they were signed.
 
 ### F-09 · Rendering can allocate gigabytes for a small document (open)
 
@@ -206,14 +229,20 @@ pipeline that hands the text to a language model, such text can carry instructio
 *Until fixed:* set `IncludeHiddenLayers = false`, use `TextLetter.IsVisible`, and treat extracted text as untrusted
 input of the model.
 
-### F-14 · Redaction leaves the redacted text in some places (open)
+### F-14 · Redaction left the redacted text in some places (fixed)
 
 **CWE-212** · `Redact`, `RedactText`
 
-Redaction removes the text from the page content in every form tested and refuses an incremental save afterwards, but
-the alternate and replacement texts of the logical structure (tags) keep it, and `RedactText` does not search the texts
-of annotations outside the redacted areas. *Until fixed:* also remove or check the structure tree and annotations of
-redacted documents (and, as documented, bookmarks, document information, XMP and attachments).
+Redaction removed the text from the page content in every form tested and refused an incremental save afterwards, but
+the alternate and replacement texts of the logical structure (tags) kept it, and `RedactText` did not search the texts
+of annotations and form fields outside the redacted areas. **Fix:** redaction follows the redacted content into the
+structure tree. It removes the alternate text, the replacement text and the expansion of an abbreviation (`/Alt`,
+`/ActualText`, `/E`) of the structure elements the content belongs to and of the elements that enclose them, and the
+references to removed annotations and images. `RedactText` also removes the comments (text, author, subject) and form
+fields (value, tooltip) that contain the text, with their pop-ups and replies, and every structure text and title that
+contains it; `RedactionResult.StructureTextsRemoved` counts the texts removed from the structure. A regression test
+searches the whole file – every object and every decoded stream – for the redacted text. As documented, bookmarks,
+document information, XMP and attachments are not redacted.
 
 ### F-15 to F-20
 
@@ -261,7 +290,8 @@ public API, and private vulnerability reporting.
 - Process untrusted documents in a separate worker process with a **time limit** and a **memory limit** (F-09,
   F-10).
 - Set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10).
-- Do not rely on `IsCertificateTrusted` and `HasDisallowedChanges` alone (F-07, F-08).
+- Changes after signing that remain permitted – form filling, comments – can still change what a viewer shows;
+  `HasDisallowedChanges = false` does not mean that the pages look unchanged.
 - Treat extracted text as untrusted input, especially for language models (F-13).
 
 ## Changes to this page
@@ -270,3 +300,4 @@ public API, and private vulnerability reporting.
 |---|---|
 | 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in 1.7.1 |
 | 4 December 2026 | F-04, F-05 and F-11 fixed in the source; a crash of `ImportXfdf` found and fixed with F-11 |
+| 4 December 2026 | F-06, F-07, F-08 and F-14 fixed in the source |

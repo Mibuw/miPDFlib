@@ -263,14 +263,53 @@ files of any size.
 |---|---|
 | `IsIntegrityValid` | signed bytes unchanged, message digest and signature value correct (RSA PKCS#1 v1.5 and PSS, ECDSA), byte range excludes exactly the container |
 | `CoversWholeDocument` | no incremental updates after this signature; otherwise `GetSignedRevision` returns the signed version |
-| `TimestampTime` | verified signature time-stamp or document time-stamp |
-| `IsCertificateTrusted` | chain built against the system store or `TrustedRoots` (when `CheckCertificateChain` is set); chain problems are listed in `Errors` but do not change `IsIntegrityValid` |
+| `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
+| `TimestampTime`, `IsTimestampTrusted` | verified signature time-stamp or document time-stamp; whether its authority is trusted (when `CheckCertificateChain` is set) |
+| `IsCertificateTrusted`, `ValidationTime` | chain built against the system store or `TrustedRoots` at `ValidationTime` (when `CheckCertificateChain` is set, see [time of validation](#time-of-validation)); chain problems are listed in `Errors` but do not change `IsIntegrityValid` |
 | `CertificationLevel` | DocMDP level of a certification signature |
 | `FieldLock`, `ModifiedLockedFields` | FieldMDP lock of the signature and the locked fields whose value was changed or that were removed after signing |
 | `ChangesAfterSigning`, `HasDisallowedChanges` | what was changed in later revisions and whether it is permitted (see [changes after signing](#changes-after-signing)) |
 | `Level` | PAdES level (B-B, B-T, B-LT, B-LTA) derived from time-stamps, DSS and later document time-stamps |
 | `Revocation`, `RevocationDetails` | revocation status at the time of signing from the OCSP responses and CRLs stored in the document (see below) |
 | `Cms`, `Certificates`, `GetSignedAttribute(oid)` | raw container, embedded certificates, attribute values (e.g. biometric data) |
+
+### Time of validation
+
+A certificate is checked at the time of validation, unless a trusted time-stamp proves that the signature existed
+earlier – its own signature time-stamp, or a document time-stamp added after it (proof of existence, ETSI EN 319 102-1).
+Then it is checked at the time of the time-stamp, so a signature stays valid after its certificate has expired.
+`ValidationTime` tells which time was used. The signing time a signature states (`SigningTime`) is a claim of the
+signer and proves nothing: whoever holds the key of an expired certificate could otherwise date a new signature back.
+
+A time-stamp is trusted (`IsTimestampTrusted`) when the certificate of its authority chains to the trust anchors
+and is meant for time-stamping (extended key usage `timeStamping`). Only trusted time-stamps count as proof and for
+`Level` (B-T, B-LTA); a time-stamp of an authority that is not trusted is reported in `Errors`. With `TrustedRoots`,
+add the roots of the time-stamping authorities you accept as well as those of the signers:
+
+```csharp
+var options = new SignatureValidationOptions { CheckCertificateChain = true };
+options.TrustedRoots.Add(issuingCaFromTrustedList);   // signers
+options.TrustedRoots.Add(timestampRoot);              // time-stamping authorities
+```
+
+Without `CheckCertificateChain`, the authorities are not checked: every cryptographically valid time-stamp counts for
+`Level` and for the time of the revocation check.
+
+### Online revocation checking
+
+With `RevocationMode = X509RevocationMode.Online`, the validator fetches OCSP responses (or else CRLs) for the
+certificates of the chain, and issuer certificates the document lacks, through `SignatureValidationOptions.RevocationSource`.
+The URLs come from the certificates of the document, so by default an `HttpRevocationSource` is used that connects
+to public internet addresses only (see [long-term validation](#long-term-validation-pades-b-lt-and-b-lta)); for an
+internal CA, set a source with `AllowPrivateNetworks` or `AllowedHosts`. A revoked certificate, or one whose status
+cannot be obtained, makes `IsCertificateTrusted` false. The operating system never downloads anything for a
+certificate of a document – in no revocation mode – so the chain is built from the certificates in the signature, in
+the Document Security Store and in the trust store.
+
+```csharp
+var options = new SignatureValidationOptions { CheckCertificateChain = true, RevocationMode = X509RevocationMode.Online };
+options.RevocationSource = new HttpRevocationSource { AllowedHosts = new[] { "ocsp.example-ca.com", "crl.example-ca.com" } };
+```
 
 ### Signatures from EU trusted list CAs
 
@@ -321,8 +360,9 @@ The validator evaluates the OCSP responses and CRLs of the Document Security Sto
   days old. For archiving, add the validation data again after a grace period (for example a day later with
   `PdfLtv.AddValidationData` or `MakeLta`).
 - `IsIntegrityValid` is not affected; a signature is valid if `IsIntegrityValid`, `IsCertificateTrusted` and a
-  `Revocation` other than `Revoked` all hold. Online checking through the operating system is still available with
-  `SignatureValidationOptions.RevocationMode` together with `CheckCertificateChain`.
+  `Revocation` other than `Revoked` all hold. For online checking, see [online revocation checking](#online-revocation-checking).
+- With `CheckCertificateChain`, only time-stamps of trusted authorities count for the decisive time (see
+  [time of validation](#time-of-validation)).
 - Tested with real DigiCert OCSP responses and CRLs (time-stamping chain with three certificates).
 
 ### Changes after signing
@@ -347,9 +387,25 @@ part of the document it belongs to:
 | Kind | Changes | Permitted |
 |---|---|---|
 | `ValidationData`, `DocumentTimestamp`, `Metadata` | Document Security Store, document time-stamps, document information and XMP | always |
-| `Signature`, `FormFill`, `Structure` | signing, new signature fields, field values and appearances, tags | from certification level `FormFilling`, and without certification |
-| `Annotation` | comments, markup, stamps added, changed or removed | at `FormFillingAndAnnotations`, and without certification |
-| `FormFields`, `PageContent`, `Pages`, `Other` | other form fields added or removed, page content and resources, pages added or removed, embedded files, actions, permissions, ... | never |
+| `Signature`, `FormFill`, `Structure` | signing, new signature fields, field values and appearances, tags | from certification level `FormFilling`, and without certification – except the changes below |
+| `Annotation` | comments, markup, stamps added, changed or removed | at `FormFillingAndAnnotations`, and without certification – except the changes below |
+| `FormFields`, `PageContent`, `Pages`, `Other` | other form fields added or removed, properties of form fields changed, page content and resources, pages added or removed, embedded files, actions, permissions, ... | never |
+
+Some changes of a permitted kind can cover the signed content, and are not permitted at any level:
+
+- a change of a signature field that was signed already (its appearance, position or flags – the "shadow" attacks
+  replace the appearance of a signed field with one that hides the page), and a change of the position or visibility
+  of any signature field;
+- after a certification: a new signature field, or a new free-text, stamp or redaction annotation, whose rectangle
+  covers text or images of the page as it was signed (the "sneaky signature" and "evil annotation" attacks); in an
+  empty part of the page they are permitted;
+- a change of the properties of a form field other than its value and appearance – for example its tool tip, its
+  flags (read-only) or its position (`FormFields`); Adobe Acrobat reports such a change as well.
+
+Changes that are permitted can still change what a viewer shows: after a signature without certification, a new
+comment may be placed anywhere on the page. `HasDisallowedChanges = false` therefore means that the document was
+changed only in the ways the signer permitted, not that every page looks as it did; `GetSignedRevision` returns
+the signed version for comparison.
 
 The certification level is the DocMDP level of the certification signature (`CertificationLevel`). Without
 certification, the changes that do not alter the signed content are permitted – page content changes after a
@@ -376,5 +432,5 @@ and warns about them, even when they belong to signing or form filling.
 - PAdES B-LT / B-LTA: DSS with certificates, OCSP responses and CRLs, document time-stamps.
 - Field locks: EU DSS reads the /SigFieldLock and FieldMDP dictionaries (action and field list) and accepts them; Adobe
   Acrobat keeps the signature valid when an unlocked field is filled and reports it as invalid when a locked field is changed.
-- Not yet supported: /P in field locks (PDF 2.0), legacy `adbe.x509.rsa_sha1` creation, full evaluation of permitted
-  changes after signing (DocMDP).
+- Not yet supported: /P in field locks (PDF 2.0), legacy `adbe.x509.rsa_sha1` creation, a visual comparison of the
+  pages before and after the changes (EU DSS compares renderings).

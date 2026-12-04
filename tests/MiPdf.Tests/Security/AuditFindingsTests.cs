@@ -3,6 +3,7 @@ using System.Text;
 using MiPdf.Graphics;
 using MiPdf.Objects;
 using MiPdf.PdfA;
+using MiPdf.Redaction;
 using MiPdf.Rendering;
 using MiPdf.Text;
 
@@ -255,5 +256,132 @@ public class AuditFindingsTests
             PdfFunction.Load(d.GetPage(1).Resources.GetDictionary(PdfName.ColorSpace)!.GetArray(N("Sep"))![3]);
         Assert.Equal(32, Load(at32)!.Inputs);
         Assert.Null(Load(at33));
+    }
+
+    private const string Secret = "SECRET4711";
+
+    /// <summary>
+    /// A tagged page with the secret in tagged text and in the texts of its structure elements, in a note inside the
+    /// area of that text (referred to by the structure), in a note with a pop-up elsewhere and in a form field.
+    /// </summary>
+    private static byte[] TaggedPageWithSecret()
+    {
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage(new PdfRectangle(0, 0, 612, 792));
+        page.Resources[PdfName.Font] = new PdfDictionary
+        {
+            [N("F1")] = new PdfDictionary { [PdfName.Type] = PdfName.Font, [PdfName.Subtype] = N("Type1"), [PdfName.BaseFont] = N("Helvetica") },
+        };
+        page.SetContent(Encoding.ASCII.GetBytes($"/P << /MCID 0 >> BDC BT /F1 12 Tf 72 700 Td (tagged {Secret}) Tj ET EMC " +
+                                                "/P << /MCID 1 >> BDC BT /F1 12 Tf 72 400 Td (other text) Tj ET EMC"));
+        page.Dictionary[N("StructParents")] = new PdfNumber(0);
+        var rootRef = doc.AddObject(new PdfDictionary { [PdfName.Type] = N("StructTreeRoot") });
+        var section = new PdfDictionary { [PdfName.Type] = N("StructElem"), [PdfName.S] = N("Sect"), [PdfName.P] = rootRef };
+        section.SetText(N("Alt"), "section about " + Secret);
+        var sectionRef = doc.AddObject(section);
+        PdfReference Element(string type, PdfObject kids, string? alt, string? actual)
+        {
+            var element = new PdfDictionary
+            {
+                [PdfName.Type] = N("StructElem"), [PdfName.S] = N(type), [PdfName.P] = sectionRef, [N("Pg")] = page.Reference, [PdfName.K] = kids,
+            };
+            if (alt != null) element.SetText(N("Alt"), alt);
+            if (actual != null) element.SetText(PdfName.ActualText, actual);
+            return doc.AddObject(element);
+        }
+        var tagged = Element("P", new PdfNumber(0), "alt " + Secret, "struct " + Secret);
+        var other = Element("P", new PdfNumber(1), "unrelated", null);
+
+        var inside = page.AddAnnotation(new PdfDictionary
+        {
+            [PdfName.Subtype] = N("Text"), [PdfName.Rect] = PdfArray.FromRectangle(new PdfRectangle(72, 700, 90, 715)), [N("StructParent")] = new PdfNumber(1),
+        });
+        inside.Contents = "note inside " + Secret;
+        var annotation = Element("Annot", new PdfDictionary { [PdfName.Type] = N("OBJR"), [N("Obj")] = inside.Reference!, [N("Pg")] = page.Reference }, null, null);
+        var outside = page.AddAnnotation(new PdfDictionary
+        {
+            [PdfName.Subtype] = N("Text"), [PdfName.Rect] = PdfArray.FromRectangle(new PdfRectangle(500, 100, 520, 115)),
+        });
+        outside.Contents = "note outside " + Secret;
+        var popup = page.AddAnnotation(new PdfDictionary
+        {
+            [PdfName.Subtype] = N("Popup"), [PdfName.Rect] = PdfArray.FromRectangle(new PdfRectangle(500, 120, 600, 200)), [PdfName.Parent] = outside.Reference!,
+        });
+        outside.Dictionary[N("Popup")] = popup.Reference!;
+
+        section[PdfName.K] = new PdfArray(tagged, other, annotation);
+        var root = (PdfDictionary)rootRef.Resolve()!;
+        root[PdfName.K] = sectionRef;
+        root[N("ParentTree")] = new PdfDictionary { [N("Nums")] = new PdfArray(new PdfNumber(0), new PdfArray(tagged, other), new PdfNumber(1), annotation) };
+        doc.Catalog[N("StructTreeRoot")] = rootRef;
+        doc.Catalog[N("MarkInfo")] = new PdfDictionary { [N("Marked")] = PdfBoolean.True };
+        doc.GetOrCreateForm().AddTextField(page, "account", new PdfRectangle(300, 300, 500, 320), "account " + Secret);
+        return doc.ToArray();
+    }
+
+    /// <summary>The texts (strings and decoded streams) of the objects of a file that contain <paramref name="text"/>.</summary>
+    private static List<string> ObjectsContaining(byte[] pdf, string text)
+    {
+        using var doc = PdfDocument.Open(pdf);
+        var found = new List<string>();
+        foreach (var (number, _) in doc.Store.FileEntries())
+        {
+            var obj = doc.Store.GetObject(number);
+            var all = new StringBuilder();
+            if (obj is PdfStream stream) all.Append(Encoding.Latin1.GetString(stream.GetBytes())).Append(' ');
+            var pending = new Stack<PdfObject>();
+            if (obj != null) pending.Push(obj);
+            while (pending.Count > 0)
+                switch (pending.Pop())
+                {
+                    case PdfString s: all.Append(Encoding.Latin1.GetString(s.Bytes)).Append(' '); break;
+                    case PdfDictionary d: foreach (var (_, v) in d) pending.Push(v); break;
+                    case PdfArray a: foreach (var v in a) pending.Push(v); break;
+                }
+            if (all.ToString().Contains(text, StringComparison.Ordinal)) found.Add(all.ToString());
+        }
+        return found;
+    }
+
+    private static PdfDictionary StructElement(PdfDocument doc, int mcid)
+    {
+        var nums = doc.Catalog.GetDictionary(N("StructTreeRoot"))!.GetDictionary(N("ParentTree"))!.GetArray(N("Nums"))!;
+        return (PdfDictionary)((PdfArray)nums[1].Resolve()!)[mcid].Resolve()!;
+    }
+
+    [Fact]
+    public void RedactedTextLeavesNoTraceInTheFile()
+    {
+        // F-14: the texts of the structure elements, notes outside the redacted areas and form values kept the text
+        using var doc = PdfDocument.Open(TaggedPageWithSecret());
+        var result = doc.RedactText(Secret);
+        Assert.Equal(Secret.Length, result.GlyphsRemoved);
+        Assert.True(result.StructureTextsRemoved >= 3, result.ToString());
+        byte[] redacted = doc.ToArray();
+        Assert.Empty(ObjectsContaining(redacted, Secret));
+
+        using var reopened = PdfDocument.Open(redacted);
+        Assert.Contains("other text", reopened.GetPage(1).ExtractText());
+        Assert.Equal("unrelated", StructElement(reopened, 1).GetText(N("Alt")));
+        Assert.Empty(reopened.GetPage(1).Annotations);
+    }
+
+    [Fact]
+    public void RedactingAnAreaClearsTheTextsOfItsStructureElements()
+    {
+        // F-14: area redaction removes the alternate and replacement texts of the redacted content and of the elements
+        // around it, and the note the structure referred to; content elsewhere keeps its texts
+        using var doc = PdfDocument.Open(TaggedPageWithSecret());
+        var result = doc.GetPage(1).Redact(new[] { new PdfRectangle(60, 690, 400, 720) });
+        Assert.Equal(3, result.StructureTextsRemoved);
+        byte[] redacted = doc.ToArray();
+        var residues = string.Join("\n", ObjectsContaining(redacted, Secret));
+        foreach (var gone in new[] { "tagged " + Secret, "alt " + Secret, "struct " + Secret, "section about " + Secret, "note inside " + Secret })
+            Assert.DoesNotContain(gone, residues);
+        Assert.Contains("note outside " + Secret, residues); // outside the area, as documented
+
+        using var reopened = PdfDocument.Open(redacted);
+        Assert.Null(StructElement(reopened, 0).GetText(N("Alt")));
+        Assert.Equal("unrelated", StructElement(reopened, 1).GetText(N("Alt")));
     }
 }

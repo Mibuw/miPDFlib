@@ -2,8 +2,42 @@
 
 ## Unreleased
 
-Security fixes of the audit of 1.7.0, continued (F-04, F-05 and F-11 in `docs/SECURITY-AUDIT.md`). No API changes,
-but one documented guarantee of `PdfName` no longer holds (see F-05).
+Security fixes of the audit of 1.7.0, continued (F-04 to F-08, F-11 and F-14 in `docs/SECURITY-AUDIT.md`). One
+documented guarantee of `PdfName` no longer holds (see F-05), and signature validation and redaction are stricter (see
+F-06 to F-08 and F-14).
+
+### Added
+
+- `SignatureValidationResult.ValidationTime` (the time at which the certificate chain was checked) and
+  `IsTimestampTrusted` (whether the time-stamp authority is trusted).
+- `SignatureValidationOptions.RevocationSource`: where the validator fetches revocation data and missing issuer
+  certificates with `RevocationMode.Online` (default: `HttpRevocationSource`, public internet addresses only).
+- `RedactionResult.StructureTextsRemoved`: texts removed from the logical structure.
+
+### Changed
+
+- The certificate chain of a signature is checked at the time of validation unless a time-stamp of a trusted authority
+  proves that the signature is older (F-07). A signature whose certificate has expired is no longer trusted without
+  such a time-stamp; the signing time the signature states is no longer used.
+- Time-stamps count only if the certificate chain of their authority reaches the trust anchors and is meant for
+  time-stamping: for the time of validation and, with `CheckCertificateChain`, for `Level` B-T and B-LTA (F-07). If you
+  pass `TrustedRoots`, include the roots of the time-stamping authorities. `IsCertificateTrusted` is now also set for
+  document time-stamps.
+- The validator never lets the operating system download certificates or revocation data (F-06). Chains are built
+  from the signature, the validation data of the document, the certificate store and `TrustedRoots`; with
+  `RevocationMode.Online` the validator fetches missing issuers, OCSP responses and CRLs through `RevocationSource`.
+- Changes after signing that are no longer permitted (F-08): any change of a signature field that was already signed;
+  moving, resizing, showing or hiding a signature field; changes of form-field properties other than the value and its
+  appearance (reported as `FormFields`); and, after a certification, a new signature field or a new free-text, stamp or
+  redaction annotation over visible text or images of the signed page.
+- Redaction removes the alternate and replacement texts (`/Alt`, `/ActualText`, `/E`) of the structure elements of the
+  redacted content and of the elements that enclose them, and the structure references to removed annotations and
+  images (F-14). `RedactText` also removes comments and form fields that contain the text, with their pop-ups and
+  replies, and structure texts and titles that contain it. `RedactText(string)` raises an `ArgumentException` for an
+  empty text.
+
+### Fixed
+
 
 - Text extraction handles nested marked-content sequences in constant time per sequence. Deeply nested sequences made
   its time grow with the square of the depth: a page of 22.5 KB kept text extraction, lines, letters, search, layout

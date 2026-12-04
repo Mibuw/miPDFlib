@@ -33,16 +33,23 @@ while fill color and the other settings come from the options passed to `ApplyRe
 | Form XObjects (letterheads, stamps) | redacted recursively; a redacted copy replaces the original for this page |
 | Images | completely covered: removed; partially covered: the pixels inside the area are set to black (Flate/LZW/uncompressed images with 1, 8 or 16 bits per component, stencil masks become transparent). JPEG, JPEG 2000, JBIG2 and CCITT fax images (typical for scans) are decoded and partially redacted as well; the result is stored losslessly (Flate). Images that cannot be decoded (damaged data, JPEG 2000 with an opacity channel) are removed completely – reported in `RedactionResult.Warnings`. Inline images touching an area are removed. |
 | Vector graphics | paths completely inside an area are removed; partially overlapping paths stay (covered by the box) |
-| Annotations, form fields | removed when they intersect an area (`RemoveAnnotations`) |
+| Annotations, form fields | removed when they intersect an area (`RemoveAnnotations`), together with their pop-ups and replies |
+| Logical structure (tags) | the alternate text (`/Alt`), replacement text (`/ActualText`) and expansion (`/E`) of the structure elements whose content was redacted, and of the elements around them, are removed; references to removed annotations and images are removed from the structure |
 | Resources | originals that are no longer drawn are dropped from the page, so they are not written to the file |
 
-`RedactionResult` reports the removed glyphs, images, paths and annotations.
+`RedactText` also searches the text outside the page content, wherever it is on the page: annotations whose text
+(contents, author, subject, rich text) contains a match and form fields whose value or tool tip contains one are
+removed (`RemoveAnnotations`), and every text of a structure element that contains a match is removed.
+
+`RedactionResult` reports the removed glyphs, images, paths, annotations and texts of the structure.
 
 ## Important
 
 - Redacted documents must be saved **completely**. An incremental save would keep the original content in the file;
   miPDFlib therefore throws if `PdfSaveOptions.Incremental` is used after redacting.
-- Redaction works on page content and annotations. Text in bookmarks, document information, XMP metadata,
-  attachments or JavaScript is not changed – check or remove these separately (`doc.Info`, `doc.Outlines`,
-  `doc.RemoveAttachment`).
+- Redaction works on page content, annotations, form fields and the logical structure. Text in bookmarks, document
+  information, XMP metadata, attachments or JavaScript is not changed – check or remove these separately (`doc.Info`,
+  `doc.Outlines`, `doc.RemoveAttachment`).
+- Redacting an area removes what is inside that area on that page. A form XObject that is drawn on other pages as well
+  is redacted on this page only (it gets a redacted copy); `RedactText` redacts every page.
 - Signatures covering redacted pages become invalid (the content changes), as with any other tool.

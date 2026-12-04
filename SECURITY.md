@@ -26,9 +26,12 @@ network services, or make an invalid signature appear valid.
 | Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction; XML (XMP, XFA, invoices, XFDF) at most 512 levels deep |
 | Pages built to take hours to render (content drawn again and again through nested forms, huge images) | `PdfRenderOptions.Timeout` and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
-| SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates` |
+| SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
 | Oversized time-stamp responses | `HttpTimestampClient.MaxResponseSize` (1 MB) |
 | Signature wrapping / byte range manipulation | the validator requires the byte range to start at 0, to exclude exactly the `/Contents` string and reports whether a signature covers the whole file |
+| Backdated signatures, forged time-stamps | certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the signature is older; the claimed signing time is not used |
+| Changes after signing that cover the signed content (shadow, sneaky signature and evil annotation attacks) | reported as not permitted (`HasDisallowedChanges`): changes of signed signature fields, properties of form fields, and after a certification new signatures and annotations over text or images |
+| Redacted text kept elsewhere in the file | redaction also removes the texts of the logical structure, notes and form values that contain it (see the redaction guide) |
 | Active content | JavaScript and other actions are never executed, also not when pages are rendered; there is no XML entity processing |
 
 Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimits.Use(...))`).
@@ -42,11 +45,12 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   operations (opening, text extraction, saving) have none: process untrusted documents in a worker with a timeout,
   and limit parallelism.
 - `PdfDocument` instances are **not thread-safe**; use one instance per thread/request.
-- **Signature validation:** `PdfSignatureValidator` checks integrity, the certificate chain (optional) and time-stamps.
-  Apart from reporting changed values of locked fields (FieldMDP, `ModifiedLockedFields`), it does **not** evaluate
-  whether changes after a signature are permitted (DocMDP), does not check the
-  revocation data stored in the document and does not apply EU trusted lists or qualification rules. Treat
-  `CoversWholeDocument == false` as "modified after signing" and use EU DSS for legally relevant validation.
+- **Signature validation:** `PdfSignatureValidator` checks integrity, the certificate chain at a proven time
+  (`CheckCertificateChain`), time-stamps and their authorities, the revocation data stored in the document, and which
+  changes were made after signing and whether they are permitted (`ChangesAfterSigning`, `HasDisallowedChanges`). It
+  does **not** apply EU trusted lists or qualification rules – pass the trust anchors, including those of the
+  time-stamping authorities, in `TrustedRoots` – and does not compare the pages visually: a permitted change such as a
+  comment can still change what a viewer shows. Use EU DSS for legally relevant validation.
 - **LTV for internal CAs:** set `HttpRevocationSource.AllowPrivateNetworks` or `AllowedHosts` deliberately; a
   caller-supplied `HttpClient` is used without SSRF checks.
 - **Encryption:** use AES-256 (default). RC4 and AES-128 are supported for compatibility only.

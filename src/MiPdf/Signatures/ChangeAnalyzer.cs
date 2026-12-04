@@ -1,5 +1,6 @@
 using MiPdf.Forms;
 using MiPdf.Objects;
+using MiPdf.Text;
 
 namespace MiPdf.Signatures;
 
@@ -12,13 +13,21 @@ public enum DocumentChangeKind
     /// <summary>A document time-stamp that was added.</summary>
     DocumentTimestamp,
 
-    /// <summary>A signature field that was signed, added or changed.</summary>
+    /// <summary>
+    /// A signature field that was signed, added or changed. Not permitted: a change of a signature field that was signed
+    /// already, a change of the position or visibility of a signature field, and – after a certification – a new
+    /// signature field over text or images of the page.
+    /// </summary>
     Signature,
 
     /// <summary>The value or appearance of an existing form field, or the form's default resources.</summary>
     FormFill,
 
-    /// <summary>Annotations (comments, markup, stamps, ...) that were added, changed or removed; form fields are not included.</summary>
+    /// <summary>
+    /// Annotations (comments, markup, stamps, ...) that were added, changed or removed; form fields are not included.
+    /// After a certification, a new free-text, stamp or redaction annotation over text or images of the page is not
+    /// permitted.
+    /// </summary>
     Annotation,
 
     /// <summary>The document information or the XMP metadata.</summary>
@@ -27,7 +36,10 @@ public enum DocumentChangeKind
     /// <summary>The logical structure (tags), e.g. for a new signature field in a tagged document.</summary>
     Structure,
 
-    /// <summary>Form fields other than signature fields that were added, or form fields that were removed.</summary>
+    /// <summary>
+    /// Form fields other than signature fields that were added, form fields that were removed, and changes of the
+    /// properties of a form field other than its value and appearance (e.g. its tool tip, flags or position).
+    /// </summary>
     FormFields,
 
     /// <summary>Page content, page resources or page properties such as the page size.</summary>
@@ -63,7 +75,9 @@ public sealed class DocumentChange
     /// <see cref="CertificationLevel.FormFillingAndAnnotations"/> also annotations. Without certification, the same
     /// changes as for <see cref="CertificationLevel.FormFillingAndAnnotations"/> are permitted: those that do not alter
     /// the signed content. Changes of the page content, of pages, other form fields or other parts of the document are
-    /// never permitted.
+    /// never permitted, nor are changes that can cover the signed content: of a signature field that was signed
+    /// already, and after a certification, new signature fields and free-text, stamp and redaction annotations over text
+    /// or images. A permitted change can still change what a viewer shows, e.g. a new comment on the page.
     /// </summary>
     public bool IsPermitted { get; }
 
@@ -85,7 +99,7 @@ internal static class ChangeAnalyzer
 
     public static List<DocumentChange> Analyze(PdfDocument signed, PdfDocument current, CertificationLevel? certification)
     {
-        var analysis = new Analysis(signed, current);
+        var analysis = new Analysis(signed, current, certification);
         analysis.Run();
         var kinds = analysis.Changes.Select(c => c.Kind).ToHashSet();
         var permitted = Permitted(certification);
@@ -93,7 +107,7 @@ internal static class ChangeAnalyzer
         if (kinds.Contains(DocumentChangeKind.Structure) && kinds.All(k => k is DocumentChangeKind.Structure
                 or DocumentChangeKind.ValidationData or DocumentChangeKind.DocumentTimestamp))
             permitted.Add(DocumentChangeKind.Structure);
-        return analysis.Changes.Select(c => new DocumentChange(c.Kind, c.Description, permitted.Contains(c.Kind))).ToList();
+        return analysis.Changes.Select(c => new DocumentChange(c.Kind, c.Description, permitted.Contains(c.Kind) && !c.Forbidden)).ToList();
     }
 
     private static HashSet<DocumentChangeKind> Permitted(CertificationLevel? certification)
@@ -108,18 +122,20 @@ internal static class ChangeAnalyzer
         return permitted;
     }
 
-    private sealed class Analysis(PdfDocument signed, PdfDocument current)
+    private sealed class Analysis(PdfDocument signed, PdfDocument current, CertificationLevel? certification)
     {
         // objects already assigned to a part of the document; they are not assigned again
         private readonly HashSet<int> _assigned = new();
         private readonly HashSet<string> _descriptions = new(StringComparer.Ordinal);
+        private readonly Dictionary<int, (List<PdfRectangle> Letters, List<PdfRectangle> Images)> _content = new();
         private int _visits;
 
-        public List<(DocumentChangeKind Kind, string Description)> Changes { get; } = new();
+        /// <summary>The changes; <c>Forbidden</c> ones are not permitted whatever their kind.</summary>
+        public List<(DocumentChangeKind Kind, string Description, bool Forbidden)> Changes { get; } = new();
 
-        private void Add(DocumentChangeKind kind, string description)
+        private void Add(DocumentChangeKind kind, string description, bool forbidden = false)
         {
-            if (_descriptions.Add(description)) Changes.Add((kind, description));
+            if (_descriptions.Add(description)) Changes.Add((kind, description, forbidden));
         }
 
         private bool Changed(int number) => !current.Store.HasSameEntry(number, signed.Store);
@@ -296,12 +312,22 @@ internal static class ChangeAnalyzer
             var newAnnots = AnnotationReferences(page.Dictionary);
             foreach (var (number, reference) in newAnnots)
             {
-                if (reference.Resolve() is not PdfDictionary annot || IsWidget(annot)) continue;
+                if (reference.Resolve() is not PdfDictionary annot) continue;
                 string subtype = annot.GetName(PdfName.Subtype)?.Value ?? "?";
-                if (!oldAnnots.ContainsKey(number))
+                bool added = !oldAnnots.ContainsKey(number);
+                // after a certification, nothing new may cover the signed text or images (sneaky signature, evil annotation)
+                if (IsWidget(annot))
+                {
+                    if (added && certification != null && IsSignatureWidget(annot) && CoversContent(before, annot))
+                        Add(DocumentChangeKind.Signature, $"{where}: signature field '{FieldName(annot)}' added over text or images", forbidden: true);
+                    continue;
+                }
+                if (added)
                 {
                     Reach(reference);
-                    Add(DocumentChangeKind.Annotation, $"{where}: {subtype} annotation added");
+                    if (certification != null && subtype is "FreeText" or "Stamp" or "Redact" && CoversContent(before, annot))
+                        Add(DocumentChangeKind.Annotation, $"{where}: {subtype} annotation added over text or images", forbidden: true);
+                    else Add(DocumentChangeKind.Annotation, $"{where}: {subtype} annotation added");
                 }
                 else if (Reach(reference)) Add(DocumentChangeKind.Annotation, $"{where}: {subtype} annotation changed");
             }
@@ -326,6 +352,58 @@ internal static class ChangeAnalyzer
 
         private static bool IsWidget(PdfDictionary annot) => annot.GetName(PdfName.Subtype)?.Value == "Widget";
 
+        private static bool IsSignatureWidget(PdfDictionary widget)
+        {
+            var node = widget;
+            for (int depth = 0; node != null && depth < 32; depth++)
+            {
+                if (node.GetName(PdfName.FT) is { } type) return type.Value == "Sig";
+                node = node.GetDictionary(PdfName.Parent);
+            }
+            return false;
+        }
+
+        private static string FieldName(PdfDictionary widget)
+        {
+            var parts = new List<string>();
+            var node = widget;
+            for (int depth = 0; node != null && depth < 32; depth++)
+            {
+                if (node.GetText(PdfName.T) is { } part) parts.Insert(0, part);
+                node = node.GetDictionary(PdfName.Parent);
+            }
+            return string.Join(".", parts);
+        }
+
+        /// <summary>
+        /// True if an annotation is visible and its rectangle covers text or images of the page as it was signed (the
+        /// centre of a letter or a part of an image inside it).
+        /// </summary>
+        private bool CoversContent(PdfPage page, PdfDictionary annotation)
+        {
+            if (annotation.GetRectangle(PdfName.Rect) is not { } rect || rect.Width <= 0 || rect.Height <= 0) return false;
+            if ((annotation.GetInt(PdfName.F) & (2 | 32)) != 0) return false; // hidden, no view
+            if (!_content.TryGetValue(page.Reference.ObjectNumber, out var content))
+            {
+                content = (new List<PdfRectangle>(), new List<PdfRectangle>());
+                try
+                {
+                    content.Letters.AddRange(PdfTextExtractor.ExtractLetters(page).Where(l => l.IsVisible && !string.IsNullOrWhiteSpace(l.Text)).Select(l => l.Bounds));
+                    content.Images.AddRange(page.ExtractImages().Select(i => i.Bounds));
+                }
+                catch (PdfException)
+                {
+                    // the content cannot be read, so it cannot be shown to stay uncovered
+                    content.Images.Add(page.MediaBox);
+                }
+                _content[page.Reference.ObjectNumber] = content;
+            }
+            return content.Letters.Any(b => Contains(rect, (b.Left + b.Right) / 2, (b.Bottom + b.Top) / 2))
+                || content.Images.Any(b => rect.Left < b.Right && b.Left < rect.Right && rect.Bottom < b.Top && b.Bottom < rect.Top);
+        }
+
+        private static bool Contains(PdfRectangle r, double x, double y) => x >= r.Left && x <= r.Right && y >= r.Bottom && y <= r.Top;
+
         private void AnalyzeFields()
         {
             var before = signed.GetForm()?.Fields
@@ -334,37 +412,82 @@ internal static class ChangeAnalyzer
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var field in current.GetForm()?.Fields ?? Enumerable.Empty<PdfFormField>())
             {
-                if (!names.Add(field.FullName)) continue;
-                bool changed = Reach(current.GetReference(field.Dictionary) ?? (PdfObject)field.Dictionary);
-                foreach (var widget in field.Widgets)
-                    changed |= Reach(current.GetReference(widget.Dictionary) ?? (PdfObject)widget.Dictionary);
-                // parent fields (values and attributes are inherited)
-                var parent = field.Dictionary[PdfName.Parent];
-                for (int depth = 0; parent is PdfReference && depth < 32; depth++)
+                string name = field.FullName;
+                if (!names.Add(name)) continue;
+                // the entries that changed: of the field, of its widgets and of its parents (values and attributes are inherited)
+                var keys = new SortedSet<string>(StringComparer.Ordinal);
+                CompareEntries(field.Dictionary, keys);
+                foreach (var widget in field.Widgets) CompareEntries(widget.Dictionary, keys);
+                var parent = field.Dictionary.GetDictionary(PdfName.Parent);
+                for (int depth = 0; parent != null && depth < 32; depth++)
                 {
-                    changed |= Reach(parent);
-                    parent = (parent.Resolve() as PdfDictionary)?[PdfName.Parent];
+                    CompareEntries(parent, keys);
+                    parent = parent.GetDictionary(PdfName.Parent);
                 }
-                before.TryGetValue(field.FullName, out var old);
-                bool reportedSigned = _descriptions.Contains($"field '{field.FullName}' signed")
-                    || _descriptions.Contains($"document time-stamp '{field.FullName}' added");
+                before.TryGetValue(name, out var old);
+                bool reportedSigned = _descriptions.Contains($"field '{name}' signed") || _descriptions.Contains($"document time-stamp '{name}' added");
                 if (field is PdfSignatureField)
                 {
+                    // a signed signature field is part of what its signature shows: a new appearance or position of it
+                    // can hide the signed content (the "shadow" attacks)
+                    if ((old as PdfSignatureField)?.SignatureDictionary != null)
+                    {
+                        if (keys.Count > 0) Add(DocumentChangeKind.Signature, $"signature field '{name}' changed after it was signed ({Keys(keys)})", forbidden: true);
+                        continue;
+                    }
+                    if (old != null && (keys.Contains("Rect") || keys.Contains("F")))
+                        Add(DocumentChangeKind.Signature, $"signature field '{name}': position or visibility changed", forbidden: true);
                     if (reportedSigned) continue;
-                    if (old == null) Add(DocumentChangeKind.Signature, $"signature field '{field.FullName}' added");
-                    else if (changed) Add(DocumentChangeKind.Signature, $"signature field '{field.FullName}' changed");
+                    if (old == null) Add(DocumentChangeKind.Signature, $"signature field '{name}' added");
+                    else if (keys.Count > 0) Add(DocumentChangeKind.Signature, $"signature field '{name}' changed");
                 }
-                else if (old == null) Add(DocumentChangeKind.FormFields, $"field '{field.FullName}' added");
-                else if (changed)
+                else if (old == null) Add(DocumentChangeKind.FormFields, $"field '{name}' added");
+                else if (keys.Count > 0)
                 {
-                    Add(DocumentChangeKind.FormFill, old.Value != field.Value
-                        ? $"field '{field.FullName}': value changed"
-                        : $"field '{field.FullName}': appearance or properties changed");
+                    // filling in a form changes values and appearances; validators such as Adobe Acrobat report any other
+                    // change of a field (a tool tip, a flag, a position) as a change of the signed document
+                    var properties = keys.Where(k => !ValueKeys.Contains(k)).ToList();
+                    if (properties.Count > 0) Add(DocumentChangeKind.FormFields, $"field '{name}': properties changed ({Keys(properties)})");
+                    else Add(DocumentChangeKind.FormFill, old.Value != field.Value ? $"field '{name}': value changed" : $"field '{name}': appearance changed");
                 }
             }
             foreach (var name in before.Keys.Where(n => !names.Contains(n)))
                 Add(DocumentChangeKind.FormFields, before[name] is PdfSignatureField ? $"signature field '{name}' removed" : $"field '{name}' removed");
         }
+
+        /// <summary>
+        /// Entries of a field or widget that filling in a form changes: the value (/I: the selected options) and the
+        /// appearance (/DA, /DS: default appearance and style, /MK: colours and captions of the widget).
+        /// </summary>
+        private static readonly HashSet<string> ValueKeys = new(StringComparer.Ordinal) { "V", "RV", "I", "AS", "AP", "DA", "DS", "MK" };
+
+        private static string Keys(IEnumerable<string> keys) => string.Join(", ", keys.Select(k => "/" + k));
+
+        /// <summary>
+        /// Adds the entries of a field or widget dictionary that differ from the signed revision, or whose objects
+        /// changed, to <paramref name="keys"/>; the dictionary and its objects are assigned (links to parents, the page
+        /// and the structure are not entries of the field).
+        /// </summary>
+        private void CompareEntries(PdfDictionary dict, SortedSet<string> keys)
+        {
+            if (current.GetReference(dict) is not { } reference)
+            {
+                if (Reach(dict)) keys.Add("?");
+                return;
+            }
+            if (!_assigned.Add(reference.ObjectNumber)) return;
+            if (Changed(reference.ObjectNumber))
+            {
+                var was = signed.Store.GetObject(reference.ObjectNumber) as PdfDictionary;
+                foreach (var key in dict.Keys.Concat(was?.Keys ?? Enumerable.Empty<PdfName>()).Distinct())
+                    if (!IsLink(key) && !SameValue(dict[key], was?[key])) keys.Add(key.Value);
+            }
+            // the kids are fields and widgets of their own
+            foreach (var (key, value) in dict)
+                if (!IsLink(key) && key != PdfName.Kids && Reach(value)) keys.Add(key.Value);
+        }
+
+        private static bool IsLink(PdfName key) => key.Value is "Parent" or "P" or "StructParent";
 
         /// <summary>The form dictionary: the field list is analysed with the fields, the rest counts as form filling.</summary>
         private void AnalyzeAcroForm(PdfObject? value, PdfObject? signedValue)
