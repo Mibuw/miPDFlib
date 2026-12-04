@@ -56,17 +56,23 @@ app.MapPost("/validate", async (IFormFile file) =>
     var pdf = await ReadUpload(file);
     try
     {
-        return Results.Ok(PdfSignatureValidator.Validate(pdf).Select(r => new
+        // the certificate chains are checked against the trust store of the machine; nothing is downloaded for the
+        // certificates of an upload (RevocationMode.Online would fetch revocation data from public addresses only)
+        var options = new SignatureValidationOptions { CheckCertificateChain = true };
+        return Results.Ok(PdfSignatureValidator.Validate(pdf, options).Select(r => new
         {
             r.FieldName,
             r.SignerName,
             r.IsIntegrityValid,
+            r.IsCertificateTrusted,
+            r.ValidationTime,                     // the time the chain was checked at: now, or proven by a trusted time-stamp
             r.CoversWholeDocument,
             r.HasDisallowedChanges,
             ChangesAfterSigning = r.ChangesAfterSigning.Select(c => c.ToString()),
             Level = r.Level?.ToString(),
-            r.SigningTime,
+            r.SigningTime,                        // claimed by the signer, not proven
             r.TimestampTime,
+            r.IsTimestampTrusted,
             r.Errors,
         }));
     }

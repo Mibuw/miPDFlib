@@ -101,10 +101,17 @@ the CMS container returned by the service. See [Signatures](../guide/signatures.
 ## 6. Verify the signature
 
 ```csharp
-foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-lta.pdf")))
-    Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, level {result.Level}, " +
-                      $"whole document {result.CoversWholeDocument}, time-stamp {result.TimestampTime}");
+var options = new SignatureValidationOptions { CheckCertificateChain = true };   // system trust store
+foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-lta.pdf"), options))
+    Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
+                      $"level {result.Level}, whole document {result.CoversWholeDocument}, " +
+                      $"time-stamp {result.TimestampTime} (trusted authority: {result.IsTimestampTrusted})");
 ```
+
+With the chain check, the certificates are checked at the time of validation unless a time-stamp of a trusted
+authority proves that the signature is older (`ValidationTime`), and only such time-stamps count for the level. If
+you pass your own trust anchors in `TrustedRoots` (they replace the system trust store), include the root of the
+time-stamping authority – see [Time of validation](../guide/signatures.md#time-of-validation).
 
 For a full assessment against the EU trusted lists use a validation service based on the EU DSS library, for example
 [miPDFvalidator](https://github.com/Mibuw/miPDFvalidator).

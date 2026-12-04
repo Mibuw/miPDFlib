@@ -150,7 +150,13 @@ static void Sign(string source, string path)
         // TimestampClient = new HttpTimestampClient("http://timestamp.digicert.com"),
     });
     File.WriteAllBytes(path, signed);
-    foreach (var result in PdfSignatureValidator.Validate(signed)) Console.WriteLine(result);
+
+    // Check the certificate chain too. The demo certificate is self-signed, so it is trusted explicitly here; real
+    // certificates are checked against the system trust store or the trust anchors in TrustedRoots. Without a
+    // time-stamp of a trusted authority the certificate is checked at the time of validation (ValidationTime).
+    var options = new SignatureValidationOptions { CheckCertificateChain = true, TrustedRoots = { certificate } };
+    foreach (var result in PdfSignatureValidator.Validate(signed, options))
+        Console.WriteLine($"{result}, trusted={result.IsCertificateTrusted} (checked at {result.ValidationTime:u})");
 }
 
 // 7. Accessible (tagged) document conforming to PDF/UA-1 and PDF/A-2u
@@ -220,8 +226,9 @@ static void ZugferdInvoice(string path)
         $"consistency {(findings.Count == 0 ? "ok" : string.Join("; ", findings))}");
 }
 
-// 9. Remove the IBAN permanently (the text is gone, not only covered). The payment QR code still encodes it:
-//    redact its area with page.Redact(...) as well if the document is passed on.
+// 9. Remove the IBAN permanently (the text is gone, not only covered). RedactText also removes comments and form
+//    fields that contain it and clears it from the tags. The payment QR code still encodes it: redact its area with
+//    page.Redact(...) as well if the document is passed on.
 static void Redact(string source, string path)
 {
     using var doc = PdfDocument.Open(source);
@@ -231,7 +238,7 @@ static void Redact(string source, string path)
 
     using var check = PdfDocument.Open(path);
     bool gone = !iban.IsMatch(PdfTextExtractor.ExtractText(check));
-    Console.WriteLine($"Redaction: {result.GlyphsRemoved} glyphs removed, IBAN {(gone ? "no longer in the text" : "STILL PRESENT")}");
+    Console.WriteLine($"Redaction: {result}, IBAN {(gone ? "no longer in the text" : "STILL PRESENT")}");
     if (!gone) throw new InvalidOperationException("The IBAN was not removed.");
 }
 
