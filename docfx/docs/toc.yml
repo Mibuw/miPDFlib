@@ -42,3 +42,5 @@
     href: ../../docs/MIGRATION.md
   - name: Architecture
     href: ../../docs/ARCHITECTURE.md
+  - name: Security audit
+    href: ../../docs/SECURITY-AUDIT.md

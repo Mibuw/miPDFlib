@@ -11,6 +11,12 @@ internal abstract class PdfFunction
 {
     private const int MaxDepth = 8;
 
+    /// <summary>
+    /// The most inputs a function may have: a tint transform has one per colorant (at most 32), a shading function
+    /// one or two. The number comes from /Domain; a larger one makes the function invalid.
+    /// </summary>
+    private const int MaxInputs = 32;
+
     protected double[] Domain = { 0, 1 };
     protected double[]? Range;
 
@@ -21,7 +27,8 @@ internal abstract class PdfFunction
     /// <summary>Evaluates the function; <paramref name="output"/> must have <see cref="Outputs"/> elements.</summary>
     public void Evaluate(ReadOnlySpan<double> input, Span<double> output)
     {
-        Span<double> x = stackalloc double[Math.Max(1, Inputs)];
+        // on the stack only within the limit that Validate ensures (a function built otherwise gets an array)
+        Span<double> x = Inputs <= MaxInputs ? stackalloc double[Math.Max(1, Inputs)] : new double[Inputs];
         for (int i = 0; i < Inputs; i++)
         {
             double v = i < input.Length ? input[i] : 0;
@@ -74,7 +81,7 @@ internal abstract class PdfFunction
 
     // a domain or range whose bounds are the wrong way round (or not finite) makes the function invalid
     protected virtual bool Validate() =>
-        Inputs >= 1 && Outputs >= 1 && Outputs <= 32 && Numeric.AreOrderedPairs(Domain) && (Range == null || Numeric.AreOrderedPairs(Range));
+        Inputs >= 1 && Inputs <= MaxInputs && Outputs >= 1 && Outputs <= 32 && Numeric.AreOrderedPairs(Domain) && (Range == null || Numeric.AreOrderedPairs(Range));
 
     protected static double[] Numbers(PdfArray? array) =>
         array?.Select(v => (v.Resolve() as PdfNumber)?.Value ?? 0).ToArray() ?? Array.Empty<double>();

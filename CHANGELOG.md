@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Security audit of 1.7.0 (December 2026): every finding and its status in `docs/SECURITY-AUDIT.md`. Fixed so far:
+
+- Copying pages (`ImportPage`, `ImportPages`, `ExtractPages`, `Split`, `Merge`, `ImportObject`) follows references
+  between objects without recursion. A document with a long chain of objects that refer to each other ended the
+  process with a stack overflow (F-01).
+- `CheckPdfUA` and `CheckPdfA` walk the resources of nested forms without recursion; deeply nested forms ended the
+  process (F-02).
+- A PDF function with more than 32 inputs is invalid, and the inputs of a function are allocated on the stack only
+  within that limit. A function with a huge `/Domain` ended the process in text extraction, rendering and nearly
+  every operation that converts colors (F-03).
+
 ## 1.7.0
 
 Fixes for signatures as Adobe Acrobat shows them – visible signatures with an image, and further signatures in tagged

@@ -50,7 +50,8 @@
           "howto/*.md",
           "COMPARISON.md",
           "MIGRATION.md",
-          "ARCHITECTURE.md"
+          "ARCHITECTURE.md",
+          "SECURITY-AUDIT.md"
         ],
         "src": "../docs",
         "dest": "docs"

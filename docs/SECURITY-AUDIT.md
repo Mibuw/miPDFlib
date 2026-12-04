@@ -1,0 +1,256 @@
+# Security audit
+
+miPDFlib is meant for servers that process PDF and PostScript files from anywhere – uploads, e-mail attachments,
+print jobs. In December 2026 we audited the library the way an external attacker would look at it, against published
+criteria, and we publish every finding here together with its status. This page is updated as findings are fixed.
+
+**Audited version:** 1.7.0 (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) · **Date of the audit:** 4 December 2026 ·
+**Last update:** 4 December 2026
+
+Found a problem yourself? Please report it privately, as described in [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md).
+
+## Status at a glance
+
+| Severity | Found | Fixed | Open |
+|---|---|---|---|
+| High | 6 | 3 | 3 |
+| Medium | 8 | 0 | 8 |
+| Low | 4 | 0 | 4 |
+| Informational | 2 | 0 | 2 |
+| Supply chain | 5 | 0 | 5 |
+
+"Fixed" means fixed in the source and covered by a regression test; the version that ships the fix is named in the
+table. For open findings this page describes what is affected and how to protect an application until the fix is
+released; how to construct an attacking document is described once a fix is available.
+
+## What was audited, and against which criteria
+
+There is no single standard for testing a PDF library, so the audit combined the general verification standard for
+application security with the attacks that research has published against PDF processing and PDF signatures:
+
+| Area | Criteria |
+|---|---|
+| Injection and encoding of output | [OWASP ASVS 5.0](https://owasp.org/asvs), chapter V1 Encoding and Sanitization; PortSwigger, [*Portable Data exFiltration: XSS for PDFs*](https://portswigger.net/research/portable-data-exfiltration) (PDF injection) |
+| Untrusted files | OWASP ASVS 5.0, chapter V5 File Handling: parsing limits, decompression bombs, nesting, external entities, path handling |
+| Attacks through PDF features | Müller et al., [*Processing Dangerous Paths – On Security and Privacy of the Portable Document Format*](https://nds.ruhr-uni-bochum.de/research/publications/processing-dangerous-paths-security-and-privacy-po/index.html), NDSS 2021: denial of service, information disclosure, data manipulation, code execution |
+| Signature validation | Mladenov et al., [*1 Trillion Dollar Refund – How To Spoof PDF Signatures*](https://www.pdf-insecurity.org/download/paper-pdf-signatures-ccs2019.pdf), ACM CCS 2019 (universal signature forgery, incremental saving, signature wrapping); Mainka, Mladenov, Rohlmann, [*Shadow Attacks*](https://www.ndss-symposium.org/wp-content/uploads/ndss2021_1B-4_24117_paper.pdf), NDSS 2021; Rohlmann et al., *Breaking the Specification: PDF Certification*, IEEE S&P 2021 (evil annotation, sneaky signature); ETSI EN 319 102-1 (validation time and proof of existence) |
+| Encryption | Müller et al., [*Practical Decryption exFiltration: Breaking PDF Encryption*](https://pdf-insecurity.org/encryption/encryption.html), ACM CCS 2019 |
+| Text for language models | [OWASP Top 10 for LLM Applications 2025](https://genai.owasp.org/llmrisk/llm01-prompt-injection/), LLM01 Prompt Injection |
+| Supply chain | [OpenSSF Scorecard](https://scorecard.dev/) checks |
+
+Severities are CVSS 3.1 base scores for the most exposed use – a server that processes documents uploaded by anyone –
+and weaknesses are classified with CWE.
+
+**Method.** A review of the source code (every XML parser, regular expression, stack allocation, file and network
+access, static cache, and every recursion over document structures) and active tests:
+
+- 34 crafted documents – structures 100,000 levels deep, chains and cycles of references, deep nesting in page
+  content, allocations sized by the document, XML attacks – each run through about 35 operations of the library
+  (opening, text, layout and all exports, paths, images, rendering, validation, PDF/A and PDF/UA checks, saving, page
+  import, flattening, redaction) in a process of its own with a watchdog;
+- eight classes of injection strings through 20 APIs that write text into documents, and the text entries of
+  signatures;
+- a document with HTML, Markdown, XML and `javascript:` links for every export;
+- the published attacks on PDF signatures and certified documents, with a PKI and a time-stamp authority of our own;
+- probes for request forgery, retained memory, peak memory, residues of redaction and invisible text.
+
+It followed a stress test with about 170,000 mutated real-world documents in November 2026, which had removed what
+random mutation finds.
+
+## Findings
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| F-01 | High (7.5) | Copying pages could end the process with a stack overflow | **Fixed** (next release) |
+| F-02 | High (7.5) | The PDF/UA and PDF/A checks could end the process with a stack overflow | **Fixed** (next release) |
+| F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed** (next release) |
+| F-04 | High (7.5) | Text extraction can take minutes for a small document | Open |
+| F-05 | High (7.5) | Names of documents stay in memory after the documents are closed | Open |
+| F-06 | Medium (5.8) | Certificate chain building can make requests to URLs from a document | Open |
+| F-07 | Medium (5.3) | Certificate validity is checked at a time the document claims | Open |
+| F-08 | Medium (6.5) | Some changes after signing that overlay content are reported as permitted | Open |
+| F-09 | Medium (5.9) | Rendering can allocate gigabytes for a small document | Open |
+| F-10 | Medium (5.3) | Rendering time grows exponentially with nested tiling patterns | Open |
+| F-11 | High (7.5) | XML processing time grows with the square of its nesting depth | Open |
+| F-12 | Medium (6.1) | PostScript conversion passes actions such as JavaScript into the PDF | Open |
+| F-13 | Medium | Invisible text is part of the extracted text and of the Markdown export | Open |
+| F-14 | Medium (6.5) | Redaction leaves the redacted text in some places | Open |
+| F-15 | Low (3.7) | Signatures with weak algorithms validate without a warning | Open |
+| F-16 | Low | No API to remove active content from untrusted documents | Open |
+| F-17 | Low (3.1) | Diagnostic messages contain unescaped text from the document | Open |
+| F-18 | Low | The address check for network requests misses IPv6 transition addresses | Open |
+| F-19 | Info | Attachment file names are returned as the document states them | Open |
+| F-20 | Info | Non-ASCII characters in link URIs are lost; a lone surrogate raises an exception | Open |
+
+### F-01 · Copying pages could end the process (fixed)
+
+**CWE-674** · `ImportPage`, `ImportPages`, `ExtractPages`, `Split`, `Merge`, `ImportObject`
+
+The importer followed references between objects by recursion. A document with a long chain of objects that refer to
+each other – forms that draw each other, nested form fields, color spaces, functions, CMaps, soft masks, patterns,
+Type 3 fonts – exhausted the stack, and a stack overflow ends a .NET process with every request it is handling.
+**Fix:** indirect objects get their number when they are first referenced and are copied from a queue, without
+recursion; a chain of any length is copied. Regression tests copy a chain of 50,000 forms.
+
+### F-02 · The PDF/UA and PDF/A checks could end the process (fixed)
+
+**CWE-674** · `CheckPdfUA`, `CheckPdfA`
+
+Both checks descended into the resources of nested forms by recursion. **Fix:** they walk the resources with a stack
+of their own; a test checks the fonts of a form 50,000 levels deep.
+
+### F-03 · A stack allocation sized by the document could end the process (fixed)
+
+**CWE-789** · text extraction, letters, search, layout analysis and Markdown, paths, images, rendering, redaction
+
+PDF functions (used for colors and shadings) allocated their inputs on the stack, as many as the function's `/Domain`
+declared. A function with a few hundred thousand inputs – less than a kilobyte compressed – ended the process in nearly
+every operation that converts colors. **Fix:** a function with more than 32 inputs is invalid (a color has at most 32
+components), and inputs beyond that limit would not be allocated on the stack.
+
+### F-04 · Text extraction can take minutes for a small document (open)
+
+**CWE-407** · text extraction, lines, letters, search, layout analysis and its exports, redaction of text
+
+A page whose content nests marked-content sequences very deeply makes text extraction take time that grows with the
+square of the depth. *Until fixed:* extract text of untrusted documents in a worker with a time limit (see below).
+
+### F-05 · Names of documents stay in memory (open)
+
+**CWE-401** · every operation that opens a document
+
+PDF names are kept in a table for the lifetime of the process, also after the document is closed. A service that
+opens many documents with many distinct names grows without bound. *Until fixed:* recycle worker processes that
+handle untrusted documents (e.g. after a number of documents or above a memory threshold).
+
+### F-06 · Certificate chain building can make requests to URLs from a document (open)
+
+**CWE-918** · `PdfSignatureValidator` with `CheckCertificateChain = true`
+
+With the chain check, .NET's `X509Chain` may download issuer certificates (and, with `RevocationMode.Online`,
+revocation data) from URLs in the certificates of the document, past the address checks that miPDFlib applies to its
+own requests. *Until fixed:* validate untrusted documents with the chain check only on hosts whose outgoing traffic is
+restricted, or leave `CheckCertificateChain` off and check certificates separately.
+
+### F-07 · Certificate validity is checked at a time the document claims (open)
+
+**CWE-295** · `PdfSignatureValidator`, `IsCertificateTrusted`, `Level`
+
+The certificate chain is checked at the signing time the signature states, or at the time of a signature time-stamp
+whose authority is not checked against trust anchors. A signature with an expired certificate can therefore be
+reported as trusted, and a time-stamp of any authority counts for level B-T. *Until fixed:* do not rely on
+`IsCertificateTrusted` alone – check that the signer certificate is valid now (or at the time of a time-stamp from an
+authority you trust), and check the time-stamp authority's certificate yourself.
+
+### F-08 · Some changes after signing that overlay content are reported as permitted (open)
+
+**CWE-345** · `SignatureValidationResult.ChangesAfterSigning`, `HasDisallowedChanges`
+
+Changes of an already signed signature field after signing, new signature fields on certified documents and changes of
+form-field properties are reported as permitted. Such changes can overlay the signed content (the "shadow" and "sneaky
+signature" attacks). *Until fixed:* treat every change after a signature other than a further signature, a document
+time-stamp or validation data (DSS) as a modification of the signed document – `HasDisallowedChanges = false` alone does
+not mean that the visible content is unchanged.
+
+### F-09 · Rendering can allocate gigabytes for a small document (open)
+
+**CWE-770** · `PdfRenderer`
+
+Large pages with nested transparency groups or soft masks allocate a full page of pixels per level; the time limit of
+rendering does not bound memory. *Until fixed:* check the page size before rendering and lower `Dpi` for large pages,
+and render untrusted documents in a worker with a memory limit.
+
+### F-10 · Rendering time grows exponentially with nested tiling patterns (open)
+
+**CWE-407** · `PdfRenderer` · *Until fixed:* always set `PdfRenderOptions.Timeout` for untrusted documents.
+
+### F-11 · XML processing time grows with the square of its nesting depth (open)
+
+**CWE-407** · XMP metadata (also read when a document is saved and by the PDF/A check), Factur-X/ZUGFeRD invoices, XFA,
+XFDF
+
+.NET's XML reader needs time proportional to the square of the nesting depth, and the library does not limit the depth.
+A small document can keep an ordinary save busy for minutes. *Until fixed:* process untrusted documents in a worker
+with a time limit.
+
+### F-12 · PostScript conversion passes actions into the PDF (open)
+
+**CWE-829** · `PostScriptConverter`
+
+pdfmark in a PostScript file can create any action in the converted PDF, including JavaScript, launching programs and
+submitting forms – as Ghostscript does, but without an option to turn it off. *Until fixed:* remove actions from
+converted documents before passing them on.
+
+### F-13 · Invisible text is part of the extracted text and of the Markdown export (open)
+
+**CWE-1427 / OWASP LLM01** · `ExtractText`, `PdfLayoutExport.ToMarkdown`
+
+Text that a reader of the page does not see – invisible rendering mode, white on white, very small, outside the page,
+clipped, in hidden layers (`IncludeHiddenLayers` is `true` by default), covered – is extracted like visible text. In a
+pipeline that hands the text to a language model, such text can carry instructions (indirect prompt injection).
+*Until fixed:* set `IncludeHiddenLayers = false`, use `TextLetter.IsVisible`, and treat extracted text as untrusted
+input of the model.
+
+### F-14 · Redaction leaves the redacted text in some places (open)
+
+**CWE-212** · `Redact`, `RedactText`
+
+Redaction removes the text from the page content in every form tested and refuses an incremental save afterwards, but
+the alternate and replacement texts of the logical structure (tags) keep it, and `RedactText` does not search the texts
+of annotations outside the redacted areas. *Until fixed:* also remove or check the structure tree and annotations of
+redacted documents (and, as documented, bookmarks, document information, XMP and attachments).
+
+### F-15 to F-20
+
+- **F-15** (CWE-327): signatures with SHA-1 digests or 1,024-bit RSA keys validate without a warning. *Until fixed:*
+  check the algorithms in `SignatureValidationResult.Cms` yourself if your policy forbids them.
+- **F-16**: there is no API to remove JavaScript, launch and submit actions and embedded files from untrusted documents;
+  they are kept when pages are imported or documents merged.
+- **F-17** (CWE-117): diagnostic messages may contain line breaks from names in the document; escape them when logging.
+- **F-18** (CWE-918): the address check of revocation requests does not look into NAT64, 6to4 and IPv4-compatible IPv6
+  addresses.
+- **F-19**: `PdfAttachment.FileName` is returned as the document states it (it may contain path separators or `..`);
+  never use it as a path without cleaning it.
+- **F-20**: non-ASCII characters in link URIs become `?`; a lone surrogate in a combo box option raises an exception.
+
+## Supply chain and project
+
+| ID | Observation | Status |
+|---|---|---|
+| S-01 | GitHub Actions are pinned by tag, not by commit SHA – also in the release workflow (which publishes to NuGet) and the CLA workflow | Open |
+| S-02 | The CI workflow does not restrict the permissions of its token | Open |
+| S-03 | The test project pulls old packages with known advisories through an old test framework (not part of the published packages) | Open |
+| S-04 | No static analysis (CodeQL) and no continuous fuzzing in CI | Open |
+| S-05 | The web API sample signs uploads without authentication and has no processing time limit | Open |
+
+Already in place: NuGet Trusted Publishing (no stored API key), deterministic builds with SourceLink and symbol
+packages, Dependabot for NuGet and Actions, a single runtime dependency without known vulnerabilities, tracking of the
+public API, and private vulnerability reporting.
+
+## Tested without findings
+
+| Area | Result |
+|---|---|
+| PDF injection when writing | No payload broke out of a string, name or content stream; every value comes back unchanged, XMP and XFDF stay well-formed, signatures stay valid |
+| Encoding of exports | hOCR is HTML-encoded, ALTO, PAGE and XFDF are written with an XML writer; Markdown escapes markup and keeps only `http`, `https`, `mailto` and `ftp` links – rendered to HTML, no script, image or event handler appeared |
+| XML external entities and entity expansion | DTD processing is prohibited at every XML parse site; nothing was read or expanded |
+| PostScript | The interpreter has no access to the file system (`file` only for standard input and output; `run`, `deletefile`, `renamefile` refused) and has limits for operations, memory and time |
+| Network requests of the library | Every resolved address is checked, also after redirects and DNS rebinding; private, loopback and link-local addresses are blocked |
+| Encryption | Keys and initialization vectors come from a cryptographic random number generator; AES-256 by default |
+| Signature forgery | Universal signature forgery (five variants) and incremental saving with changed content are detected; an evil annotation on a document certified for form filling is rejected |
+| Deep and cyclic structures | Page tree, outlines, name and number trees, structure tree, field tree, reference chains and cycles, deeply nested content – no crash and no hang apart from the findings above |
+| Code | No unsafe code, no native interop, no deserialization of types, no process start; string hashing is randomized |
+
+## Protecting an application until all findings are fixed
+
+- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**, and recycle it
+  regularly (F-04, F-05, F-09 to F-11).
+- Set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10).
+- Do not rely on `IsCertificateTrusted` and `HasDisallowedChanges` alone (F-07, F-08).
+- Treat extracted text as untrusted input, especially for language models (F-13).
+
+## Changes to this page
+
+| Date | Change |
+|---|---|
+| 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in the source |

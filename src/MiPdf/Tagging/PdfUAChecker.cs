@@ -151,22 +151,32 @@ public static class PdfUAChecker
         return false;
     }
 
-    private static void CheckFonts(PdfDictionary res, string where, List<string> issues, HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited)
+    /// <summary>
+    /// The fonts of the resources and of the form XObjects they use, however deeply nested (walked with a stack of
+    /// their own, not by recursion).
+    /// </summary>
+    private static void CheckFonts(PdfDictionary resources, string where, List<string> issues, HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited)
     {
-        if (!visited.Add(res)) return;
-        if (res.GetDictionary(PdfName.Font) is { } fontDict)
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(resources);
+        while (pending.Count > 0)
         {
-            foreach (var (name, value) in fontDict)
+            var res = pending.Pop();
+            if (!visited.Add(res)) continue;
+            if (res.GetDictionary(PdfName.Font) is { } fontDict)
             {
-                if (value.Resolve() is not PdfDictionary font || !fonts.Add(font)) continue;
-                if (!PdfAChecker.IsEmbedded(font))
-                    issues.Add($"{where}: font {font.GetName(PdfName.BaseFont)?.Value ?? name.Value} is not embedded.");
+                foreach (var (name, value) in fontDict)
+                {
+                    if (value.Resolve() is not PdfDictionary font || !fonts.Add(font)) continue;
+                    if (!PdfAChecker.IsEmbedded(font))
+                        issues.Add($"{where}: font {font.GetName(PdfName.BaseFont)?.Value ?? name.Value} is not embedded.");
+                }
             }
-        }
-        if (res.GetDictionary(PdfName.XObject) is { } xobjects)
-        {
-            foreach (var (_, value) in xobjects)
-                if (value.Resolve() is PdfStream xo && xo.GetDictionary(PdfName.Resources) is { } inner) CheckFonts(inner, where, issues, fonts, visited);
+            if (res.GetDictionary(PdfName.XObject) is { } xobjects)
+            {
+                foreach (var (_, value) in xobjects)
+                    if (value.Resolve() is PdfStream xo && xo.GetDictionary(PdfName.Resources) is { } inner) pending.Push(inner);
+            }
         }
     }
 

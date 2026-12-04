@@ -419,8 +419,20 @@ public static class PdfAChecker
         return issues;
     }
 
+    /// <summary>
+    /// Checks the resources and those of the form XObjects they use, however deeply nested (walked with a stack of
+    /// their own, not by recursion).
+    /// </summary>
     private static void CheckResources(PdfDictionary resources, string where, PdfAConformance conformance, List<string> issues,
         HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited)
+    {
+        var pending = new Stack<PdfDictionary>();
+        pending.Push(resources);
+        while (pending.Count > 0) CheckResourcesOf(pending.Pop(), where, conformance, issues, fonts, visited, pending);
+    }
+
+    private static void CheckResourcesOf(PdfDictionary resources, string where, PdfAConformance conformance, List<string> issues,
+        HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited, Stack<PdfDictionary> pending)
     {
         if (!visited.Add(resources)) return;
         if (resources.GetDictionary(PdfName.Font) is { } fontDict)
@@ -455,7 +467,7 @@ public static class PdfAChecker
                     if (x.GetName(PdfName.ColorSpace) == PdfName.DeviceCMYK) issues.Add($"{where}: DeviceCMYK image requires a CMYK output intent or DefaultCMYK.");
                 }
                 else if (x.GetDictionary(PdfName.Resources) is { } inner)
-                    CheckResources(inner, where, conformance, issues, fonts, visited);
+                    pending.Push(inner);
             }
         }
     }

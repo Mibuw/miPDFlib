@@ -54,6 +54,8 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 
 ## Verification
 
+- Security audit (December 2026) against OWASP ASVS 5.0 and the published attacks on PDF processing and PDF
+  signatures: every finding and its status in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
 - Regression tests with crafted attack files (`tests/MiPdf.Tests/Security/HardeningTests.cs`) and a deterministic
   mutation fuzz test run in CI.
 - Additional local fuzzing: about 170,000 mutated documents (bytes, stream contents and dictionary entries changed;
