@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.7.1
 
-Security audit of 1.7.0 (December 2026): every finding and its status in `docs/SECURITY-AUDIT.md`. Fixed so far:
+Security fixes, no API changes. All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the
+version 1.7.1. Update if your application processes documents from untrusted sources.
+
+Security audit of 1.7.0 (December 2026): every finding and its status in `docs/SECURITY-AUDIT.md`. Fixed in 1.7.1:
 
 - Copying pages (`ImportPage`, `ImportPages`, `ExtractPages`, `Split`, `Merge`, `ImportObject`) follows references
   between objects without recursion. A document with a long chain of objects that refer to each other ended the

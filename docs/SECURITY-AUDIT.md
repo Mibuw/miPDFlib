@@ -61,9 +61,9 @@ random mutation finds.
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
-| F-01 | High (7.5) | Copying pages could end the process with a stack overflow | **Fixed** (next release) |
-| F-02 | High (7.5) | The PDF/UA and PDF/A checks could end the process with a stack overflow | **Fixed** (next release) |
-| F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed** (next release) |
+| F-01 | High (7.5) | Copying pages could end the process with a stack overflow | **Fixed in 1.7.1** |
+| F-02 | High (7.5) | The PDF/UA and PDF/A checks could end the process with a stack overflow | **Fixed in 1.7.1** |
+| F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed in 1.7.1** |
 | F-04 | High (7.5) | Text extraction can take minutes for a small document | Open |
 | F-05 | High (7.5) | Names of documents stay in memory after the documents are closed | Open |
 | F-06 | Medium (5.8) | Certificate chain building can make requests to URLs from a document | Open |
@@ -82,7 +82,7 @@ random mutation finds.
 | F-19 | Info | Attachment file names are returned as the document states them | Open |
 | F-20 | Info | Non-ASCII characters in link URIs are lost; a lone surrogate raises an exception | Open |
 
-### F-01 · Copying pages could end the process (fixed)
+### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
 **CWE-674** · `ImportPage`, `ImportPages`, `ExtractPages`, `Split`, `Merge`, `ImportObject`
 
@@ -92,14 +92,14 @@ Type 3 fonts – exhausted the stack, and a stack overflow ends a .NET process w
 **Fix:** indirect objects get their number when they are first referenced and are copied from a queue, without
 recursion; a chain of any length is copied. Regression tests copy a chain of 50,000 forms.
 
-### F-02 · The PDF/UA and PDF/A checks could end the process (fixed)
+### F-02 · The PDF/UA and PDF/A checks could end the process (fixed in 1.7.1)
 
 **CWE-674** · `CheckPdfUA`, `CheckPdfA`
 
 Both checks descended into the resources of nested forms by recursion. **Fix:** they walk the resources with a stack
 of their own; a test checks the fonts of a form 50,000 levels deep.
 
-### F-03 · A stack allocation sized by the document could end the process (fixed)
+### F-03 · A stack allocation sized by the document could end the process (fixed in 1.7.1)
 
 **CWE-789** · text extraction, letters, search, layout analysis and Markdown, paths, images, rendering, redaction
 
@@ -253,4 +253,4 @@ public API, and private vulnerability reporting.
 
 | Date | Change |
 |---|---|
-| 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in the source |
+| 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in 1.7.1 |

@@ -33,14 +33,18 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc and QuestPDF) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.7.0** (stable) – all planned feature areas are implemented and tested (796 unit tests, real-world
+> Status: **1.7.1** (stable) – all planned feature areas are implemented and tested (800 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
-### New in 1.7.0
+### New in 1.7
 
-- **Signatures as Adobe Acrobat expects them** – a visible signature with an image no longer makes Acrobat report
-  "Error during signature verification. Expected a dict object.": the appearance is built of the layers Acrobat uses
-  for its own. A further signature in a tagged document changes nothing but what belongs to it, so that Acrobat
+- **Security audit** (1.7.1) – an audit against OWASP ASVS and the published attacks on PDF processing and PDF
+  signatures, with every finding and its status published in the
+  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md); 1.7.1 fixes three ways a
+  crafted document could end the process.
+- **Signatures as Adobe Acrobat expects them** (1.7.0) – a visible signature with an image no longer makes Acrobat
+  report "Error during signature verification. Expected a dict object.": the appearance is built of the layers
+  Acrobat uses for its own. A further signature in a tagged document changes nothing but what belongs to it, so that Acrobat
   lists no other change under the earlier signatures and keeps them valid (`PdfSignatureOptions.Tagging`, see the
   [signature guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/signatures.md#several-signatures-in-tagged-documents)).
 - Since 1.6.0: a time limit and cancellation for rendering (`PdfRenderOptions.Timeout`, `CancellationToken`), for
