@@ -33,15 +33,17 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc and QuestPDF) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.7.1** (stable) – all planned feature areas are implemented and tested (800 unit tests, real-world
+> Status: **1.7.2** (stable) – all planned feature areas are implemented and tested (813 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.7
 
-- **Security audit** (1.7.1) – an audit against OWASP ASVS and the published attacks on PDF processing and PDF
+- **Security audit** (1.7.1, 1.7.2) – an audit against OWASP ASVS and the published attacks on PDF processing and PDF
   signatures, with every finding and its status published in the
-  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md); 1.7.1 fixes three ways a
-  crafted document could end the process.
+  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md). 1.7.1 fixes three ways a
+  crafted document could end the process; 1.7.2 fixes excessive time and memory use, checks certificates at a time
+  proven by a trusted time-stamp, no longer lets the operating system fetch URLs from signatures, reports changes
+  after signing that cover the signed content, and redacts the logical structure, comments and form fields too.
 - **Signatures as Adobe Acrobat expects them** (1.7.0) – a visible signature with an image no longer makes Acrobat
   report "Error during signature verification. Expected a dict object.": the appearance is built of the layers
   Acrobat uses for its own. A further signature in a tagged document changes nothing but what belongs to it, so that Acrobat

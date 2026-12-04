@@ -1384,6 +1384,7 @@ MiPdf.Redaction.RedactionResult.ImagesModified.get -> int
 MiPdf.Redaction.RedactionResult.ImagesRemoved.get -> int
 MiPdf.Redaction.RedactionResult.PathsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.RedactionResult() -> void
+MiPdf.Redaction.RedactionResult.StructureTextsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.Security.PdfEncryptionAlgorithm
 MiPdf.Security.PdfEncryptionAlgorithm.Aes128 = 1 -> MiPdf.Security.PdfEncryptionAlgorithm
@@ -1661,6 +1662,8 @@ MiPdf.Signatures.SignatureValidationOptions.CheckCertificateChain.get -> bool
 MiPdf.Signatures.SignatureValidationOptions.CheckCertificateChain.set -> void
 MiPdf.Signatures.SignatureValidationOptions.RevocationMode.get -> System.Security.Cryptography.X509Certificates.X509RevocationMode
 MiPdf.Signatures.SignatureValidationOptions.RevocationMode.set -> void
+MiPdf.Signatures.SignatureValidationOptions.RevocationSource.get -> MiPdf.Signatures.IRevocationSource?
+MiPdf.Signatures.SignatureValidationOptions.RevocationSource.set -> void
 MiPdf.Signatures.SignatureValidationOptions.SignatureValidationOptions() -> void
 MiPdf.Signatures.SignatureValidationOptions.TrustedRoots.get -> System.Security.Cryptography.X509Certificates.X509Certificate2Collection!
 MiPdf.Signatures.SignatureValidationResult
@@ -1689,6 +1692,7 @@ MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsDocumentTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.init -> void
+MiPdf.Signatures.SignatureValidationResult.IsTimestampTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.Level.get -> MiPdf.Signatures.PadesLevel?
 MiPdf.Signatures.SignatureValidationResult.Location.get -> string?
 MiPdf.Signatures.SignatureValidationResult.Location.init -> void
@@ -1712,6 +1716,7 @@ MiPdf.Signatures.SignatureValidationResult.SubFilter.get -> string!
 MiPdf.Signatures.SignatureValidationResult.SubFilter.init -> void
 MiPdf.Signatures.SignatureValidationResult.TimestampTime.get -> System.DateTimeOffset?
 MiPdf.Signatures.SignatureValidationResult.TimestampTime.init -> void
+MiPdf.Signatures.SignatureValidationResult.ValidationTime.get -> System.DateTimeOffset?
 MiPdf.Tagging.ArtifactType
 MiPdf.Tagging.ArtifactType.Background = 4 -> MiPdf.Tagging.ArtifactType
 MiPdf.Tagging.ArtifactType.Layout = 2 -> MiPdf.Tagging.ArtifactType

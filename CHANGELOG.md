@@ -1,10 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.7.2
 
-Security fixes of the audit of 1.7.0, continued (F-04 to F-08, F-11 and F-14 in `docs/SECURITY-AUDIT.md`). One
-documented guarantee of `PdfName` no longer holds (see F-05), and signature validation and redaction are stricter (see
-F-06 to F-08 and F-14).
+Security fixes of the audit of 1.7.0, continued (F-04 to F-08, F-11 and F-14 in `docs/SECURITY-AUDIT.md`). All three
+packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.7.2. Update if your application
+processes documents from untrusted sources, validates signatures or redacts documents. One documented guarantee of
+`PdfName` no longer holds (see F-05), and signature validation and redaction are stricter (see F-06 to F-08 and F-14
+under "Changed").
 
 ### Added
 

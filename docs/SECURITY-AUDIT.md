@@ -64,17 +64,17 @@ random mutation finds.
 | F-01 | High (7.5) | Copying pages could end the process with a stack overflow | **Fixed in 1.7.1** |
 | F-02 | High (7.5) | The PDF/UA and PDF/A checks could end the process with a stack overflow | **Fixed in 1.7.1** |
 | F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed in 1.7.1** |
-| F-04 | High (7.5) | Text extraction could take minutes for a small document | **Fixed** (next release) |
-| F-05 | High (7.5) | Names of documents stayed in memory after the documents were closed | **Fixed** (next release) |
-| F-06 | Medium (5.8) | Certificate chain building could make requests to URLs from a document | **Fixed** (next release) |
-| F-07 | Medium (5.3) | Certificate validity was checked at a time the document claims | **Fixed** (next release) |
-| F-08 | Medium (6.5) | Some changes after signing that overlay content were reported as permitted | **Fixed** (next release) |
+| F-04 | High (7.5) | Text extraction could take minutes for a small document | **Fixed in 1.7.2** |
+| F-05 | High (7.5) | Names of documents stayed in memory after the documents were closed | **Fixed in 1.7.2** |
+| F-06 | Medium (5.8) | Certificate chain building could make requests to URLs from a document | **Fixed in 1.7.2** |
+| F-07 | Medium (5.3) | Certificate validity was checked at a time the document claims | **Fixed in 1.7.2** |
+| F-08 | Medium (6.5) | Some changes after signing that overlay content were reported as permitted | **Fixed in 1.7.2** |
 | F-09 | Medium (5.9) | Rendering can allocate gigabytes for a small document | Open |
 | F-10 | Medium (5.3) | Rendering time grows exponentially with nested tiling patterns | Open |
-| F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed** (next release) |
+| F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed in 1.7.2** |
 | F-12 | Medium (6.1) | PostScript conversion passes actions such as JavaScript into the PDF | Open |
 | F-13 | Medium | Invisible text is part of the extracted text and of the Markdown export | Open |
-| F-14 | Medium (6.5) | Redaction left the redacted text in some places | **Fixed** (next release) |
+| F-14 | Medium (6.5) | Redaction left the redacted text in some places | **Fixed in 1.7.2** |
 | F-15 | Low (3.7) | Signatures with weak algorithms validate without a warning | Open |
 | F-16 | Low | No API to remove active content from untrusted documents | Open |
 | F-17 | Low (3.1) | Diagnostic messages contain unescaped text from the document | Open |
@@ -108,7 +108,7 @@ declared. A function with a few hundred thousand inputs – less than a kilobyte
 every operation that converts colors. **Fix:** a function with more than 32 inputs is invalid (a color has at most 32
 components), and inputs beyond that limit would not be allocated on the stack.
 
-### F-04 · Text extraction could take minutes for a small document (fixed)
+### F-04 · Text extraction could take minutes for a small document (fixed in 1.7.2)
 
 **CWE-407** · text extraction, lines, letters, search, layout analysis and its exports, redaction of text
 
@@ -120,7 +120,7 @@ identifier in effect inside it and whether a replacement text encloses it, so a 
 time. A regression test extracts the text of 200,000 nested sequences in a few seconds (before: almost three
 minutes).
 
-### F-05 · Names of documents stayed in memory (fixed)
+### F-05 · Names of documents stayed in memory (fixed in 1.7.2)
 
 **CWE-401** · every operation that opens a document
 
@@ -132,7 +132,7 @@ to the document and is released with it. The table itself is limited to 16,384 n
 process keeps as much memory as after eight. Code that works with `PdfName` should compare names by value (`==`,
 `Equals`), not by reference: a name read from a document is no longer always the instance `PdfName.Get` returns.
 
-### F-06 · Certificate chain building could make requests to URLs from a document (fixed)
+### F-06 · Certificate chain building could make requests to URLs from a document (fixed in 1.7.2)
 
 **CWE-918** · `PdfSignatureValidator` with `CheckCertificateChain = true`
 
@@ -147,7 +147,7 @@ A chain whose intermediate certificate is in none of these places is now reporte
 `RevocationMode.Online` is set. A regression test validates a signature whose certificates point to a server on the
 local machine with every revocation mode; no request arrives.
 
-### F-07 · Certificate validity was checked at a time the document claims (fixed)
+### F-07 · Certificate validity was checked at a time the document claims (fixed in 1.7.2)
 
 **CWE-295** · `PdfSignatureValidator`, `IsCertificateTrusted`, `Level`
 
@@ -164,7 +164,7 @@ to include the roots of the time-stamping authorities. Regression tests: an expi
 time-stamp of a trusted authority, and a time-stamp of an untrusted authority counts neither for the time nor for the
 level.
 
-### F-08 · Some changes after signing that overlay content were reported as permitted (fixed)
+### F-08 · Some changes after signing that overlay content were reported as permitted (fixed in 1.7.2)
 
 **CWE-345** · `SignatureValidationResult.ChangesAfterSigning`, `HasDisallowedChanges`
 
@@ -196,7 +196,7 @@ and render untrusted documents in a worker with a memory limit.
 
 **CWE-407** · `PdfRenderer` · *Until fixed:* always set `PdfRenderOptions.Timeout` for untrusted documents.
 
-### F-11 · XML processing time grew with the square of its nesting depth (fixed)
+### F-11 · XML processing time grew with the square of its nesting depth (fixed in 1.7.2)
 
 **CWE-407, CWE-674** · XMP metadata (also read when a document is saved and by the PDF/A check), Factur-X/ZUGFeRD
 invoices, XFA, XFDF
@@ -229,7 +229,7 @@ pipeline that hands the text to a language model, such text can carry instructio
 *Until fixed:* set `IncludeHiddenLayers = false`, use `TextLetter.IsVisible`, and treat extracted text as untrusted
 input of the model.
 
-### F-14 · Redaction left the redacted text in some places (fixed)
+### F-14 · Redaction left the redacted text in some places (fixed in 1.7.2)
 
 **CWE-212** · `Redact`, `RedactText`
 
@@ -299,5 +299,5 @@ public API, and private vulnerability reporting.
 | Date | Change |
 |---|---|
 | 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in 1.7.1 |
-| 4 December 2026 | F-04, F-05 and F-11 fixed in the source; a crash of `ImportXfdf` found and fixed with F-11 |
-| 4 December 2026 | F-06, F-07, F-08 and F-14 fixed in the source |
+| 4 December 2026 | F-04, F-05 and F-11 fixed in 1.7.2; a crash of `ImportXfdf` found and fixed with F-11 |
+| 4 December 2026 | F-06, F-07, F-08 and F-14 fixed in 1.7.2 |
