@@ -24,7 +24,8 @@ network services, or make an invalid signature appear valid.
 | Huge images | `PdfLimits.MaxImagePixels` (default 100 megapixels) for decoded images (PNG input) |
 | CPU exhaustion via CMaps / filter chains | `PdfLimits.MaxCMapEntries`, `PdfLimits.MaxFiltersPerStream` |
 | Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction; XML (XMP, XFA, invoices, XFDF) at most 512 levels deep |
-| Pages built to take hours to render (content drawn again and again through nested forms, huge images) | `PdfRenderOptions.Timeout` and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded |
+| Pages built to take hours to render (content drawn again and again through nested forms or patterns, huge images) | `PdfRenderOptions.Timeout` (default 60 seconds per page) and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded; patterns at most 4 levels within each other |
+| Pages built to need gigabytes to render (nested transparency groups, soft masks and clipping paths) | `PdfRenderOptions.MemoryLimit` (default 1 GiB per page) bounds the pixels held at any time; beyond it the page is rendered simplified and a `MemoryLimit` diagnostic is reported |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
 | SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
 | Oversized time-stamp responses | `HttpTimestampClient.MaxResponseSize` (1 MB) |
@@ -40,8 +41,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 
 - **Limit the upload size** before calling `PdfDocument.Open` – documents are held in memory. Peak memory for a
   document can reach about twice `MaxDecodedStreamSize` plus the file size.
-- **Bound the processing time:** rendering has a time limit and a cancellation (`PdfRenderOptions.Timeout`, see the
-  [rendering guide](docs/guide/rendering.md)), and so has the PostScript converter (`PostScriptOptions`). The other
+- **Bound the processing time:** rendering has a time limit (60 seconds per page by default; set a shorter one where
+  someone waits) and a cancellation (`PdfRenderOptions.Timeout`, see the [rendering guide](docs/guide/rendering.md)),
+  and so has the PostScript converter (`PostScriptOptions`). The other
   operations (opening, text extraction, saving) have none: process untrusted documents in a worker with a timeout,
   and limit parallelism.
 - `PdfDocument` instances are **not thread-safe**; use one instance per thread/request.

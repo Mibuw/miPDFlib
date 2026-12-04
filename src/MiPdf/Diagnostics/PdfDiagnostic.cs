@@ -86,6 +86,13 @@ public static class PdfDiagnosticCode
 
     /// <summary>Form XObjects, patterns or Type 3 glyphs are nested too deeply or recursively; the inner ones were skipped.</summary>
     public const string NestingTooDeep = "NestingTooDeep";
+
+    /// <summary>
+    /// Rendering a page needed more memory than its limit allows (<c>PdfRenderOptions.MemoryLimit</c>): transparency
+    /// groups were drawn directly on the page, clipping paths reduced to their bounding rectangle, or soft masks,
+    /// patterns, shadings or images left out (rendering).
+    /// </summary>
+    public const string MemoryLimit = "MemoryLimit";
 }
 
 /// <summary>Collects the diagnostics of a document (deduplicated, bounded) and passes new ones to the callback.</summary>

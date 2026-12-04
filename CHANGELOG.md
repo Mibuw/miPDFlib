@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`). Rendering now
+has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises a `PdfException`
+(see "Changed").
+
+### Added
+
+- `PdfRenderOptions.MemoryLimit` (default 1 GiB, `null` for no limit): the most memory the pixels of a page may take
+  while it is rendered – the page and the images made on the way for transparency groups, soft masks, clipping paths,
+  patterns, shadings and decoded images. Beyond it the page is rendered simplified: groups are drawn directly on the
+  page, clipping paths are reduced to their bounding rectangle, and soft masks, patterns, shadings and images are left
+  out. A page whose own pixels need more than the limit raises a `PdfException`.
+- `PdfDiagnosticCode.MemoryLimit`: the warning that a page was rendered simplified because of the memory limit.
+
+### Changed
+
+- `PdfRenderOptions.Timeout` is 60 seconds by default (before: no limit). A page that takes longer raises a
+  `PdfException`; `Timeout = null` renders without a limit, as before.
+- Tiling patterns are drawn at most four levels within each other, and the cells of nested patterns at most a million
+  operators per page; beyond that a warning `NestingTooDeep` is reported and the inner part is not drawn.
+
+### Fixed
+
+- Rendering bounds the memory of nested transparency groups, soft masks and clipping paths. Every level kept an image
+  of its own, so a page of a few kilobytes needed gigabytes or ran out of memory (F-09). A clipping path that is a
+  rectangle on whole pixels no longer needs a mask.
+- Nested tiling patterns are rendered in linear time. The cell of an inner pattern was drawn anew for every position
+  the outer cell needed it at, so sixteen nested patterns kept the rendering of a page busy for hours (F-10).
+
 ## 1.7.2
 
 Security fixes of the audit of 1.7.0, continued (F-04 to F-08, F-11 and F-14 in `docs/SECURITY-AUDIT.md`). All three

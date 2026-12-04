@@ -25,15 +25,60 @@ internal sealed class ContentRenderer
     private Rasterizer _rasterizer = new(); // replaced while a pattern cell is rendered during a fill
     private readonly Dictionary<PdfDictionary, FontOutlines> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfDictionary, Shading?> _shadings = new(ReferenceEqualityComparer.Instance);
-    private readonly List<((PdfStream Pattern, Matrix Matrix, Rgb? Color) Key, Tile Tile)> _tiles = new();
+    private readonly List<((PdfStream Pattern, int Width, int Height, double LineWidth, Rgb? Color) Key, Tile Tile)> _tiles = new();
     private readonly List<((PdfDictionary Mask, Matrix Ctm, int Width) Key, byte[] Mask)> _softMasks = new();
     private int _depth, _groupDepth;
     private double _minLineWidth = 1; // device pixels (more while a supersampled pattern cell is rendered)
+    private readonly MemoryBudget _budget;
 
-    public ContentRenderer(Surface surface, PdfDocument document)
+    /// <summary>Tiling patterns drawn in the cell of a pattern drawn in the cell of ... at most so deep.</summary>
+    private const int MaxPatternDepth = 4;
+
+    /// <summary>
+    /// The operators drawn at most per page in the cells of patterns that are themselves drawn in a pattern cell: each
+    /// level draws its cell several times, so that nested patterns could multiply the work without bound.
+    /// </summary>
+    private const int MaxNestedPatternOperators = 1_000_000;
+
+    private int _patternDepth, _nestedPatternOperators;
+
+    public ContentRenderer(Surface surface, PdfDocument document, MemoryBudget budget)
     {
         _surface = surface;
         _document = document;
+        _budget = budget;
+    }
+
+    /// <summary>
+    /// Reserves memory for an intermediate image; false, with a warning that says what was simplified instead, if the
+    /// page has none left (<see cref="PdfRenderOptions.MemoryLimit"/>).
+    /// </summary>
+    private bool Reserve(long bytes, string instead)
+    {
+        if (_budget.TryReserve(bytes)) return true;
+        DiagnosticContext.Warning(PdfDiagnosticCode.MemoryLimit,
+            $"Rendering the page needs more memory than PdfRenderOptions.MemoryLimit allows; {instead}.");
+        return false;
+    }
+
+    /// <summary>Drops the cached pattern cells, soft masks and images and releases their memory (the page is done).</summary>
+    public void ReleaseCaches()
+    {
+        foreach (var (_, tile) in _tiles) _budget.Release(tile.Bytes);
+        foreach (var (_, mask) in _softMasks) _budget.Release(mask.LongLength);
+        _budget.Release(_imageBytes);
+        _tiles.Clear();
+        _softMasks.Clear();
+        _images.Clear();
+        _imageBytes = 0;
+    }
+
+    /// <summary>Replaces the memory held for the clip or soft mask of a level by that of a new one (negative: unchanged).</summary>
+    private void Replace(ref long held, long created)
+    {
+        if (created < 0) return;
+        _budget.Release(held);
+        held = created;
     }
 
     /// <summary>
@@ -121,8 +166,25 @@ internal sealed class ContentRenderer
         gs.Resources = resources;
         var stack = new Stack<GraphicsState>();
         var path = new PathGeometry();
-        int? pendingClip = null; // 0 nonzero, 1 even-odd
         var marked = new Stack<bool>();
+        // the memory of the clip and the soft mask set at this level and at the levels saved by q: released with them
+        long clipBytes = 0, maskBytes = 0;
+        var held = new Stack<(long Clip, long Mask)>();
+        try
+        {
+            RenderOperators(content, resources, gs, depth, stack, path, marked, ref clipBytes, ref maskBytes, held);
+        }
+        finally
+        {
+            _budget.Release(clipBytes + maskBytes);
+            foreach (var (clip, mask) in held) _budget.Release(clip + mask);
+        }
+    }
+
+    private void RenderOperators(byte[] content, PdfDictionary? resources, GraphicsState gs, int depth, Stack<GraphicsState> stack,
+        PathGeometry path, Stack<bool> marked, ref long clipBytes, ref long maskBytes, Stack<(long Clip, long Mask)> held)
+    {
+        int? pendingClip = null; // 0 nonzero, 1 even-odd
         int hidden = 0;
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
         PathGeometry? textClip = null; // glyph outlines of clipping text modes, applied at ET
@@ -131,6 +193,13 @@ internal sealed class ContentRenderer
         {
             var o = op.Operands;
             WorkLimit.Check();
+            if (_patternDepth >= 2 && ++_nestedPatternOperators > MaxNestedPatternOperators)
+            {
+                if (_nestedPatternOperators == MaxNestedPatternOperators + 1)
+                    DiagnosticContext.Warning(PdfDiagnosticCode.NestingTooDeep,
+                        $"Tiling patterns drawn in pattern cells take more than {MaxNestedPatternOperators:N0} operators; the rest of them is not painted.");
+                return;
+            }
             // an operation that fails on damaged data is skipped, as viewers do; the page is drawn as far as it can be
             try
             {
@@ -138,10 +207,20 @@ internal sealed class ContentRenderer
                 {
                     // graphics state
                     case "q":
-                        if (stack.Count < 256) stack.Push(gs.Clone());
+                        if (stack.Count < 256)
+                        {
+                            stack.Push(gs.Clone());
+                            held.Push((clipBytes, maskBytes));
+                            clipBytes = maskBytes = 0;
+                        }
                         break;
                     case "Q":
-                        if (stack.Count > 0) gs = stack.Pop();
+                        if (stack.Count > 0)
+                        {
+                            gs = stack.Pop();
+                            _budget.Release(clipBytes + maskBytes);
+                            (clipBytes, maskBytes) = held.Pop();
+                        }
                         break;
                     case "cm":
                         if (o.Count >= 6) gs.Ctm = M(o).Multiply(gs.Ctm);
@@ -167,7 +246,20 @@ internal sealed class ContentRenderer
                         break;
                     case "gs":
                         if (o.Count >= 1 && o[0] is PdfName gsName && resources?.GetDictionary(PdfName.ExtGState)?.GetDictionary(gsName) is { } ext)
+                        {
+                            var softMask = gs.SoftMask;
                             ApplyExtGState(ext, gs);
+                            if (!ReferenceEquals(softMask, gs.SoftMask))
+                            {
+                                long size = gs.SoftMask?.LongLength ?? 0;
+                                if (size > 0 && !Reserve(size, "a soft mask was left out"))
+                                {
+                                    gs.SoftMask = null;
+                                    size = 0;
+                                }
+                                Replace(ref maskBytes, size);
+                            }
+                        }
                         break;
 
                     // colors
@@ -239,7 +331,7 @@ internal sealed class ContentRenderer
                             else if (p is "f*" or "B*" or "b*") Fill(path, gs, evenOdd: true);
                             if (p is "S" or "s" or "B" or "B*" or "b" or "b*") Stroke(path, gs);
                         }
-                        if (pendingClip is { } rule) ApplyClip(path, gs, rule == 1);
+                        if (pendingClip is { } rule) Replace(ref clipBytes, ApplyClip(path, gs, rule == 1));
                         pendingClip = null;
                         path.Clear();
                         break;
@@ -276,7 +368,7 @@ internal sealed class ContentRenderer
                         textClip = null;
                         break;
                     case "ET":
-                        if (textClip != null) ApplyClip(textClip, gs, evenOdd: false);
+                        if (textClip != null) Replace(ref clipBytes, ApplyClip(textClip, gs, evenOdd: false));
                         textClip = null;
                         break;
                     case "Tf":
@@ -662,7 +754,14 @@ internal sealed class ContentRenderer
             layer = PatternLayer(gs, stroke, Intersect(DeviceRegion(_rasterizer.Bounds), gs.ClipBounds));
             if (layer == null) return;
         }
-        PaintRows(evenOdd, gs, stroke ? gs.Stroke : gs.Fill, alpha, layer);
+        try
+        {
+            PaintRows(evenOdd, gs, stroke ? gs.Stroke : gs.Fill, alpha, layer);
+        }
+        finally
+        {
+            Release(layer);
+        }
     }
 
     private void PaintRows(bool evenOdd, GraphicsState gs, Rgb color, double alpha, Layer? layer)
@@ -703,30 +802,64 @@ internal sealed class ContentRenderer
         (Math.Max(0, Rasterizer.ToPixel(Math.Floor(box.MinX))), Math.Max(0, Rasterizer.ToPixel(Math.Floor(box.MinY))),
             Math.Min(_surface.Width - 1, Rasterizer.ToPixel(Math.Ceiling(box.MaxX))), Math.Min(_surface.Height - 1, Rasterizer.ToPixel(Math.Ceiling(box.MaxY))));
 
-    /// <summary>Intersects the clip of the graphics state with the path.</summary>
-    private void ApplyClip(PathGeometry path, GraphicsState gs, bool evenOdd)
+    /// <summary>
+    /// Intersects the clip of the graphics state with the path. Returns the memory the new clip holds (reserved), or -1
+    /// if the clip stayed as it was.
+    /// </summary>
+    private long ApplyClip(PathGeometry path, GraphicsState gs, bool evenOdd)
     {
         var previous = gs.Clip;
-        if (Visible(gs) is not { } visible) return; // nothing is left to be clipped
+        if (Visible(gs) is not { } visible) return -1; // nothing is left to be clipped
         _rasterizer.Clear();
         foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance, visible))
             if (points.Count >= 2) _rasterizer.AddPolygon(points);
-        var (x0, y0, x1, y1) = _rasterizer.IsEmpty ? (0, 0, -1, -1) : Intersect(DeviceRegion(_rasterizer.Bounds), previous?.Bounds);
+        // the pixels the path reaches into: one that begins where the path ends is not among them (so that a rectangle
+        // on whole pixels covers its region fully)
+        var (minX, minY, maxX, maxY) = _rasterizer.Bounds;
+        var (x0, y0, x1, y1) = _rasterizer.IsEmpty ? (0, 0, -1, -1) : Intersect(DeviceRegion((minX, minY, maxX - 1, maxY - 1)), previous?.Bounds);
         if (x1 < x0 || y1 < y0)
         {
             gs.Clip = ClipRegion.Nothing;
-            return;
+            return 0;
         }
         int stride = x1 - x0 + 1;
-        var mask = new byte[stride * (y1 - y0 + 1)];
+        long size = (long)stride * (y1 - y0 + 1);
         var previousMask = previous?.Mask;
-        int inside = 0; // pixels that lie within the path as a whole (counted when no clip before can change them)
+        byte[]? mask = null;
+        bool reduced = false; // no memory for the mask: the clip is its bounding rectangle
+        int whole = y0;       // the rows above it lie within the path entirely (as long as there is no mask)
+        // the mask is made when the first pixel turns up that the path does not cover fully (or with a clip before
+        // that has one): a rectangle on whole pixels needs none
+        bool MakeMask()
+        {
+            if (reduced) return false;
+            if (!Reserve(size, "a clipping path was reduced to its bounding rectangle"))
+            {
+                reduced = true;
+                return false;
+            }
+            mask = new byte[size];
+            mask.AsSpan(0, (whole - y0) * stride).Fill(255);
+            return true;
+        }
+        if (previousMask != null) MakeMask();
         _rasterizer.Rasterize(x0, y0, x1, y1, evenOdd, (y, first, last, coverage) =>
         {
-            int target = (y - y0) * stride - x0;
-            int source = previousMask != null ? previous!.RowStart(y) : 0;
+            if (reduced) return;
             // the coverage values as bit patterns: runs of full coverage (1.0f) are found many at a time
             var bits = System.Runtime.InteropServices.MemoryMarshal.Cast<float, int>(coverage.AsSpan(first, last - first + 1));
+            if (mask == null)
+            {
+                if (y == whole && first == x0 && last == x1 && bits.IndexOfAnyExcept(FullCoverageBits) < 0)
+                {
+                    whole++;
+                    return;
+                }
+                if (!MakeMask()) return;
+            }
+            var target = mask!;
+            int row = (y - y0) * stride - x0;
+            int source = previousMask != null ? previous!.RowStart(y) : 0;
             int x = first;
             while (x <= last)
             {
@@ -735,23 +868,26 @@ internal sealed class ContentRenderer
                 if (run > 0)
                 {
                     // fully covered pixels keep what the clip before left of them
-                    if (previousMask != null) Array.Copy(previousMask, source + x, mask, target + x, run);
-                    else
-                    {
-                        mask.AsSpan(target + x, run).Fill(255);
-                        inside += run;
-                    }
+                    if (previousMask != null) Array.Copy(previousMask, source + x, target, row + x, run);
+                    else target.AsSpan(row + x, run).Fill(255);
                     x += run;
                     continue;
                 }
                 double value = coverage[x] * 255;
                 if (previousMask != null) value = value * previousMask[source + x] / 255;
-                mask[target + x] = (byte)Math.Round(value);
+                target[row + x] = (byte)Math.Round(value);
                 x++;
             }
         });
-        // a clip that takes nothing away within its rectangle needs no mask
-        gs.Clip = new ClipRegion(x0, y0, x1, y1, inside == mask.Length ? null : mask);
+        // a clip that takes nothing away within its rectangle needs no mask; rows the path did not reach lie outside
+        if (mask == null && !reduced && whole <= y1) MakeMask();
+        if (mask == null)
+        {
+            gs.Clip = new ClipRegion(x0, y0, x1, y1, null);
+            return 0;
+        }
+        gs.Clip = new ClipRegion(x0, y0, x1, y1, mask);
+        return size;
     }
 
     private const int FullCoverageBits = 0x3F800000; // 1.0f
@@ -761,11 +897,34 @@ internal sealed class ContentRenderer
 
     // ------------------------------------------------------------------ patterns and shadings
 
-    /// <summary>The colors of the current pattern over a device region, or null if the pattern cannot be painted.</summary>
+    /// <summary>
+    /// The colors of the current pattern over a device region, or null if the pattern cannot be painted. The memory of
+    /// the layer is reserved; the caller releases it (<see cref="Release(Layer?)"/>) when it has painted it.
+    /// </summary>
     private Layer? PatternLayer(GraphicsState gs, bool stroke, (int X0, int Y0, int X1, int Y1) region)
     {
         var pattern = stroke ? gs.StrokePattern : gs.FillPattern;
         if (pattern == null || region.X1 < region.X0 || region.Y1 < region.Y0) return null;
+        long size = (long)(region.X1 - region.X0 + 1) * (region.Y1 - region.Y0 + 1) * 4;
+        if (!Reserve(size, "a pattern was not painted")) return null;
+        Layer? painted = null;
+        try
+        {
+            return painted = PaintPattern(pattern, gs, stroke, region);
+        }
+        finally
+        {
+            if (painted == null) _budget.Release(size);
+        }
+    }
+
+    private void Release(Layer? layer)
+    {
+        if (layer != null) _budget.Release(layer.Rgba.LongLength);
+    }
+
+    private Layer? PaintPattern(PdfDictionary pattern, GraphicsState gs, bool stroke, (int X0, int Y0, int X1, int Y1) region)
+    {
         var layer = new Layer(region.X0, region.Y0, region.X1 - region.X0 + 1, region.Y1 - region.Y0 + 1);
         var toDevice = MatrixMath.FromArray(pattern.GetArray(PdfName.Get("Matrix"))).Multiply(gs.BaseCtm);
         switch (pattern.GetInt(PdfName.Get("PatternType")))
@@ -833,9 +992,18 @@ internal sealed class ContentRenderer
         }
         var region = Intersect(DeviceRegion(_rasterizer.Bounds), gs.ClipBounds);
         if (region.X1 < region.X0 || region.Y1 < region.Y0) return;
-        var layer = new Layer(region.X0, region.Y0, region.X1 - region.X0 + 1, region.Y1 - region.Y0 + 1);
-        shading.Render(layer, gs.Ctm);
-        PaintRows(evenOdd: false, gs, Rgb.Black, gs.FillAlpha, layer);
+        long size = (long)(region.X1 - region.X0 + 1) * (region.Y1 - region.Y0 + 1) * 4;
+        if (!Reserve(size, "a shading was not painted")) return;
+        try
+        {
+            var layer = new Layer(region.X0, region.Y0, region.X1 - region.X0 + 1, region.Y1 - region.Y0 + 1);
+            shading.Render(layer, gs.Ctm);
+            PaintRows(evenOdd: false, gs, Rgb.Black, gs.FillAlpha, layer);
+        }
+        finally
+        {
+            _budget.Release(size);
+        }
     }
 
     /// <summary>
@@ -845,6 +1013,8 @@ internal sealed class ContentRenderer
     private sealed class Tile(Surface cell, double xStep, double yStep)
     {
         public const int Supersampling = 4;
+
+        public long Bytes => cell.Pixels.LongLength;
 
         public void Sample(Layer layer, Matrix toDevice)
         {
@@ -903,14 +1073,22 @@ internal sealed class ContentRenderer
         double j0 = Math.Floor((minV - bbox.Top) / yStep), j1 = Math.Ceiling((maxV - bbox.Bottom) / yStep);
         if ((i1 - i0 + 1) * (j1 - j0 + 1) <= 16)
         {
-            var surface = new Surface(layer.Width, layer.Height, null);
-            var offset = Matrix.Translate(-layer.X0, -layer.Y0);
-            for (double j = j0; j <= j1; j++)
-                for (double i = i0; i <= i1; i++)
-                    RenderTile(pattern, bbox, Matrix.Translate(i * xStep, j * yStep).Multiply(toDevice).Multiply(offset), surface);
-            if (uncolored is { } c) Recolor(surface, c);
-            Array.Copy(surface.Pixels, layer.Rgba, layer.Rgba.Length);
-            return true;
+            if (!Reserve(layer.Rgba.LongLength, "a pattern was not painted")) return false;
+            try
+            {
+                var surface = new Surface(layer.Width, layer.Height, null);
+                var offset = Matrix.Translate(-layer.X0, -layer.Y0);
+                for (double j = j0; j <= j1; j++)
+                    for (double i = i0; i <= i1; i++)
+                        RenderTile(pattern, bbox, Matrix.Translate(i * xStep, j * yStep).Multiply(toDevice).Multiply(offset), surface);
+                if (uncolored is { } c) Recolor(surface, c);
+                Array.Copy(surface.Pixels, layer.Rgba, layer.Rgba.Length);
+                return true;
+            }
+            finally
+            {
+                _budget.Release(layer.Rgba.LongLength);
+            }
         }
         var tile = TileCell(pattern, bbox, xStep, yStep, toDevice, uncolored);
         if (tile == null) return false;
@@ -927,6 +1105,13 @@ internal sealed class ContentRenderer
     /// <summary>Draws the pattern's content once on a surface, clipped to its bounding box.</summary>
     private void RenderTile(PdfStream pattern, PdfRectangle bbox, Matrix ctm, Surface target, double minLineWidth = 1)
     {
+        if (_patternDepth >= MaxPatternDepth)
+        {
+            DiagnosticContext.Warning(PdfDiagnosticCode.NestingTooDeep,
+                $"Tiling patterns are drawn in pattern cells more than {MaxPatternDepth} levels deep; the inner ones are not painted.", pattern);
+            return;
+        }
+        if (_patternDepth >= 2 && _nestedPatternOperators > MaxNestedPatternOperators) return;
         if (!_activeForms.Add(pattern)) return; // a pattern that uses itself
         var parent = _surface;
         var parentRasterizer = _rasterizer;
@@ -934,17 +1119,21 @@ internal sealed class ContentRenderer
         _surface = target;
         _rasterizer = new Rasterizer();
         _minLineWidth = minLineWidth;
+        _patternDepth++;
+        long clip = 0;
         try
         {
             var resources = pattern.GetDictionary(PdfName.Resources);
             var gs = new GraphicsState { Ctm = ctm, BaseCtm = ctm, Resources = resources };
             var box = new PathGeometry();
             box.Rectangle(bbox.Left, bbox.Bottom, bbox.Width, bbox.Height);
-            ApplyClip(box, gs, evenOdd: false);
+            clip = Math.Max(0, ApplyClip(box, gs, evenOdd: false));
             Render(pattern.GetBytes(), resources, gs, _depth + 1);
         }
         finally
         {
+            _budget.Release(clip);
+            _patternDepth--;
             _surface = parent;
             _rasterizer = parentRasterizer;
             _minLineWidth = parentMinLineWidth;
@@ -954,25 +1143,43 @@ internal sealed class ContentRenderer
 
     private Tile? TileCell(PdfStream pattern, PdfRectangle bbox, double xStep, double yStep, Matrix toDevice, Rgb? uncolored)
     {
-        var key = (pattern, toDevice, uncolored);
-        foreach (var (k, cached) in _tiles)
-            if (k.Equals(key)) return cached;
         // cell resolution: the device length of the pattern space axes, supersampled
         double sx = Math.Sqrt(toDevice.A * toDevice.A + toDevice.B * toDevice.B), sy = Math.Sqrt(toDevice.C * toDevice.C + toDevice.D * toDevice.D);
         int width = (int)Math.Clamp(Math.Ceiling(xStep * sx * Tile.Supersampling), 1, 4096);
         int height = (int)Math.Clamp(Math.Ceiling(yStep * sy * Tile.Supersampling), 1, 4096);
         if ((long)width * height > 4_000_000) (width, height) = ((int)Math.Max(1, width * Math.Sqrt(4e6 / ((long)width * height))), (int)Math.Max(1, height * Math.Sqrt(4e6 / ((long)width * height))));
-        var cell = new Surface(width, height, null);
-        var cellMatrix = Matrix.Scale(width / xStep, height / yStep);
         // cell pixels per device pixel (for the minimum line width)
-        double cellScale = Math.Max(1, Math.Min(width / (xStep * sx), height / (yStep * sy)));
-        // the cell and its neighbors, so that content reaching over the cell boundary is included
-        for (int i = -1; i <= 1; i++)
-            for (int j = -1; j <= 1; j++)
-                RenderTile(pattern, bbox, Matrix.Translate(i * xStep, j * yStep).Multiply(cellMatrix), cell, cellScale * _minLineWidth);
-        if (uncolored is { } color) Recolor(cell, color);
-        var tile = new Tile(cell, xStep, yStep);
-        if (_tiles.Count >= 16) _tiles.RemoveAt(0);
+        double lineWidth = Math.Max(1, Math.Min(width / (xStep * sx), height / (yStep * sy))) * _minLineWidth;
+        // the cell depends on its size, not on where the pattern lies on the device: a pattern drawn in the cells of
+        // another one is drawn once for all of them
+        var key = (pattern, width, height, lineWidth, uncolored);
+        foreach (var (k, cached) in _tiles)
+            if (k.Equals(key)) return cached;
+        long size = (long)width * height * 4;
+        if (!Reserve(size, "a pattern was not painted")) return null;
+        Tile tile;
+        try
+        {
+            var cell = new Surface(width, height, null);
+            var cellMatrix = Matrix.Scale(width / xStep, height / yStep);
+            // the cell and its neighbors, so that content reaching over the cell boundary is included
+            for (int i = -1; i <= 1; i++)
+                for (int j = -1; j <= 1; j++)
+                    RenderTile(pattern, bbox, Matrix.Translate(i * xStep, j * yStep).Multiply(cellMatrix), cell, lineWidth);
+            if (uncolored is { } color) Recolor(cell, color);
+            tile = new Tile(cell, xStep, yStep);
+        }
+        catch
+        {
+            _budget.Release(size);
+            throw;
+        }
+        // the cached cells keep their memory until they are dropped
+        if (_tiles.Count >= 16)
+        {
+            _budget.Release(_tiles[0].Tile.Bytes);
+            _tiles.RemoveAt(0);
+        }
         _tiles.Add((key, tile));
         return tile;
     }
@@ -986,8 +1193,8 @@ internal sealed class ContentRenderer
     private byte[]? SoftMask(PdfDictionary smask, GraphicsState gs)
     {
         if (smask.GetStream(PdfName.Get("G")) is not { } group) return null;
-        foreach (var (k, cached) in _softMasks)
-            if (ReferenceEquals(k.Mask, smask) && k.Ctm == gs.Ctm && k.Width == _surface.Width) return cached;
+        foreach (var (k, known) in _softMasks)
+            if (ReferenceEquals(k.Mask, smask) && k.Ctm == gs.Ctm && k.Width == _surface.Width) return known;
         bool luminosity = smask.GetName(PdfName.S)?.Value == "Luminosity";
         var backdrop = Rgb.Black;
         if (luminosity && smask.GetArray(PdfName.Get("BC")) is { Count: > 0 } bc)
@@ -996,6 +1203,22 @@ internal sealed class ContentRenderer
             var values = bc.Select(v => (v.Resolve() as PdfNumber)?.Value ?? 0).ToArray();
             backdrop = groupSpace.ToRgb(values.Length >= groupSpace.Components ? values : values.Concat(new double[groupSpace.Components - values.Length]).ToArray());
         }
+        // the group is rendered on a surface of its own, of which the mask keeps one value per pixel
+        long pixels = (long)_surface.Width * _surface.Height;
+        if (!Reserve(pixels * 5, "a soft mask was left out")) return null;
+        bool cached = false;
+        try
+        {
+            return CachedSoftMask(smask, gs, group, luminosity, backdrop, pixels, ref cached);
+        }
+        finally
+        {
+            _budget.Release(pixels * 4 + (cached ? 0 : pixels));
+        }
+    }
+
+    private byte[] CachedSoftMask(PdfDictionary smask, GraphicsState gs, PdfStream group, bool luminosity, Rgb backdrop, long pixels, ref bool cached)
+    {
         var target = new Surface(_surface.Width, _surface.Height, luminosity ? (backdrop.R, backdrop.G, backdrop.B) : null);
         var parent = _surface;
         _surface = target;
@@ -1020,15 +1243,21 @@ internal sealed class ContentRenderer
                 transfer[v] = (byte)Math.Round(Math.Clamp(output[0], 0, 1) * 255);
             }
         }
-        var mask = new byte[target.Width * target.Height];
+        var mask = new byte[pixels];
         var px = target.Pixels;
-        for (int i = 0; i < mask.Length; i++)
+        for (long i = 0; i < mask.LongLength; i++)
         {
             int value = luminosity ? (int)Math.Round(0.3 * px[4 * i] + 0.59 * px[4 * i + 1] + 0.11 * px[4 * i + 2]) : px[4 * i + 3];
             mask[i] = transfer != null ? transfer[value] : (byte)value;
         }
-        if (_softMasks.Count >= 8) _softMasks.RemoveAt(0);
+        // the cached masks keep their memory until they are dropped
+        if (_softMasks.Count >= 8)
+        {
+            _budget.Release(_softMasks[0].Mask.LongLength);
+            _softMasks.RemoveAt(0);
+        }
         _softMasks.Add(((smask, gs.Ctm, _surface.Width), mask));
+        cached = true;
         return mask;
     }
 
@@ -1039,6 +1268,7 @@ internal sealed class ContentRenderer
             DiagnosticContext.Warning(PdfDiagnosticCode.NestingTooDeep, "A form XObject uses itself; the inner use is not drawn.", form);
             return;
         }
+        long clip = 0;
         try
         {
             var inner = gs.Clone();
@@ -1051,7 +1281,7 @@ internal sealed class ContentRenderer
             {
                 var path = new PathGeometry();
                 path.Rectangle(box.Left, box.Bottom, box.Width, box.Height);
-                ApplyClip(path, inner, evenOdd: false);
+                clip = Math.Max(0, ApplyClip(path, inner, evenOdd: false));
             }
             // a transparency group is composited as a whole (isolated) when it has opacity, a blend mode or a soft
             // mask, is a knockout group or is an element of one; other groups are drawn directly (non-isolated)
@@ -1059,36 +1289,47 @@ internal sealed class ContentRenderer
             bool group = groupDict?.GetName(PdfName.S)?.Value == "Transparency";
             bool knockout = group && groupDict!.GetBool(PdfName.Get("K"));
             bool plain = gs.FillAlpha >= 1 && gs.BlendMode == BlendMode.Normal && gs.SoftMask == null;
-            if (group && (!plain || knockout || _surface.Knockout) && _groupDepth < 8)
+            // a non-isolated knockout group without effects starts from (and knocks out to) what is below it
+            bool fromBackdrop = knockout && plain && !_surface.Knockout && !groupDict!.GetBool(PdfName.Get("I"));
+            long pixels = (long)_surface.Width * _surface.Height;
+            long size = fromBackdrop ? pixels * 8 : pixels * 4 + (_surface.Knockout ? pixels : 0);
+            if (group && (!plain || knockout || _surface.Knockout) && _groupDepth < 8
+                && Reserve(size, "a transparency group was drawn directly on the page"))
             {
-                inner.FillAlpha = inner.StrokeAlpha = 1;
-                inner.BlendMode = BlendMode.Normal;
-                inner.SoftMask = null;
-                // a non-isolated knockout group without effects starts from (and knocks out to) what is below it
-                bool fromBackdrop = knockout && plain && !_surface.Knockout && !groupDict!.GetBool(PdfName.Get("I"));
-                var target = fromBackdrop
-                    ? new Surface(_surface) { Knockout = true, Backdrop = (byte[])_surface.Pixels.Clone() }
-                    : new Surface(_surface.Width, _surface.Height, null) { Knockout = knockout, Shape = _surface.Knockout ? new byte[_surface.Width * _surface.Height] : null };
-                var parent = _surface;
-                _surface = target;
-                _groupDepth++;
                 try
                 {
-                    Render(form.GetBytes(), resources, inner, depth + 1);
+                    inner.FillAlpha = inner.StrokeAlpha = 1;
+                    inner.BlendMode = BlendMode.Normal;
+                    inner.SoftMask = null;
+                    var target = fromBackdrop
+                        ? new Surface(_surface) { Knockout = true, Backdrop = (byte[])_surface.Pixels.Clone() }
+                        : new Surface(_surface.Width, _surface.Height, null) { Knockout = knockout, Shape = _surface.Knockout ? new byte[pixels] : null };
+                    var parent = _surface;
+                    _surface = target;
+                    _groupDepth++;
+                    try
+                    {
+                        Render(form.GetBytes(), resources, inner, depth + 1);
+                    }
+                    finally
+                    {
+                        _surface = parent;
+                        _groupDepth--;
+                    }
+                    if (fromBackdrop) Array.Copy(target.Pixels, parent.Pixels, parent.Pixels.Length);
+                    else CompositeGroup(target, gs);
+                    return;
                 }
                 finally
                 {
-                    _surface = parent;
-                    _groupDepth--;
+                    _budget.Release(size);
                 }
-                if (fromBackdrop) Array.Copy(target.Pixels, parent.Pixels, parent.Pixels.Length);
-                else CompositeGroup(target, gs);
-                return;
             }
             Render(form.GetBytes(), resources, inner, depth + 1);
         }
         finally
         {
+            _budget.Release(clip);
             _activeForms.Remove(form);
         }
     }
@@ -1122,9 +1363,17 @@ internal sealed class ContentRenderer
     /// The pixels of an image, or null if it cannot be decoded. An image drawn again and again on a page (a logo, a
     /// bullet, the tiles of a background) is decoded once; an inline image is part of the content and drawn once.
     /// </summary>
-    private (int Width, int Height, byte[] Rgb, byte[]? Alpha)? Decoded(PdfStream image, bool drawnOnce)
+    /// <remarks>
+    /// The memory of an image is reserved: by the cache as long as it keeps the image, otherwise in
+    /// <paramref name="held"/>, which the caller releases when it has drawn the image.
+    /// </remarks>
+    private (int Width, int Height, byte[] Rgb, byte[]? Alpha)? Decoded(PdfStream image, bool drawnOnce, out long held)
     {
+        held = 0;
         if (!drawnOnce && _images.TryGetValue(image, out var known)) return known;
+        // the decoded pixels (red, green, blue and alpha), estimated from the stated size before they are decoded
+        long estimate = Math.Max(0, image.GetInt(PdfName.Get("Width"))) * (long)Math.Max(0, image.GetInt(PdfName.Get("Height"))) * 4;
+        if (!Reserve(estimate, "an image was not drawn")) return null;
         (int Width, int Height, byte[] Rgb, byte[]? Alpha)? decoded;
         try
         {
@@ -1134,10 +1383,20 @@ internal sealed class ContentRenderer
         {
             decoded = null;
         }
+        finally
+        {
+            _budget.Release(estimate);
+        }
         long size = decoded is { } d ? d.Rgb.LongLength + (d.Alpha?.LongLength ?? 0) : 0;
-        if (drawnOnce || size > MaxCachedImageBytes / 4) return decoded;
+        if (!Reserve(size, "an image was not drawn")) return null;
+        if (drawnOnce || size > MaxCachedImageBytes / 4)
+        {
+            held = size;
+            return decoded;
+        }
         if (_imageBytes + size > MaxCachedImageBytes)
         {
+            _budget.Release(_imageBytes);
             _images.Clear();
             _imageBytes = 0;
         }
@@ -1148,15 +1407,28 @@ internal sealed class ContentRenderer
 
     private void DrawImage(PdfStream image, GraphicsState gs, bool drawnOnce = false)
     {
+        var decoded = Decoded(image, drawnOnce, out long held);
+        Layer? layer = null;
+        try
+        {
+            if (decoded is { } img && img.Width > 0 && img.Height > 0) DrawImage(image, img, gs, ref layer);
+        }
+        finally
+        {
+            _budget.Release(held);
+            Release(layer);
+        }
+    }
+
+    private void DrawImage(PdfStream image, (int Width, int Height, byte[] Rgb, byte[]? Alpha) img, GraphicsState gs, ref Layer? layer)
+    {
         bool stencil = image.GetBool(PdfName.Get("ImageMask"));
-        if (Decoded(image, drawnOnce) is not { } img || img.Width <= 0 || img.Height <= 0) return;
         var ctm = gs.Ctm;
         if (MatrixMath.Invert(ctm) is not { } inverse) return;
         var corners = new[] { ctm.Transform(0, 0), ctm.Transform(1, 0), ctm.Transform(0, 1), ctm.Transform(1, 1) };
         var region = Intersect(DeviceRegion((corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y))), gs.ClipBounds);
         if (region.X1 < region.X0 || region.Y1 < region.Y0) return;
         // a stencil mask painted with a pattern takes the pattern's colors
-        Layer? layer = null;
         if (stencil && gs.FillSpace.IsNone) return;
         if (stencil && gs.FillSpace.IsPattern && (layer = PatternLayer(gs, stroke: false, region)) == null) return;
         var fill = gs.Fill;

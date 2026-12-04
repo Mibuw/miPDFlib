@@ -24,11 +24,25 @@ public sealed class PdfRenderOptions
     public bool ForPrinting { get; set; }
 
     /// <summary>
-    /// The longest time rendering a page may take; null (the default) for no time limit. A page that takes longer is
-    /// given up with a <see cref="PdfException"/>. Set it for documents from untrusted sources: a page can be built
-    /// to take minutes (content that is drawn again and again, huge images), and no limit on its size prevents that.
+    /// The longest time rendering a page may take (default 60 seconds); null for no time limit. A page that takes
+    /// longer is given up with a <see cref="PdfException"/>. Ordinary pages take a fraction of a second, but a page can
+    /// be built to take hours – content that is drawn again and again through nested forms, huge images – and no limit
+    /// on its size prevents that.
     /// </summary>
-    public TimeSpan? Timeout { get; set; }
+    public TimeSpan? Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The most memory, in bytes, the pixels of a page may take while it is rendered (default 1 GiB); null for no
+    /// limit. It covers the page itself and the intermediate images of transparency groups, soft masks, clipping
+    /// paths, patterns, shadings and decoded images. A page whose own pixels need more is not rendered (a
+    /// <see cref="PdfException"/>: use a lower <see cref="Dpi"/>). Beyond the limit, transparency groups are drawn
+    /// directly on the page, clipping paths are reduced to their bounding rectangle, and soft masks, patterns,
+    /// shadings and images are left out – reported as a warning <see cref="PdfDiagnosticCode.MemoryLimit"/>. Encoding
+    /// the page as PNG needs about as much memory again as the page.
+    /// </summary>
+    public long? MemoryLimit { get; set; } = DefaultMemoryLimit;
+
+    internal const long DefaultMemoryLimit = 1L << 30;
 }
 
 /// <summary>A rendered page: RGBA pixels (8 bits per channel, not premultiplied, rows from the top).</summary>
@@ -78,6 +92,10 @@ public static class PdfRenderer
 {
     private const long MaxPixels = 200_000_000;
 
+    /// <summary>The memory budget of the last page rendered on this thread (for tests).</summary>
+    [ThreadStatic]
+    internal static MemoryBudget? LastBudget;
+
     /// <summary>Renders a page (its crop box, rotated as viewers show it) at <see cref="PdfRenderOptions.Dpi"/>.</summary>
     /// <exception cref="PdfException">The page cannot be rendered, or it takes longer than <see cref="PdfRenderOptions.Timeout"/>.</exception>
     public static RenderedPage Render(PdfPage page, PdfRenderOptions? options = null) => Render(page, options, CancellationToken.None);
@@ -105,6 +123,7 @@ public static class PdfRenderer
         options ??= new PdfRenderOptions();
         if (!(options.Dpi > 0) || options.Dpi > 10_000) throw new ArgumentOutOfRangeException(nameof(options), "Dpi must be between 0 and 10000.");
         if (options.Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(options), "Timeout must be positive.");
+        if (options.MemoryLimit is <= 0) throw new ArgumentOutOfRangeException(nameof(options), "MemoryLimit must be positive.");
         cancellationToken.ThrowIfCancellationRequested();
         using var limit = WorkLimit.Enter(options.Timeout, cancellationToken);
         try
@@ -140,6 +159,10 @@ public static class PdfRenderer
         int width = Math.Max(1, (int)Math.Round((maxX - minX) * scale));
         int height = Math.Max(1, (int)Math.Round((maxY - minY) * scale));
         if ((long)width * height > MaxPixels) throw new PdfException($"The rendered page would have {width}x{height} pixels; use a lower Dpi.");
+        var budget = new MemoryBudget(options.MemoryLimit ?? long.MaxValue);
+        if (!budget.TryReserve((long)width * height * 4))
+            throw new PdfException($"The rendered page would have {width}x{height} pixels, {(long)width * height * 4 / (1024 * 1024)} MB, more than PdfRenderOptions.MemoryLimit; use a lower Dpi.");
+        LastBudget = budget;
         matrix = matrix.Multiply(Matrix.Translate(-minX, -maxY)).Multiply(Matrix.Scale(scale, -scale));
 
         (byte, byte, byte)? background = options.Background is { } bg ? ToBytes(ImageDecoder.ToRgb(bg)) : null;
@@ -147,10 +170,11 @@ public static class PdfRenderer
         // no backdrop where nothing was painted, as in Acrobat
         using var diagnostics = DiagnosticContext.Enter(page);
         var surface = new Surface(width, height, null);
-        var renderer = new ContentRenderer(surface, page.Document);
+        var renderer = new ContentRenderer(surface, page.Document, budget);
         page.Document.PrepareFontsForReading();
         renderer.Render(page.GetContentBytes(), page.GetInheritable(PdfName.Resources) as PdfDictionary, matrix);
         if (options.RenderAnnotations) RenderAnnotations(page, renderer, matrix, options);
+        renderer.ReleaseCaches();
         if (background is { } paper) Flatten(surface.Pixels, paper);
         return new RenderedPage(width, height, surface.Pixels, background != null);
     }

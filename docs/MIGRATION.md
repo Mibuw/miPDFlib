@@ -105,7 +105,7 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 
 | Task | iText | Syncfusion | miPDFlib |
 |---|---|---|---|
-| Page to image | – | `PdfToImageConverter` (package Syncfusion.PdfToImageConverter.Net) | `PdfRenderer.RenderToPng(page, options)` (package miPDFlib.Rendering, managed code only) – see [Rendering](guide/rendering.md) |
+| Page to image | – | `PdfToImageConverter` (package Syncfusion.PdfToImageConverter.Net) | `PdfRenderer.RenderToPng(page, options)` (package miPDFlib.Rendering, managed code only; a time and a memory limit per page, `Timeout` and `MemoryLimit`) – see [Rendering](guide/rendering.md) |
 
 ## Security
 

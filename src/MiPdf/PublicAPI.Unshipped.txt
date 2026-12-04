@@ -1,1 +1,2 @@
 #nullable enable
+const MiPdf.PdfDiagnosticCode.MemoryLimit = "MemoryLimit" -> string!

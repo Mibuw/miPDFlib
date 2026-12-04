@@ -26,7 +26,8 @@ Console.WriteLine($"{page.Width}x{page.Height}, first pixel alpha {page.Rgba[3]}
 | `Background` | page background (default white); `null` for a transparent background |
 | `RenderAnnotations` | draw annotations and form fields (default true) |
 | `ForPrinting` | draw the annotations as printed: only those with the print flag, also those hidden on screen |
-| `Timeout` | the longest time a page may take (default none), see [below](#time-limit-and-cancellation) |
+| `Timeout` | the longest time a page may take (default 60 seconds, `null` for none), see [below](#time-limit-and-cancellation) |
+| `MemoryLimit` | the most memory the pixels of a page may take (default 1 GiB, `null` for none), see [below](#memory-limit) |
 
 The page is rendered with its crop box and rotation as viewers show it. Printing itself is left to the application:
 render at the printer resolution and send the image to the printer.
@@ -35,8 +36,8 @@ render at the printer resolution and send the image to the printer.
 
 A page can be built to take minutes or hours to render: a few kilobytes of content that is drawn again and again
 through nested forms, a shading of a million triangles, or one huge JPEG 2000 image. No limit on sizes prevents that,
-so set a time limit for documents from untrusted sources, and pass the cancellation token of the request the
-rendering belongs to:
+so a page may take 60 seconds by default. Set a shorter limit where someone waits for the image, and pass the
+cancellation token of the request the rendering belongs to:
 
 ```csharp
 var options = new PdfRenderOptions { Dpi = 150, Timeout = TimeSpan.FromSeconds(10) };
@@ -54,9 +55,25 @@ A page that takes longer than `Timeout` is given up with a `PdfException`, a can
 an `OperationCanceledException`. Both are looked at all the time while the content is drawn, while images are decoded
 and while the PNG is encoded, so the rendering ends within milliseconds of the limit. The time limit holds for one
 call, that is for one page; to bound a whole document, use a token (`CancellationTokenSource.CancelAfter`). After a
-rendering that was given up, the document can be used as before.
+rendering that was given up, the document can be used as before. `Timeout = null` switches the limit off.
 
-The time limit does not bound memory: that is what the size of the page in pixels (`Dpi`) and `PdfLimits` are for
+## Memory limit
+
+Besides the page itself, rendering needs images of its own for parts of the page: one for each transparency group and
+soft mask, a mask for each clipping path that is not a rectangle, and the decoded images, pattern cells and shadings.
+Nested within each other, a page of a few kilobytes could need gigabytes. `MemoryLimit` (default 1 GiB) bounds what the
+pixels of one page take at any time:
+
+```csharp
+var options = new PdfRenderOptions { Dpi = 150, MemoryLimit = 256L * 1024 * 1024 };
+```
+
+A page whose own pixels need more than the limit is not rendered (a `PdfException`: use a lower `Dpi`). Beyond the
+limit, the page is still rendered, but simplified: transparency groups are drawn directly on the page, clipping paths
+are reduced to their bounding rectangle, and soft masks, patterns, shadings and images are left out. That is reported
+as a warning `PdfDiagnosticCode.MemoryLimit` ([diagnostics](diagnostics.md)). Ordinary pages stay far below the
+limit: an A4 page takes about 9 MB at 150 dpi and 133 MB at 600 dpi. Encoding the page as PNG needs about as much memory again
+as the page. The memory the document itself takes is bounded by `PdfLimits`
 (see [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md)).
 
 ## What is rendered

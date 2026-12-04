@@ -14,7 +14,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
 | High | 6 | 6 | 0 |
-| Medium | 8 | 4 | 4 |
+| Medium | 8 | 6 | 2 |
 | Low | 4 | 0 | 4 |
 | Informational | 2 | 0 | 2 |
 | Supply chain | 5 | 0 | 5 |
@@ -69,8 +69,8 @@ random mutation finds.
 | F-06 | Medium (5.8) | Certificate chain building could make requests to URLs from a document | **Fixed in 1.7.2** |
 | F-07 | Medium (5.3) | Certificate validity was checked at a time the document claims | **Fixed in 1.7.2** |
 | F-08 | Medium (6.5) | Some changes after signing that overlay content were reported as permitted | **Fixed in 1.7.2** |
-| F-09 | Medium (5.9) | Rendering can allocate gigabytes for a small document | Open |
-| F-10 | Medium (5.3) | Rendering time grows exponentially with nested tiling patterns | Open |
+| F-09 | Medium (5.9) | Rendering could allocate gigabytes for a small document | **Fixed** (next release) |
+| F-10 | Medium (5.3) | Rendering time grew exponentially with nested tiling patterns | **Fixed** (next release) |
 | F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed in 1.7.2** |
 | F-12 | Medium (6.1) | PostScript conversion passes actions such as JavaScript into the PDF | Open |
 | F-13 | Medium | Invisible text is part of the extracted text and of the Markdown export | Open |
@@ -184,17 +184,39 @@ Regression tests cover each of these attacks. Changes that remain permitted – 
 certification allows comments – can still change what a viewer shows: `HasDisallowedChanges = false` does not mean
 that the pages look as they did when they were signed.
 
-### F-09 · Rendering can allocate gigabytes for a small document (open)
+### F-09 · Rendering could allocate gigabytes for a small document (fixed, next release)
 
 **CWE-770** · `PdfRenderer`
 
-Large pages with nested transparency groups or soft masks allocate a full page of pixels per level; the time limit of
-rendering does not bound memory. *Until fixed:* check the page size before rendering and lower `Dpi` for large pages,
-and render untrusted documents in a worker with a memory limit.
+Every transparency group, soft mask and clipping path that is not a rectangle was given an image of its own, as large
+as the area it covers, and nested ones kept theirs while the inner ones were drawn. The time limit of rendering does
+not bound that. A page of 2.4 KB with eight transparency groups within each other, each 10,000 points square, ended
+the rendering with an `OutOfMemoryException`; 250 nested clipping paths on a page of 3,000 points (2 KB) took 2.2 GB,
+250 nested soft masks (35 KB) 4 GB. **Fix:** the new option `PdfRenderOptions.MemoryLimit` (default 1 GiB) bounds
+what the pixels of a page take at any time – the page itself and every image made on the way: groups, soft masks,
+clipping masks, pattern cells, shadings and decoded images. Each is reserved before it is made and released when it
+is no longer needed. Beyond the limit the page is still rendered, simplified – groups are drawn directly on the page,
+clipping paths are reduced to their bounding rectangle, and soft masks, patterns, shadings and images are left out –
+and a warning `MemoryLimit` is reported. A page whose own pixels need more than the limit is not rendered. A clipping
+path that is a rectangle on whole pixels no longer needs a mask at all. The three pages are now rendered, also in a
+process whose heap is limited to 1.3 GB, in which the old code runs out of memory. Ordinary documents are rendered as
+before, pixel for pixel. Regression tests render nested groups, clipping paths and soft masks within limits of 32 and
+64 MB and measure the memory allocated (before: three to seven times as much).
 
-### F-10 · Rendering time grows exponentially with nested tiling patterns (open)
+### F-10 · Rendering time grew exponentially with nested tiling patterns (fixed, next release)
 
-**CWE-407** · `PdfRenderer` · *Until fixed:* always set `PdfRenderOptions.Timeout` for untrusted documents.
+**CWE-407** · `PdfRenderer`
+
+A tiling pattern whose cell paints with another tiling pattern drew the cell of the inner pattern anew for every
+position at which the outer cell needed it, so the work multiplied with every level. Sixteen patterns within each other
+(4 KB) kept the rendering of a page busy for hours, and only a time limit ended it – which was off by default.
+**Fix:** a pattern cell is drawn once for all positions; patterns are drawn at most four levels within each other, and
+the cells of nested patterns at most a million operators per page, beyond which a warning `NestingTooDeep` is reported.
+The page of sixteen levels is rendered in 0.1 seconds. Rendering now has a time limit by default as well:
+`PdfRenderOptions.Timeout` is 60 seconds per page unless set otherwise (`null` switches it off). That bounds content
+drawn again and again through nested forms, each of which draws the next several times: real documents draw forms
+many times, so no fixed limit on their number would be safe. Regression tests render the sixteen levels and a pattern
+fan of six levels with four fills each in under ten seconds (before: more than 20 seconds, the limit of the test).
 
 ### F-11 · XML processing time grew with the square of its nesting depth (fixed in 1.7.2)
 
@@ -287,9 +309,10 @@ public API, and private vulnerability reporting.
 
 ## Protecting an application until all findings are fixed
 
-- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit** (F-09,
-  F-10).
-- Set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10).
+- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**; until the
+  release that fixes F-09 and F-10, rendering needs that too.
+- Until then, set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10); from that release on, a page
+  may take 60 seconds and 1 GiB by default.
 - Changes after signing that remain permitted – form filling, comments – can still change what a viewer shows;
   `HasDisallowedChanges = false` does not mean that the pages look unchanged.
 - Treat extracted text as untrusted input, especially for language models (F-13).
@@ -301,3 +324,4 @@ public API, and private vulnerability reporting.
 | 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in 1.7.1 |
 | 4 December 2026 | F-04, F-05 and F-11 fixed in 1.7.2; a crash of `ImportXfdf` found and fixed with F-11 |
 | 4 December 2026 | F-06, F-07, F-08 and F-14 fixed in 1.7.2 |
+| 4 December 2026 | F-09 and F-10 fixed for the next release; rendering has a time limit of 60 seconds and a memory limit of 1 GiB per page by default |

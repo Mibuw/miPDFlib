@@ -1,1 +1,3 @@
 #nullable enable
+MiPdf.Rendering.PdfRenderOptions.MemoryLimit.get -> long?
+MiPdf.Rendering.PdfRenderOptions.MemoryLimit.set -> void
