@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Security fixes of the audit of 1.7.0, continued (F-04, F-05 and F-11 in `docs/SECURITY-AUDIT.md`). No API changes,
+but one documented guarantee of `PdfName` no longer holds (see F-05).
+
+- Text extraction handles nested marked-content sequences in constant time per sequence. Deeply nested sequences made
+  its time grow with the square of the depth: a page of 22.5 KB kept text extraction, lines, letters, search, layout
+  analysis and its exports and text redaction busy for minutes (F-04).
+- PDF names read from a document are released with the document. Every name was kept for the lifetime of the process,
+  so a service that opened many documents with many distinct names grew without bound (F-05). A name read from a
+  document is now the shared instance only if one exists already (the names of the library and those the application
+  asked for with `PdfName.Get`); `PdfName.Get` keeps at most 16,384 names as shared instances. Compare names with `==`
+  or `Equals`, which compare by value, not with `ReferenceEquals`.
+- XML is not accepted nested deeper than 512 levels: XMP metadata, XFA, Factur-X/ZUGFeRD invoices and XFDF. The depth
+  is checked with a streaming reader before the tree is built, which took time growing with the square of the depth –
+  a small document kept an ordinary save busy for minutes (F-11). XMP that deep counts as unreadable, like malformed
+  XMP; invoices and XFA forms are reported as malformed XML. `ImportXfdf` also ended the process with a stack overflow
+  for XFDF with fields nested about 20,000 levels deep; it raises a `PdfException` now.
+
 ## 1.7.1
 
 Security fixes, no API changes. All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using MiPdf.Graphics;
 using MiPdf.Objects;
@@ -122,6 +123,99 @@ public class AuditFindingsTests
         // the font of the innermost form is found: the walk reaches the bottom
         Assert.Contains(doc.CheckPdfUA(), issue => issue.Contains("Helvetica is not embedded"));
         Assert.Contains(doc.CheckPdfA(PdfAConformance.PdfA2B), issue => issue.Contains("Helvetica is not embedded"));
+    }
+
+    private static PdfPage PageWithContent(PdfDocument doc, string content)
+    {
+        var page = doc.AddPage(new PdfRectangle(0, 0, 200, 200));
+        page.Resources[PdfName.Font] = new PdfDictionary
+        {
+            [N("F1")] = new PdfDictionary { [PdfName.Type] = PdfName.Font, [PdfName.Subtype] = N("Type1"), [PdfName.BaseFont] = N("Helvetica") },
+        };
+        page.SetContent(Encoding.ASCII.GetBytes(content));
+        return page;
+    }
+
+    [Fact]
+    public void DeeplyNestedMarkedContentTakesLinearTime()
+    {
+        // F-04: every BDC searched all sequences around it; 500,000 of them took longer than five minutes
+        const int depth = 200_000;
+        var content = new StringBuilder("/Span <</ActualText (outer)>> BDC ");
+        for (int i = 0; i < depth; i++) content.Append("/P <</MCID 1>> BDC ");
+        content.Append("BT /F1 12 Tf 10 100 Td (inner) Tj ET ");
+        for (int i = 0; i < depth; i++) content.Append("EMC ");
+        content.Append("EMC BT /F1 12 Tf 10 50 Td (after) Tj ET");
+        var created = PdfDocument.Create();
+        PageWithContent(created, content.ToString());
+        using var doc = PdfDocument.Open(created.ToArray());
+
+        var clock = Stopwatch.StartNew();
+        string text = doc.GetPage(1).ExtractText();
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
+        // the outermost replacement text stands for everything inside it
+        Assert.Contains("outer", text);
+        Assert.DoesNotContain("inner", text);
+        Assert.Contains("after", text);
+    }
+
+    [Fact]
+    public void NamesReadFromADocumentAreNotKeptAfterIt()
+    {
+        // F-05: every name of every document stayed in a static table
+        string prefix = "Audit" + Guid.NewGuid().ToString("N");
+        var properties = new StringBuilder();
+        for (int i = 0; i < 1_000; i++) properties.Append('/').Append(prefix).Append(i).Append(' ').Append(i).Append(' ');
+        var created = PdfDocument.Create();
+        PageWithContent(created, $"/P << {properties} >> BDC BT /F1 12 Tf 10 100 Td (names) Tj ET EMC");
+        using (var doc = PdfDocument.Open(created.ToArray()))
+        {
+            Assert.Equal("names", doc.GetPage(1).ExtractText().Trim());
+            var operands = MiPdf.Content.ContentParser.Parse(doc.GetPage(1).GetContentBytes()).First(o => o.Operator == "BDC").Operands;
+            var parsed = (PdfDictionary)operands[1];
+            Assert.All(Enumerable.Range(0, 1_000), i => Assert.False(PdfName.IsShared(prefix + i)));
+
+            // a name read from a document equals the shared name of the same value
+            var key = parsed.Keys.First(k => k.Value == prefix + "7");
+            Assert.True(key == PdfName.Get(prefix + "7"));
+            Assert.Equal(PdfName.Get(prefix + "7").GetHashCode(), key.GetHashCode());
+            Assert.Equal(7, parsed.GetInt(PdfName.Get(prefix + "7")));
+        }
+        // well-known names are still the shared instances
+        var reopened = PdfDocument.Open(created.ToArray());
+        Assert.Same(PdfName.Type, reopened.GetPage(1).Dictionary.Keys.First(k => k.Value == "Type"));
+    }
+
+    private static string Nested(int depth, string open, string close, string inner = "x") =>
+        string.Concat(Enumerable.Repeat(open, depth)) + inner + string.Concat(Enumerable.Repeat(close, depth));
+
+    [Fact]
+    public void XmlNestedTooDeeplyIsRejectedQuickly()
+    {
+        // F-11: LINQ to XML takes time with the square of the depth (a save of a document with such XMP took minutes),
+        // and nested XFDF fields ended the process
+        const int depth = 200_000;
+        var clock = Stopwatch.StartNew();
+
+        var created = PdfDocument.Create();
+        var page = PageWithContent(created, "BT /F1 12 Tf 10 100 Td (xml) Tj ET");
+        created.GetOrCreateForm().AddTextField(page, "a", new PdfRectangle(10, 10, 100, 30));
+        string xmp = "<?xml version=\"1.0\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" + Nested(depth, "<a>", "</a>") + "</x:xmpmeta>";
+        created.Catalog[PdfName.Metadata] = created.AddObject(new PdfStream(Encoding.UTF8.GetBytes(xmp)));
+        created.AddAttachment("factur-x.xml", Encoding.UTF8.GetBytes("<?xml version=\"1.0\"?>" + Nested(depth, "<a>", "</a>")), "text/xml");
+        using var doc = PdfDocument.Open(created.ToArray());
+
+        Assert.NotEmpty(doc.ToArray());                                   // saving reads the XMP
+        Assert.NotNull(doc.CheckPdfA(PdfAConformance.PdfA2B));
+        Assert.Throws<PdfException>(() => MiPdf.Invoicing.FacturX.CheckConsistency(doc));
+        string xfdf = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><fields>" +
+                      Nested(depth, "<field name=\"a\">", "</field>", "<value>x</value>") + "</fields></xfdf>";
+        Assert.Throws<PdfException>(() => doc.GetForm()!.ImportXfdf(xfdf));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
+
+        // the limit: 512 levels are read, more are not
+        Assert.Null(MiPdf.Invoicing.FacturX.DetectProfile(Encoding.UTF8.GetBytes(Nested(511, "<a>", "</a>"))));
+        Assert.Throws<ArgumentException>(() => MiPdf.Invoicing.FacturX.DetectProfile(Encoding.UTF8.GetBytes(Nested(514, "<a>", "</a>"))));
     }
 
     /// <summary>A page filled in a Separation color space whose tint transform has <paramref name="inputs"/> inputs.</summary>

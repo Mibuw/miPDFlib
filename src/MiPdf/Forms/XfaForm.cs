@@ -94,11 +94,9 @@ public sealed class XfaForm
     private static XmlDocument Parse(byte[] xml)
     {
         var document = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         try
         {
-            using var reader = XmlReader.Create(new MemoryStream(xml), settings);
-            document.Load(reader);
+            IO.XmlInput.LoadInto(document, xml);
         }
         catch (XmlException ex)
         {

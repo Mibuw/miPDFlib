@@ -448,9 +448,11 @@ internal sealed class GlyphCollector
     {
         if (depth > 16) return;
         var stack = new Stack<State>();
-        // per marked-content sequence: does it hide its content, and its replacement text (/ActualText) with the
-        // number of glyphs collected before it
-        var marked = new Stack<(bool Hides, string? ActualText, int Start, int Mcid)>();
+        // per marked-content sequence: does it hide its content, its replacement text (/ActualText) with the number of
+        // glyphs collected before it, the identifier in effect inside it (its own or the innermost around it), and
+        // whether it or a sequence around it has replacement text – so that nesting of any depth costs constant time
+        var marked = new Stack<(bool Hides, string? ActualText, int Start, int Mcid, bool InActualText)>();
+        int outerMcid = _mcid; // the identifier around this content (of the page, around a form)
         var gs = initial;
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
         foreach (var op in ContentParser.Parse(content))
@@ -471,7 +473,7 @@ internal sealed class GlyphCollector
                     tm = tlm = Matrix.Identity;
                     break;
                 case "BMC":
-                    marked.Push((false, null, _glyphs.Count, -1));
+                    marked.Push((false, null, _glyphs.Count, _mcid, marked.Count > 0 && marked.Peek().InActualText));
                     break;
                 case "BDC":
                 {
@@ -484,20 +486,22 @@ internal sealed class GlyphCollector
                         _ => null,
                     } : null;
                     // the outermost replacement text wins
-                    string? actual = marked.Any(m => m.ActualText != null) ? null : properties?.GetText(PdfName.ActualText);
-                    // the marked-content identifier that links the content to the structure tree (of the page itself)
-                    int mcid = depth == 0 && properties?.Get(PdfName.Get("MCID")) is PdfNumber id ? (int)id.Value : -1;
-                    marked.Push((hides, actual, _glyphs.Count, mcid));
+                    bool inActualText = marked.Count > 0 && marked.Peek().InActualText;
+                    string? actual = inActualText ? null : properties?.GetText(PdfName.ActualText);
+                    // the marked-content identifier that links the content to the structure tree (of the page itself);
+                    // a sequence without one is under the identifier of the sequence around it
+                    int mcid = depth == 0 && properties?.Get(PdfName.Get("MCID")) is PdfNumber id ? (int)id.Value : _mcid;
+                    marked.Push((hides, actual, _glyphs.Count, mcid, inActualText || actual != null));
                     if (hides) _hidden++;
-                    _mcid = marked.Any(m => m.Mcid >= 0) ? marked.First(m => m.Mcid >= 0).Mcid : -1;
+                    _mcid = mcid;
                     break;
                 }
                 case "EMC":
                     if (marked.Count > 0)
                     {
-                        var (hides, actual, start, _) = marked.Pop();
+                        var (hides, actual, start, _, _) = marked.Pop();
                         if (hides) _hidden--;
-                        _mcid = marked.Any(m => m.Mcid >= 0) ? marked.First(m => m.Mcid >= 0).Mcid : -1;
+                        _mcid = marked.Count > 0 ? marked.Peek().Mcid : outerMcid;
                         if (actual != null) ReplaceWithActualText(start, actual);
                     }
                     break;

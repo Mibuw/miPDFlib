@@ -196,9 +196,7 @@ public static class XmpMetadata
     {
         try
         {
-            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-            using var reader = XmlReader.Create(new MemoryStream(xmp), settings);
-            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+            return IO.XmlInput.LoadXDocument(xmp, LoadOptions.PreserveWhitespace);
         }
         catch (XmlException)
         {

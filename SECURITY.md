@@ -23,7 +23,7 @@ network services, or make an invalid signature appear valid.
 | Decompression bombs | `PdfLimits.MaxDecodedStreamSize` (default 256 MB per stream, checked while inflating Flate/LZW/RunLength) |
 | Huge images | `PdfLimits.MaxImagePixels` (default 100 megapixels) for decoded images (PNG input) |
 | CPU exhaustion via CMaps / filter chains | `PdfLimits.MaxCMapEntries`, `PdfLimits.MaxFiltersPerStream` |
-| Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction |
+| Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction; XML (XMP, XFA, invoices, XFDF) at most 512 levels deep |
 | Pages built to take hours to render (content drawn again and again through nested forms, huge images) | `PdfRenderOptions.Timeout` and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
 | SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates` |

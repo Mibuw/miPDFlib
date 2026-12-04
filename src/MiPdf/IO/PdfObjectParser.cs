@@ -44,7 +44,7 @@ internal sealed class PdfObjectParser
             case TokenKind.HexString:
                 return new PdfString(Lexer.Bytes, hex: true);
             case TokenKind.Name:
-                return PdfName.Get(Lexer.Text);
+                return PdfName.FromDocument(Lexer.Text);
             case TokenKind.ArrayStart:
                 return ParseArray(depth);
             case TokenKind.DictStart:
@@ -106,7 +106,7 @@ internal sealed class PdfObjectParser
                 return dict;
             }
             if (Lexer.Kind != TokenKind.Name) continue; // skip garbage
-            var key = PdfName.Get(Lexer.Text);
+            var key = PdfName.FromDocument(Lexer.Text);
             if (!Lexer.Next()) break;
             if (Lexer.Kind == TokenKind.DictEnd)
             {

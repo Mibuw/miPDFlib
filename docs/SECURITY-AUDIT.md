@@ -13,7 +13,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
-| High | 6 | 3 | 3 |
+| High | 6 | 6 | 0 |
 | Medium | 8 | 0 | 8 |
 | Low | 4 | 0 | 4 |
 | Informational | 2 | 0 | 2 |
@@ -64,14 +64,14 @@ random mutation finds.
 | F-01 | High (7.5) | Copying pages could end the process with a stack overflow | **Fixed in 1.7.1** |
 | F-02 | High (7.5) | The PDF/UA and PDF/A checks could end the process with a stack overflow | **Fixed in 1.7.1** |
 | F-03 | High (7.5) | A stack allocation sized by the document could end the process | **Fixed in 1.7.1** |
-| F-04 | High (7.5) | Text extraction can take minutes for a small document | Open |
-| F-05 | High (7.5) | Names of documents stay in memory after the documents are closed | Open |
+| F-04 | High (7.5) | Text extraction could take minutes for a small document | **Fixed** (next release) |
+| F-05 | High (7.5) | Names of documents stayed in memory after the documents were closed | **Fixed** (next release) |
 | F-06 | Medium (5.8) | Certificate chain building can make requests to URLs from a document | Open |
 | F-07 | Medium (5.3) | Certificate validity is checked at a time the document claims | Open |
 | F-08 | Medium (6.5) | Some changes after signing that overlay content are reported as permitted | Open |
 | F-09 | Medium (5.9) | Rendering can allocate gigabytes for a small document | Open |
 | F-10 | Medium (5.3) | Rendering time grows exponentially with nested tiling patterns | Open |
-| F-11 | High (7.5) | XML processing time grows with the square of its nesting depth | Open |
+| F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed** (next release) |
 | F-12 | Medium (6.1) | PostScript conversion passes actions such as JavaScript into the PDF | Open |
 | F-13 | Medium | Invisible text is part of the extracted text and of the Markdown export | Open |
 | F-14 | Medium (6.5) | Redaction leaves the redacted text in some places | Open |
@@ -108,20 +108,29 @@ declared. A function with a few hundred thousand inputs – less than a kilobyte
 every operation that converts colors. **Fix:** a function with more than 32 inputs is invalid (a color has at most 32
 components), and inputs beyond that limit would not be allocated on the stack.
 
-### F-04 · Text extraction can take minutes for a small document (open)
+### F-04 · Text extraction could take minutes for a small document (fixed)
 
 **CWE-407** · text extraction, lines, letters, search, layout analysis and its exports, redaction of text
 
-A page whose content nests marked-content sequences very deeply makes text extraction take time that grows with the
-square of the depth. *Until fixed:* extract text of untrusted documents in a worker with a time limit (see below).
+At the beginning and at the end of every marked-content sequence, text extraction looked through all the sequences
+open around it – for a replacement text (`/ActualText`) and for the identifier that links the content to the
+structure tree – so its time grew with the square of the nesting depth. A page that opens 500,000 nested sequences
+(22.5 KB compressed) kept text extraction busy for more than five minutes. **Fix:** every open sequence carries the
+identifier in effect inside it and whether a replacement text encloses it, so a sequence begins and ends in constant
+time. A regression test extracts the text of 200,000 nested sequences in a few seconds (before: almost three
+minutes).
 
-### F-05 · Names of documents stay in memory (open)
+### F-05 · Names of documents stayed in memory (fixed)
 
 **CWE-401** · every operation that opens a document
 
-PDF names are kept in a table for the lifetime of the process, also after the document is closed. A service that
-opens many documents with many distinct names grows without bound. *Until fixed:* recycle worker processes that
-handle untrusted documents (e.g. after a number of documents or above a memory threshold).
+Every PDF name read from a document was kept in a table for the lifetime of the process, also after the document was
+closed. A service that opened many documents with many distinct names grew without bound: 20 documents with 200,000
+names each, opened and closed one after the other, left about 500 MB behind. **Fix:** a name read from a document is
+shared only if the table holds it already – the names the library and the application use; every other name belongs
+to the document and is released with it. The table itself is limited to 16,384 names. After 40 such documents the
+process keeps as much memory as after eight. Code that works with `PdfName` should compare names by value (`==`,
+`Equals`), not by reference: a name read from a document is no longer always the instance `PdfName.Get` returns.
 
 ### F-06 · Certificate chain building can make requests to URLs from a document (open)
 
@@ -164,14 +173,20 @@ and render untrusted documents in a worker with a memory limit.
 
 **CWE-407** · `PdfRenderer` · *Until fixed:* always set `PdfRenderOptions.Timeout` for untrusted documents.
 
-### F-11 · XML processing time grows with the square of its nesting depth (open)
+### F-11 · XML processing time grew with the square of its nesting depth (fixed)
 
-**CWE-407** · XMP metadata (also read when a document is saved and by the PDF/A check), Factur-X/ZUGFeRD invoices, XFA,
-XFDF
+**CWE-407, CWE-674** · XMP metadata (also read when a document is saved and by the PDF/A check), Factur-X/ZUGFeRD
+invoices, XFA, XFDF
 
-.NET's XML reader needs time proportional to the square of the nesting depth, and the library does not limit the depth.
-A small document can keep an ordinary save busy for minutes. *Until fixed:* process untrusted documents in a worker
-with a time limit.
+Building an XML tree in .NET takes time proportional to the square of the nesting depth, and the library did not limit
+the depth. XMP metadata or a Factur-X invoice of 200,000 nested elements (under 2 KB compressed) kept an ordinary save,
+page extraction, redaction, the PDF/A check and reading the invoice busy for two to three minutes each. While fixing
+it we found a crash as well: importing form data (`ImportXfdf`) followed nested fields by recursion, and XFDF with
+fields nested 20,000 levels deep ended the process with a stack overflow. **Fix:** XML from a document or from the
+application is first read with a streaming reader, which takes linear time, and rejected if it is nested deeper than
+512 levels – real XMP, XFA, invoices and XFDF stay far below that. XMP that deep counts as unreadable, like malformed
+XMP; such an invoice or XFA form is reported as malformed XML, and `ImportXfdf` raises a `PdfException` after a few
+milliseconds. Regression tests use XMP, an invoice and XFDF 200,000 levels deep.
 
 ### F-12 · PostScript conversion passes actions into the PDF (open)
 
@@ -243,8 +258,8 @@ public API, and private vulnerability reporting.
 
 ## Protecting an application until all findings are fixed
 
-- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**, and recycle it
-  regularly (F-04, F-05, F-09 to F-11).
+- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit** (F-09,
+  F-10).
 - Set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10).
 - Do not rely on `IsCertificateTrusted` and `HasDisallowedChanges` alone (F-07, F-08).
 - Treat extracted text as untrusted input, especially for language models (F-13).
@@ -254,3 +269,4 @@ public API, and private vulnerability reporting.
 | Date | Change |
 |---|---|
 | 4 December 2026 | Audit of 1.7.0 published; F-01 to F-03 fixed in 1.7.1 |
+| 4 December 2026 | F-04, F-05 and F-11 fixed in the source; a crash of `ImportXfdf` found and fixed with F-11 |

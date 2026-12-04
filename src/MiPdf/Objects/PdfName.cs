@@ -3,17 +3,22 @@ using System.Collections.Concurrent;
 namespace MiPdf.Objects;
 
 /// <summary>
-/// A PDF name object (e.g. <c>/Type</c>). Instances are interned, so reference comparison is valid,
-/// but <see cref="Equals(object)"/> also compares by value. The value excludes the leading slash.
+/// A PDF name object (e.g. <c>/Type</c>). Compare names by value: <c>==</c> and <see cref="Equals(object)"/> do.
+/// The value excludes the leading slash.
 /// </summary>
 /// <remarks>
 /// Frequently used names are available as static fields named like the PDF name they represent,
 /// e.g. <see cref="Type"/> for <c>/Type</c> (exception: <see cref="IdentityH"/> is <c>/Identity-H</c>).
-/// Other names are obtained with <see cref="Get(string)"/>.
+/// Other names are obtained with <see cref="Get(string)"/>. Names that code asks for are shared instances; names read
+/// from a document are shared only if they are among these, and are otherwise released with the document – a server
+/// that opens one document after the other does not keep every name it has ever read.
 /// </remarks>
 public sealed partial class PdfName : PdfObject, IEquatable<PdfName>
 {
     private static readonly ConcurrentDictionary<string, PdfName> Cache = new(StringComparer.Ordinal);
+
+    /// <summary>The most names kept as shared instances; beyond it, <see cref="Get(string)"/> creates new ones.</summary>
+    private const int MaxShared = 16_384;
 
     private PdfName(string value) => Value = value;
 
@@ -29,8 +34,16 @@ public sealed partial class PdfName : PdfObject, IEquatable<PdfName>
     {
         ArgumentNullException.ThrowIfNull(value);
         if (value.Length > 0 && value[0] == '/') value = value[1..];
-        return Cache.GetOrAdd(value, static v => new PdfName(v));
+        if (Cache.TryGetValue(value, out var shared)) return shared;
+        // a bound for names made from data (a form value, a structure type): the table cannot grow without limit
+        return Cache.Count < MaxShared ? Cache.GetOrAdd(value, static v => new PdfName(v)) : new PdfName(value);
     }
+
+    /// <summary>A name read from a document: the shared instance if there is one, otherwise a new one that is not kept.</summary>
+    internal static PdfName FromDocument(string value) => Cache.TryGetValue(value, out var shared) ? shared : new PdfName(value);
+
+    /// <summary>True if a name of this value is kept as a shared instance (for tests).</summary>
+    internal static bool IsShared(string value) => Cache.ContainsKey(value);
 
     /// <summary>Converts a string to the interned name; same as <see cref="Get(string)"/>.</summary>
     public static implicit operator PdfName(string value) => Get(value);

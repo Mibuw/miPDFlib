@@ -150,9 +150,7 @@ public static partial class FacturX
     {
         try
         {
-            using var reader = XmlReader.Create(new MemoryStream(xml),
-                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            return XDocument.Load(reader);
+            return IO.XmlInput.LoadXDocument(xml);
         }
         catch (XmlException ex)
         {

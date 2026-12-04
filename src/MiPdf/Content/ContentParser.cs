@@ -79,7 +79,7 @@ public static class ContentParser
         {
             if (lexer.Kind == TokenKind.Keyword && lexer.Text == "ID") break;
             if (lexer.Kind != TokenKind.Name) continue;
-            var key = PdfName.Get(lexer.Text);
+            var key = PdfName.FromDocument(lexer.Text);
             var value = parser.ParseObject();
             if (value != null) dict[key] = value;
         }

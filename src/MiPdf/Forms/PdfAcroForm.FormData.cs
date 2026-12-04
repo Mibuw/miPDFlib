@@ -71,8 +71,7 @@ public sealed partial class PdfAcroForm
         XDocument document;
         try
         {
-            using var reader = XmlReader.Create(new StringReader(xfdf), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            document = XDocument.Load(reader);
+            document = IO.XmlInput.LoadXDocument(xfdf);
         }
         catch (XmlException ex)
         {
