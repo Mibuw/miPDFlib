@@ -2,7 +2,7 @@
 
 A short, practical comparison: first with the commercial libraries iText and Syncfusion PDF for the tasks that
 matter in form and signing projects, then with the open-source and community alternatives
-[Apache PDFBox, PdfPig, PDFsharp/MigraDoc and QuestPDF](#open-source-and-community-alternatives). It is not a
+[Apache PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO](#open-source-and-community-alternatives). It is not a
 benchmark. A
 detailed version with background and examples is the article
 [iText or Syncfusion PDF? A practical comparison for forms and digital signatures in .NET](https://www.mitterbucher.com/en/articles/itext-vs-syncfusion-pdf/)
@@ -52,44 +52,47 @@ miPDFlib is young; its strengths are the licence, signatures without BouncyCastl
 
 ## Open-source and community alternatives
 
-Apache PDFBox is the established open-source library in the Java world; PdfPig, PDFsharp/MigraDoc and QuestPDF are
-widely used in .NET. Each has a different focus, and in several areas they are ahead of miPDFlib.
+Apache PDFBox is the established open-source library in the Java world; PdfPig, PDFsharp/MigraDoc, QuestPDF and
+OfficeIMO are widely used in .NET. Each has a different focus, and in several areas they are ahead of miPDFlib.
 
-| | Apache PDFBox 3.0 | PdfPig 0.1 | PDFsharp 6.5 / MigraDoc | QuestPDF 2026.9 | miPDFlib |
-|---|---|---|---|---|---|
-| Platform, licence | Java, Apache-2.0 | .NET, Apache-2.0 | .NET, AGPL-3.0 or commercial (since 6.5; MIT up to 6.2) | .NET, Community License (free below USD 1M revenue, with exclusions) or commercial | .NET, Apache-2.0 |
-| Native dependencies | none | none | none | Skia, qpdf, HarfBuzz (bundled) | none |
-| Create PDFs | low-level content | low-level, simple text | low-level (PDFsharp), layout engine (MigraDoc) | layout engine | low-level canvas and layout engine |
-| Modify, merge, split | yes, incremental saving | merge; incremental updates only in prerelease builds (objects added or replaced by hand; not for encrypted or repaired files) | yes | merge, overlay via qpdf | yes; incremental saving with automatic change detection, also of encrypted and repaired files |
-| Text extraction | with positions | with positions and layout analysis | – | – | with positions, reading order (also across columns); letters with font, colors, rendering mode and ink boxes; layout analysis (headings, paragraphs, lists, tables with cells and spans from rules and alignment, headers and footers) with export to Markdown, hOCR, ALTO and PAGE; on request only the text a reader can see (for language models); vector paths with colors and line styles; a time and a glyph limit per page |
-| Render pages to images, print | **yes** | – | – | only its own documents | to images and PNG with the package miPDFlib.Rendering, with a time and a memory limit per page; printing is left to the application |
-| AcroForms | fill, create, flatten | read only | fill, flatten | – | fill, create, flatten, FDF/XFDF |
-| Signatures | signing framework; PAdES levels and LTV only as example code with BouncyCastle; no validation | – | CMS (`adbe.pkcs7.detached`), optional time-stamp; no LTV, no validation | – | PAdES B-B to B-LTA, LTV, validation, no BouncyCastle |
-| Encryption | password (AES-256), certificate | decrypt only | password (AES-256) | password via qpdf | password (AES-256), certificate |
-| PDF/A output | manual (example for PDF/A-1b) | A-1, A-2, A-3 (a/b) | `SetPdfA()`, level not selectable | A-2, A-3 (a/b/u) | A-1b, A-2b/u, A-3b/u, **A-4/4f** |
-| PDF/UA | manual tagging | – | manual tagging, PDF/UA-1 | semantic API, PDF/UA-1 | automatic tagging by the layout engine, **PDF/UA-1 and PDF/UA-2** |
-| Optional content (layers) | **yes** | read | – | – | create, read, switch |
-| CCITT / JBIG2 / JPEG 2000 images | decoded (JBIG2/JPX via plugins) | CCITT only | – | – | **all decoded** (and JPEG), built in, no native libraries |
-| Complex scripts (Arabic, Indic) | partly (some Indic scripts) | – | – | **yes** (HarfBuzz) | **yes**: Arabic, Hebrew and other right-to-left scripts, nine Indic scripts (own managed shaper, bidi, GSUB/GPOS; Indic output identical to HarfBuzz in tests) |
-| ZUGFeRD, redaction, barcodes | – | – | barcodes | PDF/A-3 attachments for ZUGFeRD | all three |
-| PostScript and EPS to PDF | – | – | – | – | **yes**, with the package miPDFlib.PostScript (LanguageLevel 3, sandboxed, managed code; active content from pdfmark removed by default) |
+| | Apache PDFBox 3.0 | PdfPig 0.1 | PDFsharp 6.5 / MigraDoc | QuestPDF 2026.9 | OfficeIMO.Pdf 3.6 | miPDFlib |
+|---|---|---|---|---|---|---|
+| Platform, licence | Java, Apache-2.0 | .NET, Apache-2.0 | .NET, AGPL-3.0 or commercial (since 6.5; MIT up to 6.2) | .NET, Community License (free below USD 1M revenue, with exclusions) or commercial | .NET, also .NET Framework 4.7.2 and .NET Standard 2.0; MIT | .NET, Apache-2.0 |
+| Native dependencies | none | none | none | Skia, qpdf, HarfBuzz (bundled) | none (HarfBuzz optional) | none |
+| Create PDFs | low-level content | low-level, simple text | low-level (PDFsharp), layout engine (MigraDoc) | layout engine | layout API; conversion from Word, Excel, PowerPoint, HTML, Markdown and other formats with further OfficeIMO packages | low-level canvas and layout engine |
+| Modify, merge, split | yes, incremental saving | merge; incremental updates only in prerelease builds (objects added or replaced by hand; not for encrypted or repaired files) | yes | merge, overlay via qpdf | yes, incremental saving | yes; incremental saving with automatic change detection, also of encrypted and repaired files |
+| Text extraction | with positions | with positions and layout analysis | – | – | with positions, tables; export to Markdown, JSON, hOCR and ALTO | with positions, reading order (also across columns); letters with font, colors, rendering mode and ink boxes; layout analysis (headings, paragraphs, lists, tables with cells and spans from rules and alignment, headers and footers) with export to Markdown, hOCR, ALTO and PAGE; on request only the text a reader can see (for language models); vector paths with colors and line styles; a time and a glyph limit per page |
+| Render pages to images, print | **yes** | – | – | only its own documents | to PNG, JPEG, TIFF, WebP and SVG | to images and PNG with the package miPDFlib.Rendering, with a time and a memory limit per page; printing is left to the application |
+| AcroForms | fill, create, flatten | read only | fill, flatten | – | fill, create, flatten, XFDF | fill, create, flatten, FDF/XFDF |
+| Signatures | signing framework; PAdES levels and LTV only as example code with BouncyCastle; no validation | – | CMS (`adbe.pkcs7.detached`), optional time-stamp; no LTV, no validation | – | PAdES B-B to B-LTA (validation data and document time-stamps added in separate steps), validation with PAdES level; cryptography with BouncyCastle (package OfficeIMO.Security) | PAdES B-B to B-LTA, LTV, validation, no BouncyCastle |
+| Encryption | password (AES-256), certificate | decrypt only | password (AES-256) | password via qpdf | password (AES-256), certificate | password (AES-256), certificate |
+| PDF/A output | manual (example for PDF/A-1b) | A-1, A-2, A-3 (a/b) | `SetPdfA()`, level not selectable | A-2, A-3 (a/b/u) | A-2a/b/u, A-3a/b/u, **A-4/4e/4f**, PDF/X-1a and X-4; converts existing PDFs to PDF/A | A-1b, A-2b/u, A-3b/u, **A-4/4f** |
+| PDF/UA | manual tagging | – | manual tagging, PDF/UA-1 | semantic API, PDF/UA-1 | tagging API, **PDF/UA-1 and PDF/UA-2**, accessibility check | automatic tagging by the layout engine, **PDF/UA-1 and PDF/UA-2** |
+| Optional content (layers) | **yes** | read | – | – | create, read | create, read, switch |
+| CCITT / JBIG2 / JPEG 2000 images | decoded (JBIG2/JPX via plugins) | CCITT only | – | – | CCITT and JBIG2 decoded | **all decoded** (and JPEG), built in, no native libraries |
+| Complex scripts (Arabic, Indic) | partly (some Indic scripts) | – | – | **yes** (HarfBuzz) | Arabic and Indic scripts; HarfBuzz optional | **yes**: Arabic, Hebrew and other right-to-left scripts, nine Indic scripts (own managed shaper, bidi, GSUB/GPOS; Indic output identical to HarfBuzz in tests) |
+| ZUGFeRD, redaction, barcodes | – | – | barcodes | PDF/A-3 attachments for ZUGFeRD | all three (barcodes with OfficeIMO.Pdf.CodeGlyphX) | all three |
+| PostScript and EPS to PDF | – | – | – | – | – | **yes**, with the package miPDFlib.PostScript (LanguageLevel 3, sandboxed, managed code; active content from pdfmark removed by default) |
 
 In short: **PDFBox** is the choice for rendering and printing and the most complete low-level toolkit, but in Java
 and with signatures assembled from examples. **PdfPig** is strong at reading and analysing text. **MigraDoc** and
 **QuestPDF** are good at document generation; QuestPDF also handles complex scripts, but needs native libraries and a
-paid licence above its revenue limit, and since 6.5 PDFsharp is AGPL or commercial. miPDFlib covers creating,
+paid licence above its revenue limit, and since 6.5 PDFsharp is AGPL or commercial. **OfficeIMO.Pdf** is the broadest
+of them: part of a large MIT-licensed family that converts Word, Excel, PowerPoint, HTML and Markdown to PDF and back,
+renders, signs and validates, and also runs on .NET Framework; its signatures use BouncyCastle. miPDFlib covers creating,
 modifying, forms, signatures and archiving in one managed library; it renders pages with the package
 miPDFlib.Rendering, converts PostScript and EPS with the package miPDFlib.PostScript and shapes Arabic, Hebrew and
 Indic text without native libraries.
 
-Information as of November 2026, from the projects' documentation, release notes and source code; the binding
-licence terms are those of the projects.
+Information as of November 2026 (OfficeIMO: December 2026), from the projects' documentation, release notes and
+source code; the binding licence terms are those of the projects.
 
 ## When to choose what
 
 - **Open-source project under the AGPL:** iText – mature, with very comprehensive signature support.
 - **Closed product of a small company within the Community License limits:** Syncfusion PDF.
-- **Office conversion in the same workflow:** Syncfusion.
+- **Office conversion in the same workflow:** Syncfusion, or OfficeIMO (MIT) – Word, Excel, PowerPoint, HTML and
+  Markdown to PDF and back in managed code.
 - **Commercial support, FIPS or the widest feature set:** iText or Syncfusion with a commercial licence.
 - **Rendering PDFs to images or printing:** PDFBox (Java); in .NET miPDFlib.Rendering (managed code only) or a
   PDFium-based library.
