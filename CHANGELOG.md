@@ -106,6 +106,11 @@ validation reports weak algorithms, and messages escape control characters (see 
   by the new fuzzer). See `TextExtractionOptions.Timeout` and `MaxGlyphs`.
 - The layout analysis kept every path of a page in memory to find its rules (3 GB for a page of 1 KB), and redaction
   named each copy of a form by searching through all names before it.
+- PostScript conversion: glyphs that a program adds to a font and its encoding after it used the font were lost, so
+  print jobs of the Windows PostScript driver (PScript5), which downloads its Type 3 fonts glyph by glyph, lost almost
+  all their text (#18). A code now takes the glyph name its encoding gives it when it is first shown; a code shown
+  before under another name goes on in another PDF font. Unicode text given by a CMap no longer changes the glyph name
+  of a code in the PDF font.
 
 ### Project
 

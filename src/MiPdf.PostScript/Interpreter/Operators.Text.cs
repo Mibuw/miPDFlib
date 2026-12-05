@@ -383,7 +383,7 @@ internal sealed partial class PsInterpreter
             case PsFontKind.Type42:
             case PsFontKind.Cid2:
             {
-                var entry = fonts.Get(font, PsObject.Null);
+                var entry = fonts.Composite(font);
                 int gid = font.Kind == PsFontKind.Cid2 ? int.Parse(item.Name, System.Globalization.CultureInfo.InvariantCulture) : font.GlyphId(item.Name, this);
                 entry.Used.Add(gid);
                 entry.GlyphNamesById[gid] = item.Unicode != null ? UnicodeName(item.Unicode) : item.Name;
@@ -407,10 +407,9 @@ internal sealed partial class PsInterpreter
                     e.Used.Add(c);
                     return (e, new[] { (byte)c });
                 }
-                var entry = fonts.Get(font, item.Dict.Map.TryGetValue(Key("Encoding"), out var enc) ? enc : PsObject.Null);
                 int code = item.Code & 0xFF;
+                var entry = fonts.ForCode(font, item.Dict.Map.TryGetValue(Key("Encoding"), out var enc) ? enc : PsObject.Null, code, item.Name);
                 if (item.Unicode != null) entry.UnicodeNames[code] = UnicodeName(item.Unicode);
-                entry.Used.Add(code);
                 return (entry, new[] { (byte)code });
             }
         }

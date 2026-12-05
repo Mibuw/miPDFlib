@@ -41,7 +41,9 @@ internal sealed class PsPdfFonts
 {
     private readonly PdfDocument _document;
     private readonly PsInterpreter _ip;
-    private readonly Dictionary<(PsFont, object), PdfFontEntry> _entries = new();
+    private readonly Dictionary<PsFont, PdfFontEntry> _composite = new();
+    private readonly Dictionary<(PsFont, object), List<PdfFontEntry>> _simple = new();
+    private readonly List<PdfFontEntry> _all = new();
     private int _subsetCounter;
 
     public PsPdfFonts(PdfDocument document, PsInterpreter ip)
@@ -50,20 +52,43 @@ internal sealed class PsPdfFonts
         _ip = ip;
     }
 
-    /// <summary>The PDF font for a font and its encoding array.</summary>
-    public PdfFontEntry Get(PsFont font, PsObject encoding)
+    /// <summary>The PDF font for a Type 42 or CIDFontType 2 font, which shows glyph indices.</summary>
+    public PdfFontEntry Composite(PsFont font)
+    {
+        if (_composite.TryGetValue(font, out var entry)) return entry;
+        entry = NewEntry(font, Enumerable.Repeat(".notdef", 256).ToArray(), null);
+        _composite[font] = entry;
+        return entry;
+    }
+
+    /// <summary>
+    /// The PDF font that shows a code of a simple font under the glyph name its encoding array gives the code now, and
+    /// marks the code used. A program may change the encoding after it used the font: the Windows PostScript driver adds
+    /// the glyphs of its Type 3 fonts one by one and puts their names into the encoding just before it shows them. A
+    /// code therefore takes its name when it is first shown; a code shown before under another name goes on in another
+    /// PDF font, so that the text shown before keeps its glyph.
+    /// </summary>
+    public PdfFontEntry ForCode(PsFont font, PsObject encoding, int code, string name)
     {
         object key = encoding.IsArray ? encoding.AsArray.Storage : "none";
-        if (_entries.TryGetValue((font, key), out var entry)) return entry;
-        var names = new string[256];
-        for (int i = 0; i < 256; i++)
-            names[i] = encoding.IsArray && i < encoding.AsArray.Length && encoding.AsArray[i].Type == PsType.Name
-                ? encoding.AsArray[i].AsName.Text : ".notdef";
-        // Type 3 fonts with BuildChar get their glyphs per code
-        var pdfNames = font.Kind == PsFontKind.Type3 && font.KeyedByCode ? Enumerable.Range(0, 256).Select(PsFont.CodeKey).ToArray() : names;
-        entry = NewEntry(font, pdfNames, null, names);
-        _entries[(font, key)] = entry;
-        return entry;
+        if (!_simple.TryGetValue((font, key), out var entries)) _simple[(font, key)] = entries = new List<PdfFontEntry>();
+        // Type 3 fonts with BuildChar get their glyphs per code: the name only gives the text
+        bool byCode = font.Kind == PsFontKind.Type3 && font.KeyedByCode;
+        PdfFontEntry? found = null;
+        for (int i = entries.Count - 1; i >= 0 && found == null; i--) // the newest first
+            if (!entries[i].Used.Contains(code) || byCode || entries[i].CodeNames[code] == name) found = entries[i];
+        if (found == null)
+        {
+            var names = byCode ? Enumerable.Range(0, 256).Select(PsFont.CodeKey).ToArray() : Enumerable.Repeat(".notdef", 256).ToArray();
+            found = NewEntry(font, names, null);
+            entries.Add(found);
+        }
+        if (found.Used.Add(code))
+        {
+            if (!byCode) found.CodeNames[code] = name;
+            found.UnicodeNames[code] = name;
+        }
+        return found;
     }
 
     private readonly Dictionary<PsFont, PdfFontEntry> _glyphShow = new();
@@ -78,9 +103,7 @@ internal sealed class PsPdfFonts
         }
         if (entry == null)
         {
-            var names = Enumerable.Repeat(".notdef", 256).ToArray();
-            entry = NewEntry(font, names, new Dictionary<string, int>(), (string[])names.Clone());
-            _entries[(font, Guid.NewGuid())] = entry;
+            entry = NewEntry(font, Enumerable.Repeat(".notdef", 256).ToArray(), new Dictionary<string, int>());
             _glyphShow[font] = entry;
         }
         int code = entry.DynamicCodes!.Count + 1;
@@ -89,20 +112,22 @@ internal sealed class PsPdfFonts
         return (entry, code);
     }
 
-    private PdfFontEntry NewEntry(PsFont font, string[] names, Dictionary<string, int>? dynamicCodes, string[] unicodeNames)
+    private PdfFontEntry NewEntry(PsFont font, string[] names, Dictionary<string, int>? dynamicCodes)
     {
         var dict = new PdfDictionary { [PdfName.Type] = PdfName.Font };
-        return new PdfFontEntry
+        var entry = new PdfFontEntry
         {
             Font = font, Dictionary = dict, Reference = _document.AddObject(dict), CodeNames = names, DynamicCodes = dynamicCodes,
-            UnicodeNames = unicodeNames,
+            UnicodeNames = (string[])names.Clone(),
         };
+        _all.Add(entry);
+        return entry;
     }
 
     /// <summary>Writes the font dictionaries and programs.</summary>
     public void Finish()
     {
-        foreach (var entry in _entries.Values.Distinct())
+        foreach (var entry in _all)
         {
             if (entry.Used.Count == 0) entry.Used.Add(entry.IsComposite ? 0 : 32);
             try

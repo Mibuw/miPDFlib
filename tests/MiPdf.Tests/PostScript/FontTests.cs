@@ -206,6 +206,42 @@ public class FontTests
     }
 
     [Fact]
+    public void Type3GlyphsAddedAfterTheFontWasUsedAreShown()
+    {
+        // the Windows PostScript driver (PScript5) adds the glyphs of a Type 3 font one by one and puts their names
+        // into the encoding just before it shows them (issue #18)
+        const string type3 =
+            "8 dict begin /FontType 3 def /FontMatrix [0.001 0 0 0.001 0 0] def /FontBBox [0 0 1000 1000] def " +
+            "/Encoding 256 array def 0 1 255 { Encoding exch /.notdef put } for " +
+            "/CharProcs 4 dict def CharProcs begin /.notdef {} def end " +
+            "/BuildGlyph { 1000 0 0 0 1000 1000 setcachedevice exch /CharProcs get exch 2 copy known not { pop /.notdef } if get exec } bind def " +
+            "/BuildChar { 1 index /Encoding get exch get 1 index /BuildGlyph get exec } bind def " +
+            "currentdict end /X0 exch definefont pop ";
+        var (doc, page) = RenderDoc(Page + type3 +
+                                    "/X0 findfont /CharProcs get begin /g0 { 100 100 800 800 rectfill } bind def end " +
+                                    "/X0 findfont /Encoding get 0 /g0 put " +
+                                    "/X0 findfont 50 scalefont setfont 10 120 moveto <00> show " +
+                                    "/X0 findfont /CharProcs get begin /g1 { 100 100 300 300 rectfill } bind def end " +
+                                    "/X0 findfont /Encoding get 1 /g1 put 10 50 moveto <0100> show " +
+                                    // a code shown before is given another glyph: the text before keeps its glyph
+                                    "/X0 findfont /Encoding get 0 /g1 put 150 120 moveto <00> show showpage");
+        using (doc)
+        {
+            Assert.Equal((0, 0, 0), At(page, 30, 140)); // g0 of the first line
+            Assert.Equal((0, 0, 0), At(page, 20, 60)); // g1 added after the font was used
+            Assert.Equal((255, 255, 255), At(page, 35, 75));
+            Assert.Equal((0, 0, 0), At(page, 80, 70)); // g0 after it
+            Assert.Equal((0, 0, 0), At(page, 160, 130)); // code 0 given g1
+            Assert.Equal((255, 255, 255), At(page, 180, 150));
+            var fonts = doc.GetPage(1).Resources.GetDictionary(PdfName.Font)!.Select(kv => kv.Value.Resolve()).OfType<PdfDictionary>().ToList();
+            Assert.Equal(2, fonts.Count);
+            var first = fonts.Single(f => f.GetDictionary(PdfName.Get("CharProcs"))!.Count == 2);
+            var differences = first.GetDictionary(PdfName.Get("Encoding"))!.GetArray(PdfName.Get("Differences"))!;
+            Assert.Equal("0 /g0 /g1", string.Join(" ", differences.Select(o => o is PdfName n ? "/" + n.Value : o.ToString())));
+        }
+    }
+
+    [Fact]
     public void CompositeFontsSelectTheirDescendants()
     {
         // FMapType 2: a font number byte and a code byte
