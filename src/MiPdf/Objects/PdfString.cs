@@ -34,9 +34,13 @@ public sealed class PdfString : PdfObject
     /// <summary>Decodes the string as a PDF text string.</summary>
     public string Text => DecodeText(Bytes);
 
-    /// <summary>Encodes text as a PDF text string: PDFDocEncoding if all characters can be encoded, otherwise UTF-16BE with byte order mark.</summary>
+    /// <summary>
+    /// Encodes text as a PDF text string: PDFDocEncoding if all characters can be encoded, otherwise UTF-16BE with byte
+    /// order mark. A lone surrogate (half of a pair) is encoded as U+FFFD.
+    /// </summary>
     public static byte[] EncodeText(string text)
     {
+        text = WellFormed(text);
         if (PdfDocEncoding.CanEncode(text)) return PdfDocEncoding.GetBytes(text);
         var utf16 = Encoding.BigEndianUnicode.GetBytes(text);
         var result = new byte[utf16.Length + 2];
@@ -44,6 +48,18 @@ public sealed class PdfString : PdfObject
         result[1] = 0xFF;
         utf16.CopyTo(result, 2);
         return result;
+    }
+
+    /// <summary>The text with each lone surrogate replaced with U+FFFD, as <see cref="EncodeText"/> stores it.</summary>
+    internal static string WellFormed(string text)
+    {
+        char[]? chars = null;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) i++;
+            else if (char.IsSurrogate(text[i])) (chars ??= text.ToCharArray())[i] = (char)0xFFFD;
+        }
+        return chars == null ? text : new string(chars);
     }
 
     /// <summary>

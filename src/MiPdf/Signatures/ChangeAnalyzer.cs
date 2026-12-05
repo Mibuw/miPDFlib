@@ -81,8 +81,8 @@ public sealed class DocumentChange
     /// </summary>
     public bool IsPermitted { get; }
 
-    /// <summary>Returns kind, description and whether the change is permitted.</summary>
-    public override string ToString() => $"{Kind}: {Description}{(IsPermitted ? "" : " (not permitted)")}";
+    /// <summary>Returns kind, description and whether the change is permitted (control characters written as <c>\uXXXX</c>).</summary>
+    public override string ToString() => LogText.Escape($"{Kind}: {Description}{(IsPermitted ? "" : " (not permitted)")}");
 }
 
 /// <summary>

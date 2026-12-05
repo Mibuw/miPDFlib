@@ -75,13 +75,15 @@ signing (`IExternalSignatureContainer` + `SignDeferred`) is `PdfSigner.PrepareEx
 var options = new SignatureValidationOptions { CheckCertificateChain = true };   // system trust store, or TrustedRoots
 foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-signed.pdf"), options))
     Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
-                      $"whole document {result.CoversWholeDocument}, disallowed changes {result.HasDisallowedChanges}");
+                      $"whole document {result.CoversWholeDocument}, disallowed changes {result.HasDisallowedChanges}, " +
+                      $"weak algorithm {result.HasWeakAlgorithm}");
 ```
 
 The certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the
 signature is older; the signing time a signature states is not used. Changes made after signing are listed in
-`ChangesAfterSigning` and checked against what the signature or certification permits. Nothing is downloaded for the
-certificates of the document unless online revocation checking is switched on. Details:
+`ChangesAfterSigning` and checked against what the signature or certification permits. `HasWeakAlgorithm` reports
+SHA-1, MD5 and keys that are too short. Nothing is downloaded for the certificates of the document unless online
+revocation checking is switched on. Details:
 [Verifying signatures](../guide/signatures.md#verifying-signatures).
 
 ## Redact text

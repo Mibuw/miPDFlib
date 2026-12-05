@@ -37,8 +37,22 @@ public sealed class PdfAttachment
     /// <summary>The file specification dictionary.</summary>
     public PdfDictionary FileSpec { get; }
 
-    /// <summary>File name (/UF or /F).</summary>
+    /// <summary>
+    /// File name (/UF or /F) as the document states it: it may contain directories, <c>..</c>, control characters or
+    /// characters that reverse the direction of text and so disguise the extension. Use <see cref="SafeFileName"/> to
+    /// save the attachment.
+    /// </summary>
     public string FileName => FileSpec.GetText(PdfName.Get("UF")) ?? FileSpec.GetText(PdfName.F) ?? Name;
+
+    /// <summary>
+    /// <see cref="FileName"/> made safe to save the attachment under in a directory of your choice: only the part
+    /// after the last <c>/</c> or <c>\</c>; control characters, characters that change the direction of text (such
+    /// as U+202E) and the characters <c>&lt;&gt;:"|?*</c> replaced with <c>_</c>; without leading and trailing dots
+    /// and spaces; a Windows device name (CON, NUL, COM1, ...) prefixed with <c>_</c>; at most 255 bytes in UTF-8,
+    /// keeping the extension; "attachment" if nothing is left. The name can still exist in the directory: check
+    /// before you overwrite a file.
+    /// </summary>
+    public string SafeFileName => MakeSafeFileName(FileName);
 
     /// <summary>Description of the attachment (/Desc of the file specification), or null.</summary>
     public string? Description => FileSpec.GetText(PdfName.Get("Desc"));
@@ -63,8 +77,55 @@ public sealed class PdfAttachment
     /// <summary>Returns the file content.</summary>
     public byte[] GetData() => Stream?.GetBytes() ?? throw new PdfException($"Attachment '{Name}' has no embedded file stream.");
 
-    /// <summary>Returns file name, MIME type and size for display.</summary>
-    public override string ToString() => $"{FileName} ({MimeType}, {Size} bytes)";
+    /// <summary>Returns file name, MIME type and size for display (control characters written as <c>\uXXXX</c>).</summary>
+    public override string ToString() => LogText.Escape($"{FileName} ({MimeType}, {Size} bytes)");
+
+    private const int MaxFileNameBytes = 255, MaxExtensionLength = 16;
+
+    private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    internal static string MakeSafeFileName(string? name)
+    {
+        name ??= "";
+        name = name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+        var chars = name.ToCharArray();
+        for (int i = 0; i < chars.Length; i++)
+        {
+            char c = chars[i];
+            bool pair = char.IsHighSurrogate(c) && i + 1 < chars.Length && char.IsLowSurrogate(chars[i + 1]);
+            if (pair) { i++; continue; }
+            if (LogText.NeedsEscape(c) || char.IsSurrogate(c) || c is '<' or '>' or ':' or '"' or '|' or '?' or '*')
+                chars[i] = '_';
+        }
+        name = new string(chars).Trim(' ', '.');
+
+        int dot = name.IndexOf('.');
+        if (DeviceNames.Contains((dot < 0 ? name : name[..dot]).TrimEnd(' '))) name = "_" + name;
+
+        if (System.Text.Encoding.UTF8.GetByteCount(name) > MaxFileNameBytes)
+        {
+            int ext = name.LastIndexOf('.');
+            string extension = ext > 0 && name.Length - ext <= MaxExtensionLength ? name[ext..] : "";
+            string stem = name[..(name.Length - extension.Length)];
+            int budget = MaxFileNameBytes - System.Text.Encoding.UTF8.GetByteCount(extension);
+            int length = 0, bytes = 0;
+            while (length < stem.Length)
+            {
+                int step = char.IsHighSurrogate(stem[length]) && length + 1 < stem.Length ? 2 : 1;
+                int size = System.Text.Encoding.UTF8.GetByteCount(stem.AsSpan(length, step));
+                if (bytes + size > budget) break;
+                bytes += size;
+                length += step;
+            }
+            name = stem[..length].TrimEnd(' ', '.') + extension;
+        }
+        return name.Length == 0 || name.All(c => c is '.' or ' ') ? "attachment" : name;
+    }
 }
 
 public sealed partial class PdfDocument

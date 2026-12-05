@@ -65,7 +65,7 @@ public sealed class PdfSigningResult
         FieldName = fieldName;
         Cms = cms;
         Level = level;
-        Warnings = warnings;
+        Warnings = LogText.Escape(warnings);
     }
 
     /// <summary>The signed document; empty for <see cref="PdfSigner.SignFile(string, string, IExternalSigner, PdfSignatureOptions?)"/>, which writes it to the output file.</summary>

@@ -468,8 +468,9 @@ public sealed class PdfChoiceField : PdfFormField
         var options = Options;
         var selected = new List<string>();
         var indexes = new PdfArray();
-        foreach (var v in values)
+        foreach (var value in values)
         {
+            var v = PdfString.WellFormed(value); // as the options are stored
             int i = options.ToList().FindIndex(o => o.Export == v || o.Display == v);
             if (i < 0 && !IsEditable) throw new ArgumentException($"'{v}' is not an option of '{FullName}'.");
             selected.Add(i >= 0 ? options[i].Export : v);

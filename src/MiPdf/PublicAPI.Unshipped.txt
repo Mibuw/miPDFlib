@@ -15,3 +15,13 @@ MiPdf.Text.TextHiding.TooSmall = 128 -> MiPdf.Text.TextHiding
 MiPdf.Text.TextHiding.Transparent = 64 -> MiPdf.Text.TextHiding
 MiPdf.Text.TextLetter.HiddenBy.get -> MiPdf.Text.TextHiding
 MiPdf.Text.TextLetter.HiddenBy.init -> void
+MiPdf.PdfDocument.RemoveActiveContent(bool removeEmbeddedFiles = false) -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.Signatures.SignatureValidationResult.DigestAlgorithm.get -> string?
+MiPdf.Signatures.SignatureValidationResult.DigestAlgorithm.init -> void
+MiPdf.Signatures.SignatureValidationResult.SignatureAlgorithm.get -> string?
+MiPdf.Signatures.SignatureValidationResult.SignatureAlgorithm.init -> void
+MiPdf.Signatures.SignatureValidationResult.KeySize.get -> int?
+MiPdf.Signatures.SignatureValidationResult.KeySize.init -> void
+MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.init -> void
+MiPdf.PdfAttachment.SafeFileName.get -> string!

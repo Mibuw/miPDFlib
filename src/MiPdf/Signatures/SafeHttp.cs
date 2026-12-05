@@ -44,10 +44,21 @@ internal static class SafeHttp
         return new HttpClient(handler) { Timeout = timeout };
     }
 
-    /// <summary>True for globally routable unicast addresses.</summary>
+    /// <summary>
+    /// True for globally routable unicast addresses. An IPv6 address that carries an IPv4 address (IPv4-mapped and
+    /// -compatible, NAT64, 6to4, SIIT) is public only if the IPv4 address is; Teredo and local-use NAT64 addresses,
+    /// whose IPv4 address cannot be checked reliably, are not.
+    /// </summary>
     public static bool IsPublic(IPAddress address)
     {
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var v6 = address.GetAddressBytes();
+            if (EmbeddedIPv4(v6) is { } embedded) return IsPublic(embedded);
+            if (v6[0] == 0x20 && v6[1] == 0x01 && v6[2] == 0 && v6[3] == 0) return false;     // Teredo 2001::/32
+            if (v6[0] == 0 && v6[1] == 0x64 && v6[2] == 0xFF && v6[3] == 0x9B && v6[4] == 0 && v6[5] == 1)
+                return false;                                                                // local-use NAT64 64:ff9b:1::/48
+        }
         if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) ||
             address.Equals(IPAddress.Broadcast) || address.Equals(IPAddress.IPv6None))
             return false;
@@ -69,5 +80,27 @@ internal static class SafeHttp
                      (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8));
         }
         return false;
+    }
+
+    /// <summary>
+    /// The IPv4 address an IPv6 address carries: IPv4-mapped ::ffff:0:0/96, IPv4-compatible ::/96 (except :: and ::1),
+    /// SIIT ::ffff:0:0:0/96, NAT64 64:ff9b::/96 (RFC 6052) and 6to4 2002::/16 (RFC 3056); null for other addresses.
+    /// </summary>
+    private static IPAddress? EmbeddedIPv4(byte[] b)
+    {
+        bool Zero(int from, int to)
+        {
+            for (int i = from; i < to; i++) if (b[i] != 0) return false;
+            return true;
+        }
+
+        if (b[0] == 0x20 && b[1] == 0x02) return new IPAddress(b.AsSpan(2, 4));                        // 6to4
+        if (b[0] == 0 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && Zero(4, 12))
+            return new IPAddress(b.AsSpan(12, 4));                                                    // NAT64
+        if (Zero(0, 10) && b[10] == 0xFF && b[11] == 0xFF) return new IPAddress(b.AsSpan(12, 4));       // IPv4-mapped
+        if (Zero(0, 8) && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0)
+            return new IPAddress(b.AsSpan(12, 4));                                                    // SIIT
+        if (Zero(0, 12) && (!Zero(12, 15) || b[15] > 1)) return new IPAddress(b.AsSpan(12, 4));         // IPv4-compatible
+        return null;
     }
 }

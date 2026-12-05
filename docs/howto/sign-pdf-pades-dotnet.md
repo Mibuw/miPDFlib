@@ -105,13 +105,18 @@ var options = new SignatureValidationOptions { CheckCertificateChain = true };  
 foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-lta.pdf"), options))
     Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
                       $"level {result.Level}, whole document {result.CoversWholeDocument}, " +
-                      $"time-stamp {result.TimestampTime} (trusted authority: {result.IsTimestampTrusted})");
+                      $"time-stamp {result.TimestampTime} (trusted authority: {result.IsTimestampTrusted}), " +
+                      $"weak algorithm {result.HasWeakAlgorithm}");
 ```
 
 With the chain check, the certificates are checked at the time of validation unless a time-stamp of a trusted
 authority proves that the signature is older (`ValidationTime`), and only such time-stamps count for the level. If
 you pass your own trust anchors in `TrustedRoots` (they replace the system trust store), include the root of the
 time-stamping authority – see [Time of validation](../guide/signatures.md#time-of-validation).
+
+`HasWeakAlgorithm` is true if the signature or its time-stamp uses SHA-1, MD5 or a key that is too short (RSA under
+2,048 bits); `IsIntegrityValid` stays true then, and `Errors` says which algorithm – see
+[Weak algorithms](../guide/signatures.md#weak-algorithms).
 
 For a full assessment against the EU trusted lists use a validation service based on the EU DSS library, for example
 [miPDFvalidator](https://github.com/Mibuw/miPDFvalidator).

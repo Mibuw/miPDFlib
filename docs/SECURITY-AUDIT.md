@@ -15,8 +15,8 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 |---|---|---|---|
 | High | 6 | 6 | 0 |
 | Medium | 8 | 8 | 0 |
-| Low | 4 | 0 | 4 |
-| Informational | 2 | 0 | 2 |
+| Low | 4 | 4 | 0 |
+| Informational | 2 | 2 | 0 |
 | Supply chain | 5 | 0 | 5 |
 
 "Fixed" means fixed in the source and covered by a regression test; the version that ships the fix is named in the
@@ -75,12 +75,12 @@ random mutation finds.
 | F-12 | Medium (6.1) | PostScript conversion passed actions such as JavaScript into the PDF | **Fixed** (next release) |
 | F-13 | Medium | Invisible text was part of the extracted text and of the Markdown export | **Fixed** (next release) |
 | F-14 | Medium (6.5) | Redaction left the redacted text in some places | **Fixed in 1.7.2** |
-| F-15 | Low (3.7) | Signatures with weak algorithms validate without a warning | Open |
-| F-16 | Low | No API to remove active content from untrusted documents | Open |
-| F-17 | Low (3.1) | Diagnostic messages contain unescaped text from the document | Open |
-| F-18 | Low | The address check for network requests misses IPv6 transition addresses | Open |
-| F-19 | Info | Attachment file names are returned as the document states them | Open |
-| F-20 | Info | Non-ASCII characters in link URIs are lost; a lone surrogate raises an exception | Open |
+| F-15 | Low (3.7) | Signatures with weak algorithms validated without a warning | **Fixed** (next release) |
+| F-16 | Low | No API removed active content from untrusted documents | **Fixed** (next release) |
+| F-17 | Low (3.1) | Diagnostic messages contained unescaped text from the document | **Fixed** (next release) |
+| F-18 | Low | The address check for network requests missed IPv6 transition addresses | **Fixed** (next release) |
+| F-19 | Info | Attachment file names were returned as the document states them | **Fixed** (next release) |
+| F-20 | Info | Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception | **Fixed** (next release) |
 
 ### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
@@ -287,18 +287,83 @@ contains it; `RedactionResult.StructureTextsRemoved` counts the texts removed fr
 searches the whole file – every object and every decoded stream – for the redacted text. As documented, bookmarks,
 document information, XMP and attachments are not redacted.
 
-### F-15 to F-20
+### F-15 · Signatures with weak algorithms validated without a warning (fixed, next release)
 
-- **F-15** (CWE-327): signatures with SHA-1 digests or 1,024-bit RSA keys validate without a warning. *Until fixed:*
-  check the algorithms in `SignatureValidationResult.Cms` yourself if your policy forbids them.
-- **F-16**: there is no API to remove JavaScript, launch and submit actions and embedded files from untrusted documents;
-  they are kept when pages are imported or documents merged.
-- **F-17** (CWE-117): diagnostic messages may contain line breaks from names in the document; escape them when logging.
-- **F-18** (CWE-918): the address check of revocation requests does not look into NAT64, 6to4 and IPv4-compatible IPv6
-  addresses.
-- **F-19**: `PdfAttachment.FileName` is returned as the document states it (it may contain path separators or `..`);
-  never use it as a path without cleaning it.
-- **F-20**: non-ASCII characters in link URIs become `?`; a lone surrogate in a combo box option raises an exception.
+**CWE-327** · `PdfSignatureValidator`
+
+A signature with a SHA-1 digest or a 1,024-bit RSA key validated like any other: `IsIntegrityValid` was true, and
+nothing in the result named the algorithms. SHA-1 collisions can be computed, and keys of that size are below what
+ETSI TS 119 312 and BSI TR-02102-1 accept for signatures. **Fix:** the result names the digest algorithm, the signature
+algorithm and the key size (`DigestAlgorithm`, `SignatureAlgorithm`, `KeySize`). `HasWeakAlgorithm` is true if the
+signature or its time-stamp uses SHA-1, MD5 or MD2, an RSA or DSA key under 2,048 bits or an elliptic curve key under
+256 bits, and `Errors` says which. Document time-stamps are checked the same way. `IsIntegrityValid` stays true when
+the signed bytes are intact, so that documents signed years ago can still be checked; with `HasWeakAlgorithm` an
+application decides whether its policy accepts them. Regression tests use SHA-1 and 1,024-bit keys in signatures, in
+their time-stamps and in document time-stamps.
+
+### F-16 · No API removed active content from untrusted documents (fixed, next release)
+
+**CWE-829** · `PdfDocument`
+
+JavaScript, actions that start programs or submit data, and embedded files stayed in a document when its pages were
+imported into another one or documents were merged, and the library had no way to remove them. **Fix:** the new method
+`PdfDocument.RemoveActiveContent()` removes every action except going to a place in the document, web and mail links
+(`http`, `https`, `mailto`, `ftp`), the named actions NextPage, PrevPage, FirstPage and LastPage, and article threads –
+wherever the actions are, also in chains of actions – and document-level JavaScript, XFA forms, and Screen, Movie,
+Sound, RichMedia and 3D annotations. It returns what it removed. With `removeEmbeddedFiles: true` it also removes
+embedded files, associated files, portfolios and file attachment annotations; by default they stay, because electronic
+invoices and the attachments of PDF/A-3 are embedded files. The PostScript conversion (F-12) now uses the same method,
+so it also removes links to `file:` and other addresses, and named actions other than these four. Save the document
+completely afterwards: an incremental save keeps the removed content in the earlier revision. Regression tests remove
+every kind of active content, from a document and from imported pages, and leave a document without any unchanged.
+
+### F-17 · Diagnostic messages contained unescaped text from the document (fixed, next release)
+
+**CWE-117** · `PdfDiagnostic.Message`, `PdfException.Message`
+
+A PDF name can contain any byte (`#0D#0A` is a line break). A font named that way put a line break into the message of
+a diagnostic, and an application that logged the message wrote a second, forged log line; characters that change the
+direction of text could make a log entry read differently. **Fix:** control characters, line and paragraph separators
+and the characters that change the direction of text (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) are
+written as `\uXXXX` in the messages of diagnostics and exceptions, in the errors of signature validation, in the
+warnings of signing, LTV and redaction, and in the one-line summaries meant for logging (`ToString()` of a validation
+result, a change after signing, an attachment, a Factur-X finding). Other text, letters outside ASCII included, stays as
+it is. Properties that return text of the document as data – such as `FieldName`, `SignerName` or extracted text – are
+unchanged: escape them where you log them. A regression test uses a font with a line break in its name.
+
+### F-18 · The address check missed IPv6 transition addresses (fixed, next release)
+
+**CWE-918** · requests for certificates, CRLs and OCSP responses (`RevocationSource.AllowPrivateNetworks`)
+
+Requests to addresses taken from a document go only to public addresses (F-06). IPv6 addresses that carry an IPv4
+address – NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`), IPv4-compatible and SIIT addresses – were checked only as IPv6
+addresses, so on a network with NAT64 or 6to4 such an address could reach the private IPv4 address it carries, a cloud
+metadata service for example. **Fix:** the IPv4 address is taken out of such an address and checked; Teredo addresses
+and local-use NAT64 addresses (`64:ff9b:1::/48`), whose IPv4 address cannot be checked reliably, are blocked.
+Regression tests check each kind with private and with public IPv4 addresses.
+
+### F-19 · Attachment file names were returned as the document states them (fixed, next release)
+
+`PdfAttachment.FileName`
+
+The file name of an attachment can contain directories, `..`, an absolute path, control characters, or the
+right-to-left override U+202E, which makes a name ending in `.exe` look like one ending in `.pdf`. The library saves no
+files itself, but an application that saved attachments under that name could write outside its directory. **Fix:**
+the new property `PdfAttachment.SafeFileName` returns a name that is safe to save under in a directory of the
+application's choice: only the last part of the path, control and direction characters and the characters Windows does
+not allow replaced with `_`, no leading and trailing dots, no Windows device name, at most 255 bytes, the extension
+kept. `FileName` still returns the name as the document states it; its documentation and the attachments guide point
+to `SafeFileName`. Regression tests cover paths, device names, direction characters and long names.
+
+### F-20 · Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception (fixed, next release)
+
+`AddLink`, `Paragraph.AddLink`, `AddComboBox`, `AddListBox`
+
+A URI in PDF is 7-bit ASCII: `AddLink` wrote other characters as `?`, so a link to a path with an umlaut led elsewhere.
+A combo or list box whose options contained a lone surrogate (half of a UTF-16 pair) raised an `ArgumentException` when
+the option was selected. No security impact was found. **Fix:** `AddLink` percent-encodes characters outside printable
+ASCII as UTF-8 (`ä` becomes `%C3%A4`), as browsers do. Text with a lone surrogate is stored with U+FFFD in its place,
+and the option can be selected. Regression tests cover both.
 
 ## Supply chain and project
 
@@ -339,6 +404,11 @@ public API, and private vulnerability reporting.
 - Until the release that fixes F-12, remove actions from documents converted from PostScript before passing them on.
 - Extract text for language models with `TextExtractionOptions.VisibleTextOnly` (from the release that fixes F-13),
   and treat it as untrusted input of the model even then: visible text can carry instructions too.
+- Remove the active content of documents from untrusted sources before you pass them on, and save them completely
+  (`RemoveActiveContent`, from the release that fixes F-16).
+- Decide with `SignatureValidationResult.HasWeakAlgorithm` whether your policy accepts signatures with weak algorithms
+  (from the release that fixes F-15).
+- Save attachments under `PdfAttachment.SafeFileName` (from the release that fixes F-19), never under `FileName`.
 
 ## Changes to this page
 
@@ -349,3 +419,4 @@ public API, and private vulnerability reporting.
 | 4 December 2026 | F-06, F-07, F-08 and F-14 fixed in 1.7.2 |
 | 4 December 2026 | F-09 and F-10 fixed for the next release; rendering has a time limit of 60 seconds and a memory limit of 1 GiB per page by default |
 | 5 December 2026 | F-12 and F-13 fixed for the next release; active content from pdfmark is removed by default, `VisibleTextOnly` leaves out text a reader cannot see |
+| 5 December 2026 | F-15 to F-20 fixed for the next release; new `HasWeakAlgorithm`, `RemoveActiveContent` and `SafeFileName`, messages escape control characters |

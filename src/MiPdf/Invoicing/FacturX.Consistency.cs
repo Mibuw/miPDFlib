@@ -13,7 +13,7 @@ namespace MiPdf.Invoicing;
 public sealed record FacturXFinding(string BusinessTerm, string Name, string Value)
 {
     /// <summary>Returns a readable message, e.g. <c>Invoice number (BT-1) "R-123" was not found in the visible invoice.</c></summary>
-    public override string ToString() => $"{Name} ({BusinessTerm}) \"{Value}\" was not found in the visible invoice.";
+    public override string ToString() => LogText.Escape($"{Name} ({BusinessTerm}) \"{Value}\" was not found in the visible invoice.");
 }
 
 public static partial class FacturX

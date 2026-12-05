@@ -3,11 +3,14 @@ namespace MiPdf;
 /// <summary>Base exception for errors raised by miPDFlib.</summary>
 public class PdfException : Exception
 {
-    /// <summary>Creates an exception with the given message.</summary>
-    public PdfException(string message) : base(message) { }
+    /// <summary>
+    /// Creates an exception with the given message (control characters, such as line breaks from a document, are
+    /// written as <c>\uXXXX</c>, so the message can be logged as it is).
+    /// </summary>
+    public PdfException(string message) : base(LogText.Escape(message)) { }
 
     /// <summary>Creates an exception with the given message and the exception that caused it.</summary>
-    public PdfException(string message, Exception inner) : base(message, inner) { }
+    public PdfException(string message, Exception inner) : base(LogText.Escape(message), inner) { }
 
     /// <summary>
     /// True for exceptions that indicate malformed input reaching code that assumed well-formed data

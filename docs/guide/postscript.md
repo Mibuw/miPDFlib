@@ -49,7 +49,10 @@ form data, or play media, document-level scripts, XFA forms, multimedia and 3D a
 untrusted source would turn into a PDF that runs code in the viewer of whoever opens it. Such content is removed by
 default – wherever it is: in links and bookmarks, open actions, the additional actions of the document, pages and
 annotations, and in chains of actions – and a diagnostic `ActiveContentRemoved` (Information) on the document says what
-was removed. Links within the document, web links, named actions (such as the next page) and article threads stay.
+was removed. Links within the document, web and mail links (`http`, `https`, `mailto`, `ftp`), the named actions
+NextPage, PrevPage, FirstPage and LastPage, and article threads stay. The conversion uses
+`PdfDocument.RemoveActiveContent`, which you can also call on any other document (see
+[removing active content](manipulating-documents.md#removing-active-content)).
 `AllowActiveContent = true` keeps everything, as Ghostscript does, for print files you trust.
 
 **DSC comments.** The document information is also taken from the comments `%%Title`, `%%Creator` and `%%For` (as

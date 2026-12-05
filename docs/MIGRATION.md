@@ -129,7 +129,7 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | Certify | `signer.SetCertificationLevel(..)` | `signature.Certificated = true` | `Certification = CertificationLevel.FormFilling` |
 | Lock fields (FieldMDP) | `signer.SetFieldLockDict(new PdfSigFieldLock()..)` | – | `FieldLock = PdfFieldLock.Include("name", "date")` |
 | Doc time-stamp | `signer.Timestamp(tsa, name)` | `PdfSignature.AddTimeStamp` | `PdfSigner.AddDocumentTimestamp(pdf, tsa)` |
-| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
+| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing, weak algorithms (`HasWeakAlgorithm`) – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
 
 ## PDF/A
 

@@ -23,7 +23,7 @@ public sealed class PdfDiagnostic
     {
         Severity = severity;
         Code = code;
-        Message = message;
+        Message = LogText.Escape(message);
         PageNumber = pageNumber;
         ObjectNumber = objectNumber;
     }
@@ -34,7 +34,10 @@ public sealed class PdfDiagnostic
     /// <summary>A stable identifier of the kind of problem (see <see cref="PdfDiagnosticCode"/>).</summary>
     public string Code { get; }
 
-    /// <summary>A description in English.</summary>
+    /// <summary>
+    /// A description in English. Line breaks and other control characters from the document are written as
+    /// <c>\uXXXX</c>, so the message can be logged as it is.
+    /// </summary>
     public string Message { get; }
 
     /// <summary>The page (1-based) the problem occurred on, or null if it is not page-specific.</summary>

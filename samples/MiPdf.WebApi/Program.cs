@@ -73,7 +73,11 @@ app.MapPost("/validate", async (IFormFile file) =>
             r.SigningTime,                        // claimed by the signer, not proven
             r.TimestampTime,
             r.IsTimestampTrusted,
-            r.Errors,
+            r.DigestAlgorithm,                    // e.g. "SHA-256"
+            r.SignatureAlgorithm,                 // e.g. "RSA", "ECDSA"
+            r.KeySize,
+            r.HasWeakAlgorithm,                   // SHA-1, MD5 or a key that is too short, in the signature or its time-stamp
+            r.Errors,                             // control characters from the document are escaped
         }));
     }
     catch (PdfException ex)

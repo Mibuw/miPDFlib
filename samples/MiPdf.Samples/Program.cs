@@ -75,15 +75,18 @@ static void Invoice(string path)
     pdf.Save(path, new PdfSaveOptions { UseObjectStreams = true });
 }
 
-// 2. Merge documents, add a watermark and bookmarks
+// 2. Merge documents, add a watermark and bookmarks. Merged pages keep their actions: remove JavaScript and actions
+//    that start programs or submit data before passing on documents from untrusted sources.
 static void MergeAndStamp(string source, string path)
 {
     using var merged = PdfDocument.Merge(source, source);
+    var removed = merged.RemoveActiveContent();
     merged.Outlines.AddChild("Original", merged.GetPage(1));
     merged.Outlines.AddChild("Kopie", merged.GetPage(merged.PageCount / 2 + 1));
     for (int i = merged.PageCount / 2 + 1; i <= merged.PageCount; i++)
         merged.GetPage(i).AddTextWatermark("KOPIE", opacity: 0.2);
     merged.Save(path);
+    Console.WriteLine($"Merge: {merged.PageCount} pages, active content removed: {(removed.Count == 0 ? "none" : string.Join(", ", removed))}");
 }
 
 // 3. Create a form, fill it and flatten a copy
@@ -157,7 +160,8 @@ static void Sign(string source, string path)
     // time-stamp of a trusted authority the certificate is checked at the time of validation (ValidationTime).
     var options = new SignatureValidationOptions { CheckCertificateChain = true, TrustedRoots = { certificate } };
     foreach (var result in PdfSignatureValidator.Validate(signed, options))
-        Console.WriteLine($"{result}, trusted={result.IsCertificateTrusted} (checked at {result.ValidationTime:u})");
+        Console.WriteLine($"{result}, trusted={result.IsCertificateTrusted} (checked at {result.ValidationTime:u}), " +
+            $"{result.DigestAlgorithm} with {result.SignatureAlgorithm} {result.KeySize} bits, weak={result.HasWeakAlgorithm}");
 }
 
 // 7. Accessible (tagged) document conforming to PDF/UA-1 and PDF/A-2u
@@ -223,8 +227,10 @@ static void ZugferdInvoice(string path)
 
     using var check = PdfDocument.Open(path);
     var findings = FacturX.CheckConsistency(check);
+    // to save an attachment of a document you did not create, use SafeFileName: FileName is as the document states it
+    string attachment = check.Attachments.Single().SafeFileName;
     Console.WriteLine($"ZUGFeRD: profile {FacturX.GetProfile(check)}, PDF/A issues {check.CheckPdfA(MiPdf.PdfA.PdfAConformance.PdfA3B).Count}, " +
-        $"consistency {(findings.Count == 0 ? "ok" : string.Join("; ", findings))}");
+        $"attachment {attachment}, consistency {(findings.Count == 0 ? "ok" : string.Join("; ", findings))}");
 }
 
 // 9. Remove the IBAN permanently (the text is gone, not only covered). RedactText also removes comments and form

@@ -34,7 +34,11 @@ public static class PostScriptConverter
                 options.AutoRotatePages, cancellationToken);
             if (result.ErrorName != null && !options.IgnoreErrors) throw new PostScriptException(result);
             if (document.PageCount == 0) throw new PdfException("The PostScript program shows no page.");
-            if (!options.AllowActiveContent) ActiveContent.Remove(document);
+            if (!options.AllowActiveContent && document.RemoveActiveContent() is { Count: > 0 } removed)
+                using (DiagnosticContext.Enter(document))
+                    DiagnosticContext.Information(PdfDiagnosticCode.ActiveContentRemoved,
+                        $"Active content the PostScript program created with pdfmark was removed ({string.Join(", ", removed)}); " +
+                        "set PostScriptOptions.AllowActiveContent to keep it.");
             var converted = document;
             document = null;
             return converted;

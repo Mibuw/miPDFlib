@@ -77,7 +77,7 @@ public sealed class RedactionResult
 
     private readonly List<string> _warnings = new();
 
-    internal void AddWarning(string warning) => _warnings.Add(warning);
+    internal void AddWarning(string warning) => _warnings.Add(LogText.Escape(warning));
 
     internal void Add(RedactionResult other)
     {

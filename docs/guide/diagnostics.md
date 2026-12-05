@@ -53,7 +53,7 @@ A `PdfDiagnostic` has:
 |---|---|
 | `Severity` | `Warning`: damaged or unsupported input, the result may differ from what the author intended; `Information`: worth knowing, the result is as intended |
 | `Code` | a stable identifier, see below |
-| `Message` | a description in English |
+| `Message` | a description in English; control characters, line breaks and the characters that change the direction of text, which a name in the document can contain, are written as `\uXXXX`, so the message can be logged as it is |
 | `PageNumber` | the page (1-based) the problem occurred on, if page-specific |
 | `ObjectNumber` | the indirect object concerned, if known |
 

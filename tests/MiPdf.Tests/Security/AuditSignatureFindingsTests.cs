@@ -14,9 +14,9 @@ using MiPdf.Signatures;
 namespace MiPdf.Tests.Security;
 
 /// <summary>
-/// Regression tests for the findings of the security audit of December 2026 about signature validation (F-06 to F-08,
-/// docs/SECURITY-AUDIT.md): requests to URLs from a document, the time at which certificates are checked, and changes
-/// after signing that cover the signed content.
+/// Regression tests for the findings of the security audit of December 2026 about signature validation (F-06 to F-08
+/// and F-15, docs/SECURITY-AUDIT.md): requests to URLs from a document, the time at which certificates are checked,
+/// changes after signing that cover the signed content, and weak algorithms.
 /// </summary>
 public sealed class AuditSignatureFindingsTests : IDisposable
 {
@@ -35,9 +35,9 @@ public sealed class AuditSignatureFindingsTests : IDisposable
 
     public void Dispose() => _ca.Dispose();
 
-    private X509Certificate2 Issue(string name, DateTimeOffset from, DateTimeOffset to, bool timeStamping = false)
+    private X509Certificate2 Issue(string name, DateTimeOffset from, DateTimeOffset to, bool timeStamping = false, int bits = 2048)
     {
-        using var key = RSA.Create(2048);
+        using var key = RSA.Create(bits);
         var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         if (timeStamping) request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(OidTimeStamping) }, true));
         return request.Create(_ca, from, to, RandomNumberGenerator.GetBytes(8)).CopyWithPrivateKey(key);
@@ -298,5 +298,61 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         Assert.True(Certification(evil).HasDisallowedChanges);
         var comment = Update(certified, d => d.GetPage(1).AddFreeText(new PdfRectangle(400, 50, 550, 100), "Checked."));
         Assert.False(Certification(comment).HasDisallowedChanges, string.Join("; ", Certification(comment).ChangesAfterSigning));
+    }
+
+    // ------------------------------------------------------------------ F-15: weak algorithms
+
+    [Fact]
+    public void WeakAlgorithmsAreReported()
+    {
+        using var signer = Signer();
+        var strong = Assert.Single(PdfSignatureValidator.Validate(PdfSigner.Sign(Contract(), signer, new PdfSignatureOptions())));
+        Assert.Equal(("SHA-256", "RSA", 2048), (strong.DigestAlgorithm, strong.SignatureAlgorithm, strong.KeySize));
+        Assert.False(strong.HasWeakAlgorithm);
+        Assert.Empty(strong.Errors);
+
+        var sha1 = Assert.Single(PdfSignatureValidator.Validate(
+            PdfSigner.Sign(Contract(), signer, new PdfSignatureOptions { DigestAlgorithm = HashAlgorithmName.SHA1 })));
+        Assert.Equal("SHA-1", sha1.DigestAlgorithm);
+        Assert.True(sha1.HasWeakAlgorithm);
+        // the signature is intact, but SHA-1 allows forging it
+        Assert.True(sha1.IsIntegrityValid);
+        Assert.Contains(sha1.Errors, e => e.Contains("uses SHA-1"));
+
+        using var small = Issue("Small Key", _now.AddYears(-1), _now.AddYears(1), bits: 1024);
+        var rsa1024 = Assert.Single(PdfSignatureValidator.Validate(PdfSigner.Sign(Contract(), small, new PdfSignatureOptions())));
+        Assert.Equal(1024, rsa1024.KeySize);
+        Assert.True(rsa1024.HasWeakAlgorithm);
+        Assert.True(rsa1024.IsIntegrityValid);
+        Assert.Contains(rsa1024.Errors, e => e.Contains("RSA key of the signer has 1024 bits"));
+
+        using var ecKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest("CN=EC Signer", ecKey, HashAlgorithmName.SHA256);
+        using var ec = request.CreateSelfSigned(_now.AddYears(-1), _now.AddYears(1));
+        var p256 = Assert.Single(PdfSignatureValidator.Validate(PdfSigner.Sign(Contract(), ec, new PdfSignatureOptions())));
+        Assert.Equal(("ECDSA", 256), (p256.SignatureAlgorithm, p256.KeySize));
+        Assert.False(p256.HasWeakAlgorithm);
+    }
+
+    [Fact]
+    public void WeakTimestampsAreReported()
+    {
+        using var signer = Signer();
+        var weakTsa = new Tsa(Issue("Weak TSA", _now.AddYears(-1), _now.AddYears(1), timeStamping: true, bits: 1024), _now);
+        var stamped = Assert.Single(PdfSignatureValidator.Validate(
+            PdfSigner.Sign(Contract(), signer, new PdfSignatureOptions { TimestampClient = weakTsa })));
+        Assert.True(stamped.HasTimestamp);
+        Assert.True(stamped.HasWeakAlgorithm);
+        Assert.Equal(2048, stamped.KeySize);
+        Assert.Contains(stamped.Errors, e => e.Contains("RSA key of the time-stamping authority has 1024 bits"));
+
+        // a document time-stamp over a SHA-1 digest
+        byte[] signedPdf = PdfSigner.Sign(Contract(), signer, new PdfSignatureOptions());
+        var results = PdfSignatureValidator.Validate(PdfSigner.AddDocumentTimestamp(signedPdf, TrustedTsa(_now), digestAlgorithm: HashAlgorithmName.SHA1));
+        var timestamp = results.Single(r => r.IsDocumentTimestamp);
+        Assert.Equal("SHA-1", timestamp.DigestAlgorithm);
+        Assert.True(timestamp.HasWeakAlgorithm);
+        Assert.Contains(timestamp.Errors, e => e.StartsWith("The document time-stamp uses SHA-1"));
+        Assert.False(results.Single(r => !r.IsDocumentTimestamp).HasWeakAlgorithm);
     }
 }

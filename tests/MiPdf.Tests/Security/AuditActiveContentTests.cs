@@ -39,7 +39,7 @@ public class AuditActiveContentTests
         "/Helvetica findfont 20 scalefont setfont 72 700 moveto (print file) show showpage\n";
 
     /// <summary>The kinds of active content in the saved document: actions, document-level JavaScript, XFA, media annotations.</summary>
-    private static SortedSet<string> ActiveContentOf(byte[] pdf)
+    internal static SortedSet<string> ActiveContentOf(byte[] pdf)
     {
         using var doc = PdfDocument.Open(pdf);
         var found = new SortedSet<string>();

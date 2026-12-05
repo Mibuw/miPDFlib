@@ -17,6 +17,26 @@ as associated files (`/AF`) with an `/AFRelationship` – as required by PDF/A-3
 attachments without these entries. PDF/A-4f (PDF 2.0) allows arbitrary attachments as well; PDF/A-1, PDF/A-2 and
 PDF/A-4 do not.
 
+### Saving attachments of documents you did not create
+
+`FileName` is the name as the document states it. In a document from an untrusted source it can contain directories,
+`..`, an absolute path, control characters, or the right-to-left override (U+202E), which makes a name ending in
+`.exe` look like one ending in `.pdf`. Never use it as a path; save under `SafeFileName`:
+
+```csharp
+foreach (var a in doc.Attachments)
+{
+    string path = Path.Combine(targetDirectory, a.SafeFileName);   // e.g. "../../evil.exe" becomes "evil.exe"
+    if (!File.Exists(path)) File.WriteAllBytes(path, a.GetData());
+}
+```
+
+`SafeFileName` keeps only the part after the last `/` or `\`, replaces control and direction characters and the
+characters `<>:"|?*` with `_`, removes leading and trailing dots and spaces, prefixes Windows device names (CON, NUL,
+COM1, ...) with `_`, shortens the name to 255 bytes in UTF-8 keeping the extension, and returns "attachment" if
+nothing is left. Two attachments can still have the same name, and the MIME type and the content are as untrusted as
+the name.
+
 ## ZUGFeRD 2.x / Factur-X hybrid invoices
 
 ```csharp

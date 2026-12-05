@@ -266,12 +266,34 @@ files of any size.
 | `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
 | `TimestampTime`, `IsTimestampTrusted` | verified signature time-stamp or document time-stamp; whether its authority is trusted (when `CheckCertificateChain` is set) |
 | `IsCertificateTrusted`, `ValidationTime` | chain built against the system store or `TrustedRoots` at `ValidationTime` (when `CheckCertificateChain` is set, see [time of validation](#time-of-validation)); chain problems are listed in `Errors` but do not change `IsIntegrityValid` |
+| `DigestAlgorithm`, `SignatureAlgorithm`, `KeySize`, `HasWeakAlgorithm` | the algorithms of the signature ("SHA-256", "RSA", 2048), and whether it or its time-stamp uses one that is no longer secure (see [weak algorithms](#weak-algorithms)) |
 | `CertificationLevel` | DocMDP level of a certification signature |
 | `FieldLock`, `ModifiedLockedFields` | FieldMDP lock of the signature and the locked fields whose value was changed or that were removed after signing |
 | `ChangesAfterSigning`, `HasDisallowedChanges` | what was changed in later revisions and whether it is permitted (see [changes after signing](#changes-after-signing)) |
 | `Level` | PAdES level (B-B, B-T, B-LT, B-LTA) derived from time-stamps, DSS and later document time-stamps |
 | `Revocation`, `RevocationDetails` | revocation status at the time of signing from the OCSP responses and CRLs stored in the document (see below) |
 | `Cms`, `Certificates`, `GetSignedAttribute(oid)` | raw container, embedded certificates, attribute values (e.g. biometric data) |
+
+### Weak algorithms
+
+SHA-1 and MD5 digests, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits are no longer secure
+for signatures (ETSI TS 119 312, BSI TR-02102-1): a forger may have been able to make such a signature. The validator
+checks the signature, its time-stamp and document time-stamps; for each weak algorithm it sets `HasWeakAlgorithm` and
+adds an entry to `Errors`, such as "The signature uses SHA-1, which is no longer secure for signatures".
+`IsIntegrityValid` stays true when the signed bytes are intact – documents signed years ago can still be checked –
+so decide with `HasWeakAlgorithm` whether your policy accepts the signature:
+
+```csharp
+foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")))
+{
+    bool accepted = r.IsIntegrityValid && !r.HasWeakAlgorithm;
+    Console.WriteLine($"{r.FieldName}: {r.DigestAlgorithm} with {r.SignatureAlgorithm} ({r.KeySize} bits), accepted={accepted}");
+}
+```
+
+`Errors` and `ToString()` write control characters and the characters that change the direction of text as
+`\uXXXX`, so they can be logged as they are. `FieldName`, `SignerName`, `Reason` and `Location` are returned as the
+document states them: escape them where you log them.
 
 ### Time of validation
 

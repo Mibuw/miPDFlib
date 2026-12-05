@@ -48,7 +48,7 @@ public sealed class LtvResult
         OcspResponsesAdded = ocsps;
         CrlsAdded = crls;
         IsComplete = complete;
-        Warnings = warnings;
+        Warnings = LogText.Escape(warnings);
         Level = level;
     }
 

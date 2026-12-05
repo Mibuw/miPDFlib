@@ -106,12 +106,35 @@ public sealed class SignatureValidationResult
     /// </summary>
     public bool HasDisallowedChanges => ModifiedLockedFields.Count > 0 || ChangesAfterSigning.Any(c => !c.IsPermitted);
 
-    /// <summary>Problems found during verification (invalid byte range, digest mismatch, invalid time-stamp, untrusted chain, ...).</summary>
-    public IReadOnlyList<string> Errors { get => _errors; init => _errors = value; }
+    /// <summary>
+    /// The digest algorithm of the signature, e.g. "SHA-256" (for a document time-stamp: of the time-stamped digest);
+    /// null if the signature could not be read.
+    /// </summary>
+    public string? DigestAlgorithm { get; init; }
+
+    /// <summary>The signature algorithm: "RSA", "RSASSA-PSS", "ECDSA", "DSA", ...; null if the signature could not be read.</summary>
+    public string? SignatureAlgorithm { get; init; }
+
+    /// <summary>The size in bits of the public key of the <see cref="SignerCertificate"/>; null if unknown.</summary>
+    public int? KeySize { get; init; }
+
+    /// <summary>
+    /// True if the signature or its time-stamp uses an algorithm that is no longer secure for signatures: the digest
+    /// SHA-1 or MD5, an RSA or DSA key under 2048 bits, or an elliptic curve key under 256 bits (ETSI TS 119 312,
+    /// BSI TR-02102-1). <see cref="Errors"/> says which. The signature can still be intact
+    /// (<see cref="IsIntegrityValid"/>), but a forger may have been able to make it.
+    /// </summary>
+    public bool HasWeakAlgorithm { get; init; }
+
+    /// <summary>
+    /// Problems found during verification (invalid byte range, digest mismatch, invalid time-stamp, untrusted chain,
+    /// weak algorithms, ...).
+    /// </summary>
+    public IReadOnlyList<string> Errors { get => _errors; init => _errors = LogText.Escape(value); }
 
     private IReadOnlyList<string> _errors = Array.Empty<string>();
 
-    internal void AddErrors(IEnumerable<string> errors) => _errors = _errors.Concat(errors).ToList();
+    internal void AddErrors(IEnumerable<string> errors) => _errors = _errors.Concat(LogText.Escape(errors)).ToList();
 
     internal void SetTrusted(bool trusted) => _trusted = trusted;
 
@@ -157,10 +180,13 @@ public sealed class SignatureValidationResult
     /// <summary>Returns the DER value of an unsigned CMS attribute, or null.</summary>
     public byte[]? GetUnsignedAttribute(string oid) => Cms == null || IsDocumentTimestamp ? null : CmsUtil.GetUnsignedAttribute(Cms, oid);
 
-    /// <summary>Returns a one-line summary (field, validity, signer, coverage, time-stamp and errors), for logging.</summary>
-    public override string ToString() =>
+    /// <summary>
+    /// Returns a one-line summary (field, validity, signer, coverage, time-stamp and errors), for logging; control
+    /// characters from the document are written as <c>\uXXXX</c>.
+    /// </summary>
+    public override string ToString() => LogText.Escape(
         $"{FieldName}: {(IsIntegrityValid ? "valid" : "INVALID")}, signer={SignerName}, whole document={CoversWholeDocument}" +
-        (HasTimestamp ? $", timestamp={TimestampTime:O}" : "") + (Errors.Count > 0 ? " – " + string.Join("; ", Errors) : "");
+        (HasTimestamp ? $", timestamp={TimestampTime:O}" : "") + (Errors.Count > 0 ? " – " + string.Join("; ", Errors) : ""));
 }
 
 /// <summary>Options for <see cref="PdfSignatureValidator"/>.</summary>
@@ -384,6 +410,9 @@ public static class PdfSignatureValidator
         bool coversWhole = br[2] + br[3] == file.Length || IsOnlyTrailingWhitespace(file, br[2] + br[3]);
 
         bool integrity = false;
+        var weak = new List<string>();
+        string? digestName = null, signatureName = null;
+        (string Kind, int Bits)? key = null;
         X509Certificate2? signer = null, timestampSigner = null;
         X509Certificate2Collection? timestampCertificates = null;
         DateTimeOffset? signingTime = claimed, timestamp = null;
@@ -393,6 +422,12 @@ public static class PdfSignatureValidator
             if (subFilter == "ETSI.RFC3161")
             {
                 if (!Rfc3161TimestampToken.TryDecode(contents, out var token, out _)) throw new CryptographicException("Invalid time-stamp token.");
+                digestName = SignatureAlgorithms.DigestName(token.TokenInfo.HashAlgorithmId.Value);
+                var tokenSigner = token.AsSignedCms().SignerInfos.Count > 0 ? token.AsSignedCms().SignerInfos[0] : null;
+                signatureName = tokenSigner == null ? null : SignatureAlgorithms.SignatureName(tokenSigner.SignatureAlgorithm.Value).Name;
+                key = SignatureAlgorithms.Key(tokenSigner?.Certificate);
+                weak.AddRange(SignatureAlgorithms.Weaknesses("The document time-stamp", "time-stamping authority",
+                    tokenSigner == null ? [digestName] : [digestName, .. SignatureAlgorithms.Digests(tokenSigner)], key));
                 var hashAlgorithm = CmsVerifier.DigestName(token.TokenInfo.HashAlgorithmId.Value)
                     ?? throw new CryptographicException($"Unsupported digest algorithm {token.TokenInfo.HashAlgorithmId.Value}.");
                 integrity = token.VerifySignatureForHash(Digest(hashAlgorithm), token.TokenInfo.HashAlgorithmId, out signer);
@@ -407,6 +442,11 @@ public static class PdfSignatureValidator
                 var signerInfo = cms.SignerInfos[0];
                 signer = signerInfo.Certificate;
                 embedded.AddRange(cms.Certificates);
+                // adbe.pkcs7.sha1 signs the SHA-1 digest of the document, whatever the signer info says
+                digestName = subFilter == "adbe.pkcs7.sha1" ? "SHA-1" : SignatureAlgorithms.DigestName(signerInfo.DigestAlgorithm.Value);
+                signatureName = SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithm.Value).Name;
+                key = SignatureAlgorithms.Key(signer);
+                weak.AddRange(SignatureAlgorithms.Weaknesses("The signature", "signer", [digestName, .. SignatureAlgorithms.Digests(signerInfo)], key));
                 if (subFilter == "adbe.pkcs7.sha1")
                 {
                     // the SHA-1 digest of the document is the signed content
@@ -418,6 +458,7 @@ public static class PdfSignatureValidator
                 foreach (var attr in signerInfo.SignedAttributes)
                     if (attr.Oid.Value == "1.2.840.113549.1.9.5" && attr.Values.Count > 0)
                         signingTime ??= new Pkcs9SigningTime(attr.Values[0].RawData).SigningTime;
+                Rfc3161TimestampToken? stamp = null;
                 foreach (var attr in signerInfo.UnsignedAttributes)
                 {
                     if (attr.Oid.Value != CmsBuilder.OidTimestampToken || attr.Values.Count == 0) continue;
@@ -429,8 +470,16 @@ public static class PdfSignatureValidator
                         timestamp = token.TokenInfo.Timestamp;
                         timestampSigner = authority;
                         timestampCertificates = token.AsSignedCms().Certificates;
+                        stamp = token;
                     }
                     else errors.Add("The signature time-stamp is invalid.");
+                }
+                if (stamp != null)
+                {
+                    var stampSigner = stamp.AsSignedCms().SignerInfos[0];
+                    weak.AddRange(SignatureAlgorithms.Weaknesses("The signature time-stamp", "time-stamping authority",
+                        [SignatureAlgorithms.DigestName(stamp.TokenInfo.HashAlgorithmId.Value), .. SignatureAlgorithms.Digests(stampSigner)],
+                        SignatureAlgorithms.Key(timestampSigner)));
                 }
             }
         }
@@ -457,7 +506,11 @@ public static class PdfSignatureValidator
             Location = sig.GetText(PdfName.Get("Location")),
             CertificationLevel = certification,
             FieldLock = fieldLock,
-            Errors = errors.ToList(),
+            Errors = errors.Concat(weak).ToList(),
+            DigestAlgorithm = digestName,
+            SignatureAlgorithm = signatureName,
+            KeySize = key?.Bits,
+            HasWeakAlgorithm = weak.Count > 0,
             Cms = contents,
             Certificates = embedded,
             SignatureDictionary = sig,

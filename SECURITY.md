@@ -27,14 +27,17 @@ network services, or make an invalid signature appear valid.
 | Pages built to take hours to render (content drawn again and again through nested forms or patterns, huge images) | `PdfRenderOptions.Timeout` (default 60 seconds per page) and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded; patterns at most 4 levels within each other |
 | Pages built to need gigabytes to render (nested transparency groups, soft masks and clipping paths) | `PdfRenderOptions.MemoryLimit` (default 1 GiB per page) bounds the pixels held at any time; beyond it the page is rendered simplified and a `MemoryLimit` diagnostic is reported |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
-| SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
+| SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered; the IPv4 address in NAT64, 6to4, IPv4-compatible and SIIT IPv6 addresses is checked too, Teredo is blocked), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
 | Oversized time-stamp responses | `HttpTimestampClient.MaxResponseSize` (1 MB) |
 | Signature wrapping / byte range manipulation | the validator requires the byte range to start at 0, to exclude exactly the `/Contents` string and reports whether a signature covers the whole file |
 | Backdated signatures, forged time-stamps | certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the signature is older; the claimed signing time is not used |
 | Changes after signing that cover the signed content (shadow, sneaky signature and evil annotation attacks) | reported as not permitted (`HasDisallowedChanges`): changes of signed signature fields, properties of form fields, and after a certification new signatures and annotations over text or images |
 | Redacted text kept elsewhere in the file | redaction also removes the texts of the logical structure, notes and form values that contain it (see the redaction guide) |
-| Active content | JavaScript and other actions are never executed, also not when pages are rendered; there is no XML entity processing |
+| Active content | JavaScript and other actions are never executed, also not when pages are rendered; there is no XML entity processing. `PdfDocument.RemoveActiveContent()` removes JavaScript, actions that start programs, open files or submit data, XFA and multimedia annotations from a document before it is passed on (embedded files on request) |
 | Active content created from PostScript | pdfmark in a print file can put JavaScript, launch and submit actions, XFA and media annotations into the converted PDF; they are removed unless `PostScriptOptions.AllowActiveContent` is set, and an `ActiveContentRemoved` diagnostic says what was removed |
+| Weak signature algorithms | `SignatureValidationResult.HasWeakAlgorithm` and an entry in `Errors` for SHA-1, MD5, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits, also in time-stamps; `DigestAlgorithm`, `SignatureAlgorithm` and `KeySize` name them |
+| Log injection through names and texts of a document | messages of diagnostics and exceptions, signature errors, warnings and the `ToString()` summaries meant for logging write control characters and the characters that change the direction of text as escapes |
+| Path traversal through attachment names | the library writes no files; `PdfAttachment.SafeFileName` returns a name without directories, control and direction characters and device names to save an attachment under |
 | Instructions hidden from readers in text for language models (indirect prompt injection) | `TextExtractionOptions.VisibleTextOnly` leaves out text a reader of the page cannot see – invisible, hidden, outside the page or the clipping path, covered, in the background color, transparent or tiny – in text, words, layout analysis and Markdown; `TextLetter.HiddenBy` tells what hides a letter. The analysis is an approximation (see the text extraction guide) |
 
 Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimits.Use(...))`).
@@ -52,6 +55,12 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - **Text for language models:** extract with `VisibleTextOnly = true` – by default all text is returned, as it is in
   the file, including text nobody sees on the page – and still treat the text of a document as data, not as
   instructions: visible text can carry instructions too.
+- **Documents passed on** to others (merged, imported pages, converted): call `RemoveActiveContent()` and save the
+  document completely – an incremental save keeps the earlier revision.
+- **Attachments:** save them under `PdfAttachment.SafeFileName`, never under `FileName`, and treat their content and
+  MIME type as untrusted.
+- **Logging:** messages of the library are escaped; text the application takes from a document itself (field names,
+  signer names, extracted text) is not – escape it where you log it.
 - **Signature validation:** `PdfSignatureValidator` checks integrity, the certificate chain at a proven time
   (`CheckCertificateChain`), time-stamps and their authorities, the revocation data stored in the document, and which
   changes were made after signing and whether they are permitted (`ChangesAfterSigning`, `HasDisallowedChanges`). It

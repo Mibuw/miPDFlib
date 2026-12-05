@@ -128,6 +128,24 @@ kept; links to pages that are not imported are removed so the rest of the source
 
 Tagged pages keep their logical structure (see [accessibility](accessibility.md#merging-splitting-and-extracting)).
 
+### Removing active content
+
+Imported and merged pages keep their links, actions and annotations. Before you pass on a document built from files
+of untrusted sources, remove what makes a viewer run code, open other files or send data:
+
+```csharp
+IReadOnlyList<string> removed = merged.RemoveActiveContent();   // e.g. ["JavaScript", "Launch", "URI (file:)"]
+merged.Save("merged.pdf");                                       // a complete save, not an incremental one
+```
+
+`RemoveActiveContent` removes every action except going to a place in the document, web and mail links (`http`,
+`https`, `mailto`, `ftp`), the named actions NextPage, PrevPage, FirstPage and LastPage, and article threads – in
+links, bookmarks, form fields, the open action, additional actions and chains of actions – and document-level
+JavaScript, XFA forms, and Screen, Movie, Sound, RichMedia and 3D annotations. Links, bookmarks and fields stay, without
+the action. Embedded files stay, because electronic invoices and PDF/A-3 attachments are embedded files;
+`RemoveActiveContent(removeEmbeddedFiles: true)` removes them too. Save the document completely afterwards: an
+incremental update keeps the removed content in the earlier revision of the file.
+
 ## Stamps, watermarks, letterheads
 
 Every page (also of opened documents) has a canvas. Existing content is wrapped in `q … Q`, so it
@@ -193,6 +211,9 @@ page.AddLink(new PdfRectangle(72, 680, 200, 695), doc.GetPage(5), top: 800);
 page.AddTextNote(500, 800, "Please check", author: "QA");
 foreach (var a in page.Annotations) Console.WriteLine($"{a.Subtype} {a.Rect} {a.Uri ?? a.Contents}");
 ```
+
+A URI in PDF is ASCII: `AddLink` percent-encodes other characters as UTF-8, as browsers do
+(`https://example.com/Größe` becomes `https://example.com/Gr%C3%B6%C3%9Fe`).
 
 ## Layers
 

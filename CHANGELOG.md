@@ -3,9 +3,10 @@
 ## Unreleased
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
-conversion (F-12) and text for language models (F-13). Rendering now has a time limit and a memory limit by default; a
-page that takes longer than 60 seconds raises a `PdfException`. Active content that a PostScript program creates with
-pdfmark is removed by default (see "Changed").
+conversion (F-12), text for language models (F-13), and F-15 to F-20 – all findings of the audit are fixed with this
+release. Rendering now has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises
+a `PdfException`. Active content that a PostScript program creates with pdfmark is removed by default, signature
+validation reports weak algorithms, and messages escape control characters (see "Changed").
 
 ### Added
 
@@ -23,6 +24,15 @@ pdfmark is removed by default (see "Changed").
 - `TextLetter.HiddenBy` and the flags `TextHiding`: what hides a letter from a reader, filled in by `ExtractLetters`.
 - `PostScriptOptions.AllowActiveContent` (default false): keep the active content pdfmark creates.
 - `PdfDiagnosticCode.ActiveContentRemoved`: the information that active content was removed from a converted document.
+- `PdfDocument.RemoveActiveContent(removeEmbeddedFiles = false)`: removes JavaScript, actions other than going to a
+  place in the document, web and mail links, four named actions and article threads, XFA forms and multimedia and 3D
+  annotations from a document from an untrusted source; returns what it removed. Embedded files are removed on
+  request.
+- `SignatureValidationResult.DigestAlgorithm`, `SignatureAlgorithm`, `KeySize` and `HasWeakAlgorithm`: the algorithms
+  of a signature, and whether it or its time-stamp uses SHA-1, MD5, an RSA or DSA key under 2,048 bits or an elliptic
+  curve key under 256 bits.
+- `PdfAttachment.SafeFileName`: the file name of an attachment made safe to save under – without directories, control
+  and direction characters, Windows device names and characters Windows does not allow, at most 255 bytes.
 
 ### Changed
 
@@ -34,7 +44,15 @@ pdfmark is removed by default (see "Changed").
   document, web links, named actions and article threads (JavaScript, Launch, SubmitForm, ImportData, media actions,
   ...), also as additional and following actions, document-level JavaScript, XFA, and multimedia and 3D annotations.
   Links and bookmarks stay without the action. `PostScriptOptions.AllowActiveContent = true` keeps everything, as
-  before.
+  before. The conversion uses `RemoveActiveContent`, so it also removes links to addresses other than `http`, `https`,
+  `mailto` and `ftp`, and named actions other than NextPage, PrevPage, FirstPage and LastPage.
+- Signature validation adds an entry to `Errors` for each weak algorithm (see `HasWeakAlgorithm`);
+  `IsIntegrityValid` is unchanged.
+- The messages of `PdfDiagnostic` and `PdfException`, the `Errors` of signature validation, the warnings of signing,
+  LTV and redaction, and the summaries of `ToString()` meant for logging write control characters, line and paragraph
+  separators and the characters that change the direction of text as `\uXXXX`.
+- `AddLink` percent-encodes characters outside printable ASCII in the URI as UTF-8 (before: `?`). Text with a lone
+  surrogate is stored with U+FFFD in its place.
 
 ### Fixed
 
@@ -47,6 +65,14 @@ pdfmark is removed by default (see "Changed").
   (F-12).
 - Text a reader of the page cannot see could not be left out of the text and the Markdown handed to a language model,
   where it can carry instructions (F-13): see `VisibleTextOnly`.
+- Signatures with SHA-1 digests or 1,024-bit keys validated without a warning (F-15).
+- There was no way to remove active content from a document from an untrusted source (F-16).
+- A name in a document could put a line break into a diagnostic message and so forge a log line (F-17).
+- The address check of requests for certificates and revocation data did not look into NAT64, 6to4, IPv4-compatible
+  and SIIT IPv6 addresses (F-18).
+- Attachment file names could contain directories and direction characters; use `SafeFileName` to save them (F-19).
+- Non-ASCII characters in link URIs became `?`; a lone surrogate in an option of a combo or list box raised an
+  `ArgumentException` (F-20).
 
 ## 1.7.2
 

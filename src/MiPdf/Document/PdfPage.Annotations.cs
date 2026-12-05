@@ -175,15 +175,31 @@ public sealed partial class PdfPage
         return false;
     }
 
-    /// <summary>Adds a link to a web address.</summary>
+    /// <summary>
+    /// Adds a link to a web address. A URI in PDF is 7-bit ASCII: other characters (such as "ä" in a path) and spaces
+    /// and control characters are percent-encoded as UTF-8 (<c>%C3%A4</c>), as browsers do.
+    /// </summary>
     public PdfAnnotation AddLink(PdfRectangle area, string uri)
     {
+        ArgumentNullException.ThrowIfNull(uri);
         var action = new PdfDictionary();
         action[PdfName.S] = PdfName.URI;
-        action[PdfName.URI] = new PdfString(System.Text.Encoding.ASCII.GetBytes(uri));
+        action[PdfName.URI] = new PdfString(UriBytes(uri));
         var link = CreateLink(area);
         link[PdfName.Get("A")] = action;
         return AddAnnotation(link);
+    }
+
+    /// <summary>The bytes of a URI: printable ASCII as it is, everything else percent-encoded as UTF-8.</summary>
+    internal static byte[] UriBytes(string uri)
+    {
+        var result = new List<byte>(uri.Length);
+        foreach (byte b in System.Text.Encoding.UTF8.GetBytes(uri)) // a lone surrogate becomes U+FFFD
+        {
+            if (b is > 0x20 and < 0x7F) result.Add(b);
+            else result.AddRange(System.Text.Encoding.ASCII.GetBytes("%" + b.ToString("X2")));
+        }
+        return result.ToArray();
     }
 
     /// <summary>Adds a link to a page of this document (optionally to a vertical position).</summary>
