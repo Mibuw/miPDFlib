@@ -172,7 +172,9 @@ public static class PdfGraphicsExtractor
     /// <summary>
     /// Returns the horizontal and vertical rules of a page (also those in form XObjects): stroked straight lines and
     /// rectangle outlines, thin filled rectangles (at most 3 pt thick) and the edges of other filled rectangles. Pieces
-    /// on one line that touch or overlap are joined. Curves, clipping paths and slanted lines are left out.
+    /// on one line that touch or overlap are joined. Curves, clipping paths and slanted lines are left out. At most
+    /// 100,000 pieces are taken from a page (tables and forms have some hundreds); the paths painted after them are left
+    /// out.
     /// </summary>
     public static IReadOnlyList<PdfRule> ExtractRules(PdfPage page)
     {
@@ -221,9 +223,13 @@ internal sealed class PathCollector
         return collector._paths.Count == 0 ? null : Text.PdfTextExtractor.Union(collector._paths.Select(p => p.Bounds));
     }
 
-    public static List<PdfPath> Collect(PdfPage page, PathExtractionOptions options)
+    /// <summary>
+    /// The paths of a page; with a <paramref name="sink"/> each path goes to it as it is painted, and none is kept (the
+    /// list returned is empty).
+    /// </summary>
+    public static List<PdfPath> Collect(PdfPage page, PathExtractionOptions options, Action<PdfPath>? sink = null)
     {
-        var collector = new PathCollector(page.Document, options);
+        var collector = new PathCollector(page.Document, options) { _sink = sink };
         var resources = page.GetInheritable(PdfName.Resources) as PdfDictionary;
         collector.Process(page.GetContentBytes(), resources, new State(), 0);
         if (options.IncludeAnnotations)
@@ -256,6 +262,14 @@ internal sealed class PathCollector
         return new PdfRectangle(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Max(c => c.X), corners.Max(c => c.Y));
     }
 
+    private Action<PdfPath>? _sink;
+
+    private void Emit(PdfPath path)
+    {
+        if (_sink != null) _sink(path);
+        else _paths.Add(path);
+    }
+
     private bool IsHidden(PdfDictionary dict) => !_options.IncludeHiddenLayers && _document != null && _document.IsHiddenContent(dict[PdfName.Get("OC")]);
 
     private void Process(byte[] content, PdfDictionary? resources, State initial, int depth)
@@ -271,6 +285,7 @@ internal sealed class PathCollector
 
         foreach (var op in ContentParser.Parse(content))
         {
+            WorkLimit.Check();
             var o = op.Operands;
             double N(int i) => i < o.Count && o[i] is PdfNumber n ? n.Value : 0;
             (double X, double Y) P(int i) => gs.Ctm.Transform(N(i), N(i + 1));
@@ -394,7 +409,7 @@ internal sealed class PathCollector
             if (parts.Count > 0 && _hidden == 0 && (fill != null || stroke || (clipping && _options.IncludeClippingPaths)))
             {
                 double scale = Math.Sqrt(Math.Abs(gs.Ctm.A * gs.Ctm.D - gs.Ctm.B * gs.Ctm.C));
-                _paths.Add(new PdfPath(parts)
+                Emit(new PdfPath(parts)
                 {
                     IsFilled = fill != null,
                     IsStroked = stroke,
@@ -463,16 +478,25 @@ internal static class RuleCollector
     private const double Thin = 3;           // filled rectangles up to this thickness are lines
     private const double Straight = 0.5;      // a segment within this of horizontal or vertical is straight
 
+    /// <summary>
+    /// The most rules taken from a page (before they are joined); the paths painted after them are left out. Tables and
+    /// forms have some hundreds; only drawings and contrived pages have more, and forms drawn again and again could
+    /// otherwise fill the memory from a small file.
+    /// </summary>
+    internal const int MaxRules = 100_000;
+
     public static List<PdfRule> FromPage(PdfPage page, bool includeHiddenLayers)
     {
-        var paths = PathCollector.Collect(page, new PathExtractionOptions { IncludeHiddenLayers = includeHiddenLayers });
         var rules = new List<PdfRule>();
         var area = page.CropBox;
-        foreach (var path in paths)
+        // the paths are looked at as they are painted, not kept
+        PathCollector.Collect(page, new PathExtractionOptions { IncludeHiddenLayers = includeHiddenLayers }, path =>
         {
+            if (rules.Count >= MaxRules) return;
             if (path.IsFilled) Fill(path, area, rules);
             if (path.IsStroked) Stroke(path, rules);
-        }
+        });
+        if (rules.Count > MaxRules) rules.RemoveRange(MaxRules, rules.Count - MaxRules);
         return Join(rules);
     }
 
@@ -566,6 +590,7 @@ internal static class RuleCollector
                     grew = false;
                     for (int j = i + 1; j < sorted.Count && Across(sorted[j]) - across <= 1; j++)
                     {
+                        WorkLimit.Check();
                         if (used[j] || From(sorted[j]) > to + 1 || To(sorted[j]) < from - 1) continue;
                         from = Math.Min(from, From(sorted[j]));
                         to = Math.Max(to, To(sorted[j]));

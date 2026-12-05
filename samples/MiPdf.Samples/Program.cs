@@ -116,13 +116,15 @@ static void FormFillAndFlatten(string path, string flattenedPath)
     filled.Save(flattenedPath);
 }
 
-// 4. Extract text with positions; for a language model, only the text a reader of the page sees
+// 4. Extract text with positions; for a language model, only the text a reader of the page sees, with a shorter time
+//    limit per page than the default 60 seconds where someone waits for the result
 static void ExtractText(string path)
 {
     using var doc = PdfDocument.Open(path);
     var first = doc.GetPage(1).ExtractText().Split('\n').First();
     var hit = doc.GetPage(1).FindText("Total").FirstOrDefault();
-    string markdown = PdfLayoutExport.ToMarkdown(doc, textOptions: new TextExtractionOptions { VisibleTextOnly = true });
+    var options = new TextExtractionOptions { VisibleTextOnly = true, Timeout = TimeSpan.FromSeconds(10) };
+    string markdown = PdfLayoutExport.ToMarkdown(doc, textOptions: options);
     Console.WriteLine($"First line: {first}; 'Total' at {hit}; Markdown for a language model: {markdown.Length} characters");
 }
 

@@ -195,6 +195,30 @@ public sealed class TextExtractionOptions
     /// white text on an area painted by a complex blend). Searching and redacting always see all text.
     /// </summary>
     public bool VisibleTextOnly { get; set; }
+
+    /// <summary>
+    /// The longest time reading the text of a page may take (default 60 seconds); null for no time limit. A page that
+    /// takes longer is given up with a <see cref="PdfException"/>; the methods for a whole document apply the limit to
+    /// each page. Ordinary pages take milliseconds, but a page can be built to take hours – content drawn again and
+    /// again through forms that draw each other – and no limit on the size of the file prevents that.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The most glyphs the content of a page may show, counted each time a form is drawn (default 1,000,000); null for
+    /// no limit. A page that shows more is given up with a <see cref="PdfException"/>: every glyph is kept in memory
+    /// (about half a kilobyte), and a few bytes of compressed content can show millions of them. The densest ordinary
+    /// pages show some ten thousand. The analysis of what can be seen (<see cref="VisibleTextOnly"/>,
+    /// <see cref="PdfTextExtractor.ExtractLetters"/>) also keeps the areas painted on the page – paths, images and
+    /// glyphs – and accepts four times as many of them.
+    /// </summary>
+    public int? MaxGlyphs { get; set; } = 1_000_000;
+
+    internal void Validate()
+    {
+        if (Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(Timeout), "Timeout must be positive.");
+        if (MaxGlyphs is <= 0) throw new ArgumentOutOfRangeException(nameof(MaxGlyphs), "MaxGlyphs must be positive.");
+    }
 }
 
 /// <summary>Extracts text, words and their positions from pages.</summary>
@@ -226,21 +250,30 @@ public static class PdfTextExtractor
         string.Join('\f', document.Pages.Select(p => ExtractText(p, options)));
 
     /// <summary>Returns the lines of a page with words and positions.</summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
     public static IReadOnlyList<TextLineInfo> ExtractLines(PdfPage page, TextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        using var diagnostics = DiagnosticContext.Enter(page);
         options ??= new TextExtractionOptions();
-        try
-        {
-            var glyphs = new GlyphCollector(options).Collect(page);
-            return LineBuilder.Build(glyphs, options.SortByPosition, options.DetectColumns);
-        }
-        catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
-        {
-            throw new PdfException("Text extraction failed (damaged content): " + ex.Message, ex);
-        }
+        options.Validate();
+        return Limited(page, options, () => LineBuilder.Build(new GlyphCollector(options).Collect(page), options.SortByPosition, options.DetectColumns));
     }
+
+    /// <summary>Runs the extraction of a page within the limits of the options.</summary>
+    private static T Limited<T>(PdfPage page, TextExtractionOptions options, Func<T> extract) =>
+        TextWork.Run(page, options.Timeout, "Text extraction of {0}", "TextExtractionOptions.Timeout", () =>
+        {
+            using var diagnostics = DiagnosticContext.Enter(page);
+            try
+            {
+                return extract();
+            }
+            catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
+            {
+                throw new PdfException("Text extraction failed (damaged content): " + ex.Message, ex);
+            }
+        });
 
     /// <summary>Returns all words of a page with their bounding boxes.</summary>
     public static IReadOnlyList<TextWord> ExtractWords(PdfPage page, TextExtractionOptions? options = null) =>
@@ -251,50 +284,94 @@ public static class PdfTextExtractor
     /// <see cref="ExtractLines"/> (reading order, or content order without <see cref="TextExtractionOptions.SortByPosition"/>).
     /// Glyphs drawn twice at the same place to look bold are returned once.
     /// </summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
     public static IReadOnlyList<TextLetter> ExtractLetters(PdfPage page, TextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
-        using var diagnostics = DiagnosticContext.Enter(page);
         options ??= new TextExtractionOptions();
-        try
+        options.Validate();
+        return Limited(page, options, () =>
         {
             var glyphs = new GlyphCollector(options, inkBounds: true).Collect(page);
             return LineBuilder.BuildGlyphLines(glyphs, options.SortByPosition, options.DetectColumns).SelectMany(line => line.Select(e => e.Glyph.ToLetter())).ToList();
-        }
-        catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
-        {
-            throw new PdfException("Text extraction failed (damaged content): " + ex.Message, ex);
-        }
+        });
     }
 
     /// <summary>
     /// Finds all occurrences of <paramref name="search"/> on a page (within a line) and returns their bounding boxes,
-    /// e.g. to place a signature or stamp at a placeholder text.
+    /// e.g. to place a signature or stamp at a placeholder text. The limits of <see cref="TextExtractionOptions"/> apply
+    /// with their defaults.
     /// </summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than the default
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than the default <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
     public static IReadOnlyList<PdfRectangle> FindText(PdfPage page, string search, StringComparison comparison = StringComparison.Ordinal)
     {
+        ArgumentNullException.ThrowIfNull(page);
         if (string.IsNullOrEmpty(search)) return new List<PdfRectangle>();
-        return FindMatches(page, s =>
-        {
-            var hits = new List<(int, int)>();
-            int index = 0;
-            while ((index = s.IndexOf(search, index, comparison)) >= 0)
-            {
-                hits.Add((index, search.Length));
-                index += search.Length;
-            }
-            return hits;
-        });
+        return Search(page, Matcher(search, comparison));
     }
 
-    /// <summary>Returns the bounds of all matches of <paramref name="pattern"/> (matched per text line), e.g. IBANs or e-mail addresses.</summary>
-    public static IReadOnlyList<PdfRectangle> FindText(PdfPage page, System.Text.RegularExpressions.Regex pattern) =>
-        FindMatches(page, s => pattern.Matches(s).Where(m => m.Length > 0).Select(m => (m.Index, m.Length)).ToList());
+    /// <summary>
+    /// Returns the bounds of all matches of <paramref name="pattern"/> (matched per text line), e.g. IBANs or e-mail
+    /// addresses. The limits of <see cref="TextExtractionOptions"/> apply with their defaults.
+    /// </summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than the default
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than the default <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
+    public static IReadOnlyList<PdfRectangle> FindText(PdfPage page, System.Text.RegularExpressions.Regex pattern)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(pattern);
+        return Search(page, Matcher(pattern));
+    }
 
-    private static IReadOnlyList<PdfRectangle> FindMatches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher)
+    /// <summary>The places of a string in the text of a line (without overlaps).</summary>
+    internal static Func<string, List<(int Index, int Length)>> Matcher(string search, StringComparison comparison) => s =>
+    {
+        var hits = new List<(int, int)>();
+        int index = 0;
+        while ((index = s.IndexOf(search, index, comparison)) >= 0)
+        {
+            hits.Add((index, search.Length));
+            index += search.Length;
+        }
+        return hits;
+    };
+
+    /// <summary>The matches of a pattern in the text of a line (empty matches left out).</summary>
+    internal static Func<string, List<(int Index, int Length)>> Matcher(System.Text.RegularExpressions.Regex pattern) =>
+        s => pattern.Matches(s).Where(m => m.Length > 0).Select(m => (m.Index, m.Length)).ToList();
+
+    private static IReadOnlyList<PdfRectangle> Search(PdfPage page, Func<string, List<(int Index, int Length)>> matcher)
+    {
+        var options = new TextExtractionOptions();
+        return TextWork.Run(page, options.Timeout, "Searching the text of {0}", "TextExtractionOptions.Timeout",
+            () => FindMatches(page, matcher, options.MaxGlyphs, "TextExtractionOptions.MaxGlyphs"));
+    }
+
+    /// <summary>
+    /// The bounds of the matches on a page, without a time limit of its own (the caller sets it); at most
+    /// <paramref name="maxGlyphs"/> glyphs are read, more end the search with a <see cref="PdfException"/> that names
+    /// <paramref name="glyphOption"/>.
+    /// </summary>
+    internal static IReadOnlyList<PdfRectangle> FindMatches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher,
+        int? maxGlyphs, string glyphOption)
+    {
+        using var diagnostics = DiagnosticContext.Enter(page);
+        try
+        {
+            return Matches(page, matcher, maxGlyphs, glyphOption);
+        }
+        catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
+        {
+            throw new PdfException("Text search failed (damaged content): " + ex.Message, ex);
+        }
+    }
+
+    private static List<PdfRectangle> Matches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher, int? maxGlyphs, string glyphOption)
     {
         var result = new List<PdfRectangle>();
-        var glyphs = new GlyphCollector(new TextExtractionOptions()).Collect(page);
+        var glyphs = new GlyphCollector(new TextExtractionOptions { MaxGlyphs = maxGlyphs }, glyphOption: glyphOption).Collect(page);
         foreach (var line in LineBuilder.BuildGlyphLines(glyphs, sortByPosition: true))
         {
             var text = new StringBuilder();
@@ -467,12 +544,29 @@ internal sealed class GlyphCollector
     private readonly bool _inkBounds;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfDictionary, System.Runtime.CompilerServices.StrongBox<MiPdf.Fonts.Programs.FontOutlines?>> SharedOutlines = new();
 
-    public GlyphCollector(TextExtractionOptions options, bool inkBounds = false)
+    public GlyphCollector(TextExtractionOptions options, bool inkBounds = false, string glyphOption = "TextExtractionOptions.MaxGlyphs")
     {
         _options = options;
         _inkBounds = inkBounds;
+        _maxGlyphs = options.MaxGlyphs ?? long.MaxValue;
+        _glyphOption = glyphOption;
         // letters tell what hides them; other text only if hidden text is left out
-        if (options.VisibleTextOnly || inkBounds) _visibility = new TextVisibility();
+        if (options.VisibleTextOnly || inkBounds) _visibility = new TextVisibility(options.MaxGlyphs is int max ? 4L * max : long.MaxValue);
+    }
+
+    // the glyphs shown so far (also those without text and in hidden layers, forms counted each time they are drawn),
+    // and the most the options allow
+    private long _shown;
+    private readonly long _maxGlyphs;
+    private readonly string _glyphOption;
+    private PdfPage? _page;
+
+    /// <summary>Ends the collection if the analysis of what can be seen would need more areas than it may keep.</summary>
+    private void CheckAreas()
+    {
+        if (_visibility is { Overflowed: true } visibility)
+            throw new PdfException($"{TextWork.Subject(_page)} paints more than {TextWork.Count(visibility.MaxAreas)} areas, more than the " +
+                $"analysis of what can be seen keeps (four times {_glyphOption}).");
     }
 
     // the visibility analysis (null if not needed): the areas painted on the page, a counter of everything painted,
@@ -524,6 +618,7 @@ internal sealed class GlyphCollector
     {
         page.Document.PrepareFontsForReading();
         _document = page.Document;
+        _page = page;
         var resources = page.GetInheritable(PdfName.Resources) as PdfDictionary;
         Process(page.GetContentBytes(), resources, new State(), 0);
         if (_options.IncludeAnnotations)
@@ -547,6 +642,7 @@ internal sealed class GlyphCollector
         }
         if (_visibility != null)
         {
+            CheckAreas();
             _visibility.Analyze(_glyphs, page.CropBox);
             if (_options.VisibleTextOnly) _glyphs.RemoveAll(g => g.Hidden != TextHiding.None);
         }
@@ -566,6 +662,9 @@ internal sealed class GlyphCollector
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
         foreach (var op in ContentParser.Parse(content))
         {
+            // forms drawn again and again make the work of a page grow without the file growing
+            WorkLimit.Check();
+            CheckAreas();
             var o = op.Operands;
             switch (op.Operator)
             {
@@ -989,6 +1088,8 @@ internal sealed class GlyphCollector
         var (bold, italic) = Style(gs.Font);
         foreach (var glyph in decoder.Decode(bytes))
         {
+            if (++_shown > _maxGlyphs) throw TextWork.TooManyGlyphs(_page, _maxGlyphs, _glyphOption);
+            WorkLimit.Check();
             double tx = (glyph.Width * gs.FontSize + gs.CharSpacing + (glyph.IsSingleByteSpace ? gs.WordSpacing : 0)) * gs.HorizontalScale;
             var trm = new Matrix(gs.FontSize * gs.HorizontalScale, 0, 0, gs.FontSize, 0, gs.Rise).Multiply(tm).Multiply(gs.Ctm);
             var start = trm.Transform(0, 0);

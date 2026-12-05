@@ -106,6 +106,8 @@ public sealed class PageLayout
 public static class PdfLayoutAnalyzer
 {
     /// <summary>Analyses one page.</summary>
+    /// <exception cref="PdfException">The content of a page is damaged, takes longer than
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
     public static PageLayout Analyze(PdfPage page, TextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -120,11 +122,14 @@ public static class PdfLayoutAnalyzer
 
     /// <summary>
     /// Analyses all pages of a document: headers and footers are also recognised by their repetition on the pages, and
-    /// heading levels are ranked across the document.
+    /// heading levels are ranked across the document. The limits of the options apply to each page.
     /// </summary>
+    /// <exception cref="PdfException">The content of a page is damaged, takes longer than
+    /// <see cref="TextExtractionOptions.Timeout"/> or shows more than <see cref="TextExtractionOptions.MaxGlyphs"/>.</exception>
     public static IReadOnlyList<PageLayout> Analyze(PdfDocument document, TextExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        options?.Validate();
         var pages = document.Pages.ToList();
         var collected = pages.Select(p => Collect(p, options)).ToList();
         double body = BodySize(collected.SelectMany(c => c.Lines).ToList());
@@ -163,6 +168,12 @@ public static class PdfLayoutAnalyzer
     private static (List<Line> Lines, List<TableDetector.Grid> Grids) Collect(PdfPage page, TextExtractionOptions? options)
     {
         options ??= new TextExtractionOptions();
+        options.Validate();
+        return TextWork.Run(page, options.Timeout, "Layout analysis of {0}", "TextExtractionOptions.Timeout", () => CollectLines(page, options));
+    }
+
+    private static (List<Line> Lines, List<TableDetector.Grid> Grids) CollectLines(PdfPage page, TextExtractionOptions options)
+    {
         using var diagnostics = DiagnosticContext.Enter(page);
         try
         {

@@ -98,7 +98,7 @@ internal static class TableDetector
         // vector drawings made of many thousands of segments (plots, maps) are not searched
         if ((long)h.Count * v.Count > 25_000_000) return new List<Grid>();
         var parent = Enumerable.Range(0, n).ToArray();
-        int Find(int i) => parent[i] == i ? i : parent[i] = Find(parent[i]);
+        int Find(int i) => Root(parent, i);
         for (int i = 0; i < h.Count; i++)
             for (int j = 0; j < v.Count; j++)
                 if (Crosses(h[i], v[j])) parent[Find(i)] = Find(h.Count + j);
@@ -115,19 +115,18 @@ internal static class TableDetector
             if (rows * cols > 20_000 || hs.Count + vs.Count > 5_000) continue;
             // grid cells are joined where the rule between them is missing
             var id = Enumerable.Range(0, rows * cols).ToArray();
-            int Root(int i) => id[i] == i ? i : id[i] = Root(id[i]);
             for (int r = 0; r < rows; r++)
                 for (int c = 0; c < cols; c++)
                 {
                     double midY = (ys[r] + ys[r + 1]) / 2, midX = (xs[c] + xs[c + 1]) / 2;
                     if (c + 1 < cols && !vs.Any(x => Math.Abs(x.Start.X - xs[c + 1]) <= Tolerance && x.Start.Y <= midY + Tolerance && x.End.Y >= midY - Tolerance))
-                        id[Root(r * cols + c)] = Root(r * cols + c + 1);
+                        id[Root(id, r * cols + c)] = Root(id, r * cols + c + 1);
                     if (r + 1 < rows && !hs.Any(y => Math.Abs(y.Start.Y - ys[r + 1]) <= Tolerance && y.Start.X <= midX + Tolerance && y.End.X >= midX - Tolerance))
-                        id[Root(r * cols + c)] = Root((r + 1) * cols + c);
+                        id[Root(id, r * cols + c)] = Root(id, (r + 1) * cols + c);
                 }
             var cell = new int[rows, cols];
             for (int r = 0; r < rows; r++)
-                for (int c = 0; c < cols; c++) cell[r, c] = Root(r * cols + c);
+                for (int c = 0; c < cols; c++) cell[r, c] = Root(id, r * cols + c);
             grids.Add(new Grid { Xs = xs, Ys = ys, Cell = cell });
         }
         // a grid inside another (a table in a framed area) is kept; the outer one is dropped if it holds only that one
@@ -137,6 +136,23 @@ internal static class TableDetector
             inner.Xs[0] >= outer.Xs[0] - Tolerance && inner.Xs[^1] <= outer.Xs[^1] + Tolerance
             && inner.Ys[0] <= outer.Ys[0] + Tolerance && inner.Ys[^1] >= outer.Ys[^1] - Tolerance;
         static int Distinct(Grid g) => g.Cell.Cast<int>().Distinct().Count();
+    }
+
+    /// <summary>
+    /// The root of an element in a union-find forest, with the path to it shortened; iterative, as a chain can be as
+    /// long as the number of rules.
+    /// </summary>
+    private static int Root(int[] parent, int i)
+    {
+        int root = i;
+        while (parent[root] != root) root = parent[root];
+        while (parent[i] != root)
+        {
+            int next = parent[i];
+            parent[i] = root;
+            i = next;
+        }
+        return root;
     }
 
     private static bool Crosses(PdfRule h, PdfRule v) =>

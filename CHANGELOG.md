@@ -3,9 +3,10 @@
 ## Unreleased
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
-conversion (F-12), text for language models (F-13), F-15 to F-20, and the supply chain (S-01 to S-05) – all findings
-of the audit are fixed with this release. Rendering now has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises
-a `PdfException`. Active content that a PostScript program creates with pdfmark is removed by default, signature
+conversion (F-12), text for language models (F-13), F-15 to F-20, the supply chain (S-01 to S-05), and F-21, found by the
+fuzzer after the audit – all findings are fixed with this release. Rendering now has a time limit and a memory limit by
+default; a page that takes longer than 60 seconds raises a `PdfException`. Text extraction, search, layout analysis,
+free space and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by default. Active content that a PostScript program creates with pdfmark is removed by default, signature
 validation reports weak algorithms, and messages escape control characters (see "Changed").
 
 ### Added
@@ -33,6 +34,12 @@ validation reports weak algorithms, and messages escape control characters (see 
   curve key under 256 bits.
 - `PdfAttachment.SafeFileName`: the file name of an attachment made safe to save under – without directories, control
   and direction characters, Windows device names and characters Windows does not allow, at most 255 bytes.
+- `TextExtractionOptions.Timeout` (default 60 seconds) and `TextExtractionOptions.MaxGlyphs` (default 1,000,000): the
+  longest a page may take and the most glyphs it may show, forms counted each time they are drawn, for text, words,
+  lines, letters and the layout analysis and its exports. `FindText` and `FindFreeSpaces` use the defaults. `null`
+  switches a limit off.
+- `RedactionOptions.Timeout` (default 60 seconds) and `RedactionOptions.MaxGlyphs` (default 1,000,000): the same for
+  redaction, where each copy of a form that redaction makes counts as ten glyphs.
 
 ### Changed
 
@@ -53,6 +60,13 @@ validation reports weak algorithms, and messages escape control characters (see 
   separators and the characters that change the direction of text as `\uXXXX`.
 - `AddLink` percent-encodes characters outside printable ASCII in the URI as UTF-8 (before: `?`). Text with a lone
   surrogate is stored with U+FFFD in its place.
+- A page beyond the time or glyph limit of text extraction, search, layout analysis, free space or redaction raises a
+  `PdfException` (before: no limit). A page given up by redaction is not redacted, and `ApplyRedactions` keeps its
+  redaction marks. The methods for a whole document apply the limits to each page.
+- The analysis of what can be seen (`VisibleTextOnly`, `ExtractLetters`) keeps at most four times `MaxGlyphs` painted
+  areas; a page that paints more raises a `PdfException`. The layout analysis takes at most 100,000 rules of a page,
+  `ExtractRules` returns at most 100,000, and the free-space search keeps 100,000 shapes one by one and counts the rest
+  as one occupied area.
 
 ### Fixed
 
@@ -87,6 +101,11 @@ validation reports weak algorithms, and messages escape control characters (see 
   (found by the new fuzzer).
 - Redaction compared every glyph, path and image of a page with every area to redact, so text with many matches took
   minutes to redact (found by the new fuzzer). The result is the same as before.
+- Text extraction and redaction had no limit on time and memory per page: forms that draw each other again and again
+  made a page of a few kilobytes show a hundred million glyphs and every text operation run out of memory (F-21, found
+  by the new fuzzer). See `TextExtractionOptions.Timeout` and `MaxGlyphs`.
+- The layout analysis kept every path of a page in memory to find its rules (3 GB for a page of 1 KB), and redaction
+  named each copy of a form by searching through all names before it.
 
 ### Project
 

@@ -25,3 +25,11 @@ MiPdf.Signatures.SignatureValidationResult.KeySize.init -> void
 MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.init -> void
 MiPdf.PdfAttachment.SafeFileName.get -> string!
+MiPdf.Redaction.RedactionOptions.MaxGlyphs.get -> int?
+MiPdf.Redaction.RedactionOptions.MaxGlyphs.set -> void
+MiPdf.Redaction.RedactionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Redaction.RedactionOptions.Timeout.set -> void
+MiPdf.Text.TextExtractionOptions.MaxGlyphs.get -> int?
+MiPdf.Text.TextExtractionOptions.MaxGlyphs.set -> void
+MiPdf.Text.TextExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Text.TextExtractionOptions.Timeout.set -> void

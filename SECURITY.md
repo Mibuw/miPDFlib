@@ -25,6 +25,7 @@ network services, or make an invalid signature appear valid.
 | CPU exhaustion via CMaps / filter chains | `PdfLimits.MaxCMapEntries`, `PdfLimits.MaxFiltersPerStream` |
 | Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction; XML (XMP, XFA, invoices, XFDF) at most 512 levels deep |
 | Pages built to take hours to render (content drawn again and again through nested forms or patterns, huge images) | `PdfRenderOptions.Timeout` (default 60 seconds per page) and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded; patterns at most 4 levels within each other |
+| Pages built to exhaust time and memory when their text is read (content drawn again and again through nested forms) | `TextExtractionOptions.Timeout` (default 60 seconds per page) and `MaxGlyphs` (default 1,000,000 glyphs per page) for text, words, letters, layout analysis and its exports, search and free space; the same in `RedactionOptions`; at most 100,000 rules per page for the layout analysis |
 | Pages built to need gigabytes to render (nested transparency groups, soft masks and clipping paths) | `PdfRenderOptions.MemoryLimit` (default 1 GiB per page) bounds the pixels held at any time; beyond it the page is rendered simplified and a `MemoryLimit` diagnostic is reported |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
 | SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered; the IPv4 address in NAT64, 6to4, IPv4-compatible and SIIT IPv6 addresses is checked too, Teredo is blocked), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
@@ -48,9 +49,11 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   document can reach about twice `MaxDecodedStreamSize` plus the file size.
 - **Bound the processing time:** rendering has a time limit (60 seconds per page by default; set a shorter one where
   someone waits) and a cancellation (`PdfRenderOptions.Timeout`, see the [rendering guide](docs/guide/rendering.md)),
-  and so has the PostScript converter (`PostScriptOptions`). The other
-  operations (opening, text extraction, saving) have none: process untrusted documents in a worker with a timeout,
-  and limit parallelism.
+  and so has the PostScript converter (`PostScriptOptions`). Text extraction, layout analysis, search and redaction
+  have a time limit and a glyph limit per page (`TextExtractionOptions.Timeout` and `MaxGlyphs`, the same in
+  `RedactionOptions`, see the [text extraction guide](docs/guide/text-extraction.md#limits-for-untrusted-documents));
+  a document of many pages takes as many times as long. The other operations (opening, saving, extracting images
+  and paths) have none: process untrusted documents in a worker with a timeout, and limit parallelism.
 - `PdfDocument` instances are **not thread-safe**; use one instance per thread/request.
 - **Text for language models:** extract with `VisibleTextOnly = true` – by default all text is returned, as it is in
   the file, including text nobody sees on the page – and still treat the text of a document as data, not as

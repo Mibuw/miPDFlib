@@ -46,7 +46,7 @@ which is deprecated; switch the package reference to `miPDFlib`, no code changes
 | **PDF/A** | PDF/A-1b/2b/2u/3b/3u/4/4f output (XMP, sRGB output intent) and a basic conformance checker |
 | **Accessibility** | tagged PDF, **PDF/UA-1** and **PDF/UA-2**: automatic tagging by the layout engine, manual tagging API, PDF/UA checker |
 | **Attachments / e-invoices** | embedded files with PDF/A-3 associated files, ZUGFeRD 2.x / Factur-X / XRechnung hybrid invoices, consistency check of the visible invoice against the XML |
-| **Hardening** | resource limits against decompression bombs and CPU exhaustion, SSRF-safe revocation fetching, hidden text left out for language models, parser, decoders and renderer fuzz-tested every night |
+| **Hardening** | resource limits against decompression bombs and CPU exhaustion, time and memory limits for rendering, time and glyph limits for text extraction and redaction, SSRF-safe revocation fetching, hidden text left out for language models, parser, decoders and renderer fuzz-tested every night |
 | **Barcodes** | QR Code, EPC/GiroCode, Data Matrix (incl. GS1), PDF417, Code 128/GS1-128, EAN-13/8, UPC-A, Code 39, ITF (vector output) |
 
 The only dependency is `System.Security.Cryptography.Pkcs` (MIT, Microsoft) for CMS signatures.

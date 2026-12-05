@@ -53,3 +53,12 @@ removed (`RemoveAnnotations`), and every text of a structure element that contai
 - Redacting an area removes what is inside that area on that page. A form XObject that is drawn on other pages as well
   is redacted on this page only (it gets a redacted copy); `RedactText` redacts every page.
 - Signatures covering redacted pages become invalid (the content changes), as with any other tool.
+
+## Limits
+
+Redacting a page has the limits of text extraction (see
+[Limits for untrusted documents](text-extraction.md#limits-for-untrusted-documents)), set in `RedactionOptions`:
+`Timeout` (default 60 seconds per page, the search for the text included) and `MaxGlyphs` (default 1,000,000 glyphs
+per page; each copy of a form that redaction makes counts as ten). A page beyond them is given up with a
+`PdfException` and is **not redacted**; the pages before it are, and `ApplyRedactions` keeps the marks of the page.
+Do not save a document after such an exception as if it were redacted.

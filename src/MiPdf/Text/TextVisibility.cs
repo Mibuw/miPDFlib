@@ -26,6 +26,18 @@ internal sealed class TextVisibility
 
     private readonly List<Area> _areas = new();
 
+    /// <param name="maxAreas">The most areas kept; beyond it nothing more is kept and <see cref="Overflowed"/> is set.</param>
+    public TextVisibility(long maxAreas = long.MaxValue) => MaxAreas = maxAreas;
+
+    /// <summary>The most areas kept.</summary>
+    public long MaxAreas { get; }
+
+    /// <summary>
+    /// True if more areas were painted than are kept: what can be seen is not known then, and the caller gives up
+    /// instead of analyzing.
+    /// </summary>
+    public bool Overflowed { get; private set; }
+
     /// <summary>
     /// A filled path or rectangle (<paramref name="color"/> null for a pattern or a translucent fill;
     /// <paramref name="exact"/>: a rectangle clipped by rectangles only).
@@ -48,7 +60,9 @@ internal sealed class TextVisibility
 
     private void Add(Area area)
     {
-        if (area.Bounds.Width > 0 && area.Bounds.Height > 0) _areas.Add(area);
+        if (!(area.Bounds.Width > 0 && area.Bounds.Height > 0)) return;
+        if (_areas.Count >= MaxAreas) Overflowed = true;
+        else _areas.Add(area);
     }
 
     /// <summary>Sets <see cref="TextGlyph.Hidden"/> of every glyph of the page.</summary>

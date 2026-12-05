@@ -17,6 +17,8 @@ var options = new TextExtractionOptions
     IncludeXObjects = true,     // text in form XObjects (stamps, letterheads); default true
     IncludeAnnotations = true,  // text in annotation appearances, e.g. filled form fields
     VisibleTextOnly = true,     // only the text a reader can see, e.g. for language models (see below)
+    Timeout = TimeSpan.FromSeconds(10), // the longest time a page may take (default 60 seconds; see below)
+    MaxGlyphs = 1_000_000,      // the most glyphs a page may show (default; see below)
 };
 string text = page.ExtractText(options);
 ```
@@ -300,6 +302,41 @@ same bounds, painting operators and fill colors; extracting them takes about 1.5
 
 `page.FindFreeSpaces(minWidth, minHeight)` returns maximal empty rectangles (largest first) that are not covered by
 text, images, vector graphics or annotations – e.g. to place a signature without covering content.
+
+## Limits for untrusted documents
+
+Ordinary pages take milliseconds, but a page can be built to take hours and all the memory of the process: forms that
+draw each other again and again make the work grow without the file growing. Every method that reads the text of a
+page – text, lines, words, letters, layout analysis and its exports, search, free space and redaction – therefore has
+two limits per page:
+
+| Option | Default | Beyond it |
+|---|---|---|
+| `TextExtractionOptions.Timeout` | 60 seconds (`null` for none) | `PdfException` |
+| `TextExtractionOptions.MaxGlyphs` | 1,000,000 glyphs, forms counted each time they are drawn (`null` for none) | `PdfException` |
+
+```csharp
+var options = new TextExtractionOptions { VisibleTextOnly = true, Timeout = TimeSpan.FromSeconds(10) };
+try
+{
+    string markdown = PdfLayoutExport.ToMarkdown(doc, textOptions: options);
+}
+catch (PdfException ex)
+{
+    // the content is damaged, or a page takes longer than the time limit or shows too many glyphs
+}
+```
+
+- The densest ordinary pages show some ten thousand glyphs; a million take about half a gigabyte while a page is
+  read. The methods for a whole document apply the limits to each page.
+- `FindText`, `FindFreeSpaces` and `PdfGraphicsExtractor.ExtractRules` take no options; the defaults apply. Redaction
+  has the same limits in `RedactionOptions` (see [Redaction](redaction.md#limits)).
+- The analysis of what can be seen (`VisibleTextOnly`, `ExtractLetters`) also keeps the areas painted on the page –
+  paths, images and glyphs – and accepts four times `MaxGlyphs` of them.
+- The layout analysis and `ExtractRules` take at most 100,000 rules from a page; the free-space search keeps 100,000
+  shapes one by one and counts the rest as one occupied area. Ordinary pages stay far below; nothing is left out of
+  the text.
+- A page given up leaves the document as it was; the other pages can be read.
 
 ## What is supported
 

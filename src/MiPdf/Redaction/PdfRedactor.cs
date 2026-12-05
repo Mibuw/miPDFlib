@@ -34,6 +34,29 @@ public sealed class RedactionOptions
     /// <summary>A glyph is removed when this share of its box overlaps a redacted area (default 0.3).</summary>
     public double GlyphOverlapThreshold { get; set; } = 0.3;
 
+    /// <summary>
+    /// The longest time redacting a page may take, the search for the text to redact included (default 60 seconds);
+    /// null for no time limit. A page that takes longer is given up with a <see cref="PdfException"/> and is not
+    /// redacted; the pages before it are. Do not save a document after such an exception as if it were redacted.
+    /// Ordinary pages take milliseconds, but a page can be built to take hours – content drawn again and again through
+    /// forms that draw each other – and no limit on the size of the file prevents that.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The most glyphs the content of a page may show, counted each time a form is drawn (default 1,000,000); null for
+    /// no limit. Each copy of a form that redaction makes (a form drawn at several places is copied for each place it
+    /// is redacted at) counts as ten glyphs. A page that shows more is given up with a <see cref="PdfException"/> and
+    /// is not redacted, as for <see cref="Timeout"/>. The densest ordinary pages show some ten thousand glyphs.
+    /// </summary>
+    public int? MaxGlyphs { get; set; } = 1_000_000;
+
+    internal void Validate()
+    {
+        if (Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(Timeout), "Timeout must be positive.");
+        if (MaxGlyphs is <= 0) throw new ArgumentOutOfRangeException(nameof(MaxGlyphs), "MaxGlyphs must be positive.");
+    }
+
     internal RedactionOptions WithOverlayText(string? overlayText) => overlayText == OverlayText ? this : new RedactionOptions
     {
         FillColor = FillColor,
@@ -43,6 +66,8 @@ public sealed class RedactionOptions
         RemoveAnnotations = RemoveAnnotations,
         RemoveVectorGraphics = RemoveVectorGraphics,
         GlyphOverlapThreshold = GlyphOverlapThreshold,
+        Timeout = Timeout,
+        MaxGlyphs = MaxGlyphs,
     };
 }
 
@@ -113,18 +138,32 @@ public sealed class RedactionResult
 public static class PdfRedactor
 {
     /// <summary>Redacts areas (in default user space, i.e. page coordinates) of a page.</summary>
+    /// <exception cref="PdfException">The content of the page takes longer than <see cref="RedactionOptions.Timeout"/>
+    /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; the page is not redacted.</exception>
     public static RedactionResult Redact(PdfPage page, IEnumerable<PdfRectangle> areas, RedactionOptions? options = null)
     {
+        ArgumentNullException.ThrowIfNull(page);
+        ArgumentNullException.ThrowIfNull(areas);
         options ??= new RedactionOptions();
+        options.Validate();
         var list = areas.Where(a => a.Width > 0 && a.Height > 0).ToList();
+        if (list.Count == 0) return new RedactionResult();
+        return Limited(page, options, () => RedactAreas(page, list, options));
+    }
+
+    /// <summary>Runs the redaction of a page within <see cref="RedactionOptions.Timeout"/>.</summary>
+    private static T Limited<T>(PdfPage page, RedactionOptions options, Func<T> redact) =>
+        TextWork.Run(page, options.Timeout, "Redacting {0}", "RedactionOptions.Timeout", redact);
+
+    private static RedactionResult RedactAreas(PdfPage page, List<PdfRectangle> list, RedactionOptions options)
+    {
         var result = new RedactionResult();
-        if (list.Count == 0) return result;
         page.Document.PrepareFontsForReading();
         page.Document.MarkRedacted();
 
         var resources = page.Resources;
         var tree = new AreaTree(list);
-        var redactor = new ContentRedactor(page.Document, tree, options, result)
+        var redactor = new ContentRedactor(page, tree, options, result)
         {
             StructKey = page.Dictionary.Get(PdfName.Get("StructParents")) is PdfNumber key ? key.IntValue : null,
         };
@@ -169,10 +208,12 @@ public static class PdfRedactor
     /// the page – in the texts of annotations and in the values of form fields (which are removed, see
     /// <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags).
     /// </summary>
+    /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
+    /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page and the ones after it are not redacted.</exception>
     public static RedactionResult RedactText(PdfDocument document, string text, StringComparison comparison = StringComparison.Ordinal, RedactionOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
-        return RedactMatches(document, page => page.FindText(text, comparison), s => s.Contains(text, comparison), options);
+        return RedactMatches(document, PdfTextExtractor.Matcher(text, comparison), s => s.Contains(text, comparison), options);
     }
 
     /// <summary>
@@ -180,18 +221,31 @@ public static class PdfRedactor
     /// and – wherever it is on the page – in the texts of annotations and in the values of form fields (which are removed,
     /// see <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags).
     /// </summary>
-    public static RedactionResult RedactText(PdfDocument document, Regex pattern, RedactionOptions? options = null) =>
-        RedactMatches(document, page => page.FindText(pattern), s => pattern.IsMatch(s) || s.Split('\r', '\n').Any(pattern.IsMatch), options);
+    /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
+    /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page and the ones after it are not redacted.</exception>
+    public static RedactionResult RedactText(PdfDocument document, Regex pattern, RedactionOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        return RedactMatches(document, PdfTextExtractor.Matcher(pattern), s => pattern.IsMatch(s) || s.Split('\r', '\n').Any(pattern.IsMatch), options);
+    }
 
-    private static RedactionResult RedactMatches(PdfDocument document, Func<PdfPage, IReadOnlyList<PdfRectangle>> find,
+    private static RedactionResult RedactMatches(PdfDocument document, Func<string, List<(int Index, int Length)>> matcher,
         Func<string, bool> matches, RedactionOptions? options)
     {
+        ArgumentNullException.ThrowIfNull(document);
         options ??= new RedactionOptions();
+        options.Validate();
         var total = new RedactionResult();
         foreach (var page in document.Pages)
         {
-            var hits = find(page).Select(r => new PdfRectangle(r.Left - 0.5, r.Bottom - 0.5, r.Right + 0.5, r.Top + 0.5)).ToList();
-            if (hits.Count > 0) total.Add(Redact(page, hits, options));
+            // the search and the redaction of a page share its time limit
+            var result = Limited(page, options, () =>
+            {
+                var hits = PdfTextExtractor.FindMatches(page, matcher, options.MaxGlyphs, "RedactionOptions.MaxGlyphs")
+                    .Select(r => new PdfRectangle(r.Left - 0.5, r.Bottom - 0.5, r.Right + 0.5, r.Top + 0.5)).ToList();
+                return hits.Count > 0 ? RedactAreas(page, hits, options) : null;
+            });
+            if (result != null) total.Add(result);
         }
 
         // the same text outside the page content: notes, form values and the texts of the tags
@@ -245,9 +299,14 @@ public static class PdfRedactor
     /// Applies all Redact annotations of the document and removes them. The /OverlayText of an annotation takes
     /// precedence over <see cref="RedactionOptions.OverlayText"/>; all other settings come from <paramref name="options"/>.
     /// </summary>
+    /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
+    /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page keeps its Redact annotations, and it and
+    /// the pages after it are not redacted.</exception>
     public static RedactionResult ApplyRedactions(PdfDocument document, RedactionOptions? options = null)
     {
+        ArgumentNullException.ThrowIfNull(document);
         options ??= new RedactionOptions();
+        options.Validate();
         var total = new RedactionResult();
         foreach (var page in document.Pages)
         {
@@ -269,9 +328,26 @@ public static class PdfRedactor
                 else areas.Add((mark.Rect, overlay));
                 page.RemoveAnnotation(mark);
             }
-            // one pass per overlay text, so every mark keeps its own text
-            foreach (var group in areas.GroupBy(a => a.Overlay))
-                total.Add(Redact(page, group.Select(a => a.Area).ToList(), options.WithOverlayText(group.Key)));
+            try
+            {
+                // one pass per overlay text, so every mark keeps its own text; all of them within the time limit of the page
+                total.Add(Limited(page, options, () =>
+                {
+                    var result = new RedactionResult();
+                    foreach (var group in areas.GroupBy(a => a.Overlay))
+                    {
+                        var list = group.Select(a => a.Area).Where(a => a.Width > 0 && a.Height > 0).ToList();
+                        if (list.Count > 0) result.Add(RedactAreas(page, list, options.WithOverlayText(group.Key)));
+                    }
+                    return result;
+                }));
+            }
+            catch (PdfException)
+            {
+                // the page is not redacted (or only by some of its marks): the marks stay, so that it can be redacted again
+                foreach (var mark in marks) page.AddAnnotation(mark.Dictionary);
+                throw;
+            }
         }
         return total;
     }
@@ -340,6 +416,10 @@ internal sealed class ContentRedactor
     // more (only contrived documents get there: real ones need a few dozen)
     private const int MaxBoxesPerQuestion = 4096;
 
+    // a copy of a form counts as this many glyphs against RedactionOptions.MaxGlyphs (about the memory it takes)
+    private const int GlyphsPerCopy = 10;
+
+    private readonly PdfPage _page;
     private readonly PdfDocument _document;
     private readonly AreaTree _areas;
     private readonly RedactionOptions _options;
@@ -347,12 +427,26 @@ internal sealed class ContentRedactor
     private readonly Dictionary<PdfDictionary, FontDecoder> _decoders = new(ReferenceEqualityComparer.Instance);
     private readonly PdfObjectSerializer _serializer = new();
 
-    public ContentRedactor(PdfDocument document, AreaTree areas, RedactionOptions options, RedactionResult result)
+    // the glyphs shown so far (forms counted each time they are drawn, copies of forms as GlyphsPerCopy), and the most
+    // the options allow
+    private long _shown;
+    private readonly long _maxGlyphs;
+
+    public ContentRedactor(PdfPage page, AreaTree areas, RedactionOptions options, RedactionResult result)
     {
-        _document = document;
+        _page = page;
+        _document = page.Document;
         _areas = areas;
         _options = options;
         _result = result;
+        _maxGlyphs = options.MaxGlyphs ?? long.MaxValue;
+    }
+
+    /// <summary>Counts glyphs (or their equivalent) against <see cref="RedactionOptions.MaxGlyphs"/>.</summary>
+    private void Count(int glyphs)
+    {
+        if ((_shown += glyphs) > _maxGlyphs)
+            throw TextWork.TooManyGlyphs(_page, _maxGlyphs, "RedactionOptions.MaxGlyphs", ", counting each copy of a form that redaction makes as ten");
     }
 
     /// <summary>The <c>/StructParents</c> key of the content being rewritten, to which its MCIDs refer; null if none.</summary>
@@ -407,6 +501,8 @@ internal sealed class ContentRedactor
 
         foreach (var op in ContentParser.Parse(content))
         {
+            // forms drawn again and again make the work of a page grow without the file growing
+            WorkLimit.Check();
             Note();
             var o = op.Operands;
             switch (op.Operator)
@@ -606,6 +702,8 @@ internal sealed class ContentRedactor
             int pos = 0;
             foreach (var glyph in decoder.Decode(str.Bytes))
             {
+                Count(1);
+                WorkLimit.Check();
                 double tx = (glyph.Width * gs.FontSize + gs.CharSpacing + (glyph.IsSingleByteSpace ? gs.WordSpacing : 0)) * gs.HorizontalScale;
                 bool remove = IsGlyphRedacted(glyph, gs, tm, tx);
                 int length = Math.Min(glyph.Length, str.Bytes.Length - pos);
@@ -752,6 +850,7 @@ internal sealed class ContentRedactor
             StructKey = outerKey;
         }
         if (Removed == before) return name;
+        Count(GlyphsPerCopy);
         // the original stays in the file as long as the structure refers to it
         NoteReplaced(name, xobject, resources);
         copy.SetBytes(content, compress: true);
@@ -768,15 +867,21 @@ internal sealed class ContentRedactor
         if (xobject.Get(PdfName.Get("StructParent")) is PdfNumber key) TouchedObjects.Add(key.IntValue);
     }
 
-    private static PdfName AddXObject(PdfDictionary resources, PdfReference reference)
+    // per resource dictionary, the number after which the next free name is looked for: a form drawn at many places
+    // gets many copies, and looking from 1 each time would take time with the square of their number
+    private readonly Dictionary<PdfDictionary, int> _lastName = new(ReferenceEqualityComparer.Instance);
+
+    private PdfName AddXObject(PdfDictionary resources, PdfReference reference)
     {
         var xobjects = resources.GetDictionary(PdfName.XObject);
         if (xobjects == null) resources[PdfName.XObject] = xobjects = new PdfDictionary();
-        for (int i = 1; ; i++)
+        _lastName.TryGetValue(xobjects, out int last);
+        for (int i = last + 1; ; i++)
         {
             var name = PdfName.Get("Rd" + i);
             if (xobjects.ContainsKey(name)) continue;
             xobjects[name] = reference;
+            _lastName[xobjects] = i;
             return name;
         }
     }

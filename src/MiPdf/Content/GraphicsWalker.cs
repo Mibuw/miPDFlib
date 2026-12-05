@@ -34,6 +34,7 @@ internal sealed class GraphicsWalker
 
         foreach (var op in ContentParser.Parse(content))
         {
+            WorkLimit.Check();
             var o = op.Operands;
             switch (op.Operator)
             {

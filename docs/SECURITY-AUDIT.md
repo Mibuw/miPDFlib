@@ -13,7 +13,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
-| High | 6 | 6 | 0 |
+| High | 7 | 7 | 0 |
 | Medium | 8 | 8 | 0 |
 | Low | 4 | 4 | 0 |
 | Informational | 2 | 2 | 0 |
@@ -81,6 +81,7 @@ random mutation finds.
 | F-18 | Low | The address check for network requests missed IPv6 transition addresses | **Fixed** (next release) |
 | F-19 | Info | Attachment file names were returned as the document states them | **Fixed** (next release) |
 | F-20 | Info | Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception | **Fixed** (next release) |
+| F-21 | High (7.5) | Reading the text of a page had no limit on time and memory (found by the fuzzer after the audit) | **Fixed** (next release) |
 
 ### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
@@ -365,6 +366,25 @@ the option was selected. No security impact was found. **Fix:** `AddLink` percen
 ASCII as UTF-8 (`ä` becomes `%C3%A4`), as browsers do. Text with a lone surrogate is stored with U+FFFD in its place,
 and the option can be selected. Regression tests cover both.
 
+### F-21 · Reading the text of a page had no limit on time and memory (fixed, next release)
+
+**CWE-400** · text extraction, lines, words, letters, search, layout analysis and its exports, free space, redaction
+
+Found by the nightly fuzzer of S-04 after the audit. Text extraction keeps every glyph of a page in memory, and a form
+drawn again and again shows its glyphs each time: forms that draw each other ten times over, seven levels deep, show a
+hundred million glyphs from a file of 2 KB, and every text operation ran out of memory. Forms of lines kept the same
+operations busy for minutes without showing a single glyph. The layout analysis kept every path of a page to find
+its rules (3 GB for a page of 1 KB), and redaction made a copy of a form for every place it was redacted at. F-04
+had noted that text extraction had no time limit. **Fix:** two limits per page, as for rendering:
+`TextExtractionOptions.Timeout` (default 60 seconds) and `TextExtractionOptions.MaxGlyphs` (default 1,000,000 glyphs,
+forms counted each time they are drawn; the densest ordinary pages show some ten thousand), and the same in
+`RedactionOptions`, where each copy of a form counts as ten glyphs. `FindText` and `FindFreeSpaces` use the defaults.
+A page beyond them is given up with a `PdfException`; a page given up by redaction is not redacted. The analysis of
+what can be seen keeps at most four times `MaxGlyphs` painted areas, the layout analysis looks at the paths as they
+are painted and takes at most 100,000 rules, and the free-space search keeps 100,000 shapes one by one and counts the
+rest as one occupied area. Regression tests give such pages up within seconds; on 173 corpus documents text, letters,
+Markdown, rules, free space and redaction give the same result as before.
+
 ## Supply chain and project
 
 | ID | Observation | Status |
@@ -426,7 +446,7 @@ public API, and private vulnerability reporting.
 ## Protecting an application until all findings are fixed
 
 - Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**; until the
-  release that fixes F-09 and F-10, rendering needs that too.
+  release that fixes F-09, F-10 and F-21, rendering, text extraction and redaction need that too.
 - Until then, set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10); from that release on, a page
   may take 60 seconds and 1 GiB by default.
 - Changes after signing that remain permitted – form filling, comments – can still change what a viewer shows;
@@ -450,4 +470,5 @@ public API, and private vulnerability reporting.
 | 4 December 2026 | F-09 and F-10 fixed for the next release; rendering has a time limit of 60 seconds and a memory limit of 1 GiB per page by default |
 | 5 December 2026 | F-12 and F-13 fixed for the next release; active content from pdfmark is removed by default, `VisibleTextOnly` leaves out text a reader cannot see |
 | 5 December 2026 | F-15 to F-20 fixed for the next release; new `HasWeakAlgorithm`, `RemoveActiveContent` and `SafeFileName`, messages escape control characters |
+| 5 December 2026 | F-21, found by the fuzzer, fixed for the next release; text extraction, layout analysis, search and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by default |
 | 5 December 2026 | S-01 to S-05 fixed: actions pinned by SHA, read-only tokens, current test packages, CodeQL, Scorecard and nightly fuzzing, web API sample with API key and time limit; six problems found by the fuzzer, a slow check of visible text and slow redaction with many matches fixed for the next release |

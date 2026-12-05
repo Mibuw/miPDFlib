@@ -94,6 +94,10 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | With positions | `LocationTextExtractionStrategy` / `IEventListener` | `ExtractText(out TextLineCollection)` | `PdfTextExtractor.ExtractLines(page)` / `ExtractWords(page)` |
 | Search | `RegexBasedLocationExtractionStrategy` | `loadedDoc.FindText(..)` | `page.FindText("..")` |
 
+Every page has a time limit and a glyph limit while its text is read (`TextExtractionOptions.Timeout` and
+`MaxGlyphs`, defaults 60 seconds and 1,000,000 glyphs): a page beyond them throws a `PdfException` – see
+[Limits for untrusted documents](guide/text-extraction.md#limits-for-untrusted-documents).
+
 ## Redaction
 
 | Task | iText (pdfSweep add-on) | Syncfusion | miPDFlib |
