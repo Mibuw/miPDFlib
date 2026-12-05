@@ -17,6 +17,7 @@ namespace MiPdf.Tests.Security;
 /// <see cref="PdfException"/> from public entry points, a loop that never ended and work that grew with the square of the
 /// text or of the matches to redact.
 /// </summary>
+[Collection(SerialTests.Name)]
 public class FuzzFindingsTests
 {
     [Fact]

@@ -14,6 +14,7 @@ namespace MiPdf.Tests.Security;
 /// the search for free space keep. A form drawn again and again – by forms that draw each other – makes the work of a
 /// page grow without the file growing.
 /// </summary>
+[Collection(SerialTests.Name)]
 public class AuditTextLimitTests
 {
     private static readonly PdfRectangle Area = new(0, 0, 600, 800);
