@@ -76,8 +76,16 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 
 - Security audit (December 2026) against OWASP ASVS 5.0 and the published attacks on PDF processing and PDF
   signatures: every finding and its status in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
-- Regression tests with crafted attack files (`tests/MiPdf.Tests/Security/HardeningTests.cs`) and a deterministic
-  mutation fuzz test run in CI.
+- Regression tests with crafted attack files (`tests/MiPdf.Tests/Security`) and a deterministic mutation fuzz test run
+  in CI.
+- Nightly fuzzing ([tests/MiPdf.Fuzz](tests/MiPdf.Fuzz/README.md)): 40,000 new mutants of synthetic seed documents
+  every night – with images for every image codec, a TrueType font and PostScript programs – each run through about
+  40 operations; a crash, a hang or an exception other than `PdfException` fails the run. Its log names no failing
+  document.
+- Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
+- Supply chain: actions in the workflows pinned by commit SHA, tokens with read access unless a job needs more,
+  Dependabot for NuGet packages, actions and the sample's Docker images, packages published to nuget.org with Trusted
+  Publishing (no stored API key).
 - Additional local fuzzing: about 170,000 mutated documents (bytes, stream contents and dictionary entries changed;
   about 35 operations on each, from opening to rendering, signature validation, saving and redacting). What they
   found is fixed in 1.5.3; the last 30,000 of them ran without crashes, hangs or exceptions other than

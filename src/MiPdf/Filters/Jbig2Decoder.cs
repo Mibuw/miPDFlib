@@ -18,13 +18,14 @@ internal static class Jbig2Decoder
     {
         var page = DecodePage(data, globals);
         int w = width > 0 ? width : page.Width, h = height > 0 ? height : page.Height;
-        int rowBytes = (w + 7) / 8;
-        PdfLimits.Current.CheckDecodedSize((long)rowBytes * h);
-        var result = new byte[(long)rowBytes * h];
+        long rowBytes = ((long)w + 7) / 8; // the width of the image dictionary can be up to int.MaxValue
+        PdfLimits.Current.CheckDecodedSize(rowBytes * h);
+        var result = new byte[rowBytes * h];
         Array.Fill(result, (byte)0xFF);
         for (int y = 0; y < Math.Min(h, page.Height); y++)
         {
-            int row = y * page.Width, outRow = y * rowBytes;
+            int row = y * page.Width;
+            long outRow = y * rowBytes;
             for (int x = 0; x < Math.Min(w, page.Width); x++)
                 if (page.Pixels[row + x] != 0)
                     result[outRow + (x >> 3)] &= (byte)~(0x80 >> (x & 7));

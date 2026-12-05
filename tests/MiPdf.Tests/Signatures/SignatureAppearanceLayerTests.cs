@@ -148,7 +148,7 @@ public class SignatureAppearanceLayerTests : IClassFixture<TestPki>
                 }
             }
             Visit(doc.Trailer);
-            Assert.Empty(doc.Store.FileEntries().Select(e => e.Number).Where(n => !reached.Contains(n)));
+            Assert.All(doc.Store.FileEntries(), e => Assert.Contains(e.Number, reached));
         }
     }
 

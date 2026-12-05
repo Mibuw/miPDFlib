@@ -4,7 +4,12 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # The workflows pin actions by commit SHA with the version as a comment; Dependabot updates both.
   - package-ecosystem: github-actions
     directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /samples/MiPdf.WebApi
     schedule:
       interval: monthly

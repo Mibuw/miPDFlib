@@ -2,6 +2,7 @@
 // Run: dotnet run --project samples/MiPdf.WebApi   (or with Docker, see README.md)
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using MiPdf;
 using MiPdf.Fonts;
 using MiPdf.Graphics;
@@ -10,80 +11,137 @@ using MiPdf.Signatures;
 
 var builder = WebApplication.CreateBuilder(args);
 const long MaxUploadSize = 20 * 1024 * 1024;
+const int MaxInvoiceItems = 1000;
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = MaxUploadSize);
 
 var app = builder.Build();
+
+// /sign signs with the server's certificate, so only callers that know the API key (header X-Api-Key) may use it.
+// Without a key it is open, which is acceptable only with the self-signed demo certificate.
+var apiKey = app.Configuration["Api:Key"];
+if (string.IsNullOrEmpty(apiKey))
+{
+    if (!string.IsNullOrEmpty(app.Configuration["Signing:PfxPath"]))
+        throw new InvalidOperationException("Signing:PfxPath is set but Api:Key is not: /sign would sign documents for anyone.");
+    app.Logger.LogWarning("Api:Key is not set – /sign is open to everyone (demo certificate only).");
+}
+
 var signer = CreateSigner(app.Configuration, app.Logger);
 var timestampUrl = app.Configuration["Signing:TimestampUrl"];
 ITimestampClient? tsa = string.IsNullOrEmpty(timestampUrl) ? null : new HttpTimestampClient(timestampUrl);
+var apiKeyHash = SHA256.HashData(Encoding.UTF8.GetBytes(apiKey ?? ""));
+app.Use(async (context, next) =>
+{
+    // checked before the upload is read
+    if (context.Request.Path.StartsWithSegments("/sign") && !string.IsNullOrEmpty(apiKey) &&
+        !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(context.Request.Headers["X-Api-Key"].ToString())), apiKeyHash))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next(context);
+});
+
+// Processing time and parallelism: at most one document per processor is processed at a time, and a request gets
+// an answer after the time limit at the latest (Processing:TimeLimitSeconds, default 30). The library cannot cancel
+// signing or validation, so the work goes on after the time limit; its slot stays taken until it has ended, so that
+// documents built to take long cannot pile up. For untrusted documents, prefer a separate worker process with a time
+// and memory limit that can be ended (see SECURITY.md).
+var slots = new SemaphoreSlim(Environment.ProcessorCount);
+var timeLimit = TimeSpan.FromSeconds(app.Configuration.GetValue("Processing:TimeLimitSeconds", 30));
+
+async Task<IResult> Process(Func<IResult> work, CancellationToken aborted)
+{
+    if (!await slots.WaitAsync(TimeSpan.FromSeconds(10), aborted)) return Results.Problem("The server is busy.", statusCode: 503);
+    var task = Task.Run(() =>
+    {
+        try { return work(); }
+        finally { slots.Release(); }
+    });
+    try
+    {
+        return await task.WaitAsync(timeLimit, aborted);
+    }
+    catch (TimeoutException)
+    {
+        return Results.Problem($"Processing took longer than {timeLimit.TotalSeconds:0} s.", statusCode: 503);
+    }
+}
 
 app.MapGet("/", () => Results.Text(
     "miPDFlib web API sample\n" +
     "POST /invoices  JSON invoice -> PDF\n" +
-    "POST /sign      multipart file -> signed PDF (PAdES)\n" +
+    "POST /sign      multipart file -> signed PDF (PAdES), header X-Api-Key\n" +
     "POST /validate  multipart file -> signature report (JSON)\n"));
 
 // JSON -> invoice PDF
-app.MapPost("/invoices", (InvoiceRequest invoice) =>
+app.MapPost("/invoices", (InvoiceRequest invoice, CancellationToken aborted) =>
 {
-    if (invoice.Items is not { Count: > 0 }) return Results.BadRequest("The invoice needs at least one item.");
-    return Results.File(CreateInvoice(invoice), "application/pdf", $"invoice-{invoice.Number}.pdf");
+    if (invoice.Items is not { Count: > 0 }) return Task.FromResult(Results.BadRequest("The invoice needs at least one item."));
+    if (invoice.Items.Count > MaxInvoiceItems) return Task.FromResult(Results.BadRequest($"At most {MaxInvoiceItems} items."));
+    return Process(() => Results.File(CreateInvoice(invoice), "application/pdf", $"invoice-{invoice.Number}.pdf"), aborted);
 });
 
 // uploaded PDF -> signed PDF
-app.MapPost("/sign", async (IFormFile file, string? reason) =>
+app.MapPost("/sign", async (IFormFile file, string? reason, CancellationToken aborted) =>
 {
     var pdf = await ReadUpload(file);
-    try
+    return await Process(() =>
     {
-        var result = PdfSigner.SignDetailed(pdf, signer, new PdfSignatureOptions
+        try
         {
-            Reason = reason ?? "Approved",
-            TimestampClient = tsa,
-            TimestampOptional = true,             // sign without time-stamp (B-B) if the TSA is unreachable
-        });
-        return Results.File(result.Pdf, "application/pdf", "signed-" + Path.GetFileName(file.FileName));
-    }
-    catch (PdfException ex)
-    {
-        return Results.BadRequest(ex.Message);    // damaged or encrypted document, already signed field, ...
-    }
+            var result = PdfSigner.SignDetailed(pdf, signer, new PdfSignatureOptions
+            {
+                Reason = reason ?? "Approved",
+                TimestampClient = tsa,
+                TimestampOptional = true,         // sign without time-stamp (B-B) if the TSA is unreachable
+            });
+            return Results.File(result.Pdf, "application/pdf", "signed-" + Path.GetFileName(file.FileName));
+        }
+        catch (PdfException ex)
+        {
+            return Results.BadRequest(ex.Message); // damaged or encrypted document, already signed field, ...
+        }
+    }, aborted);
 }).DisableAntiforgery();
 
 // uploaded PDF -> signature report
-app.MapPost("/validate", async (IFormFile file) =>
+app.MapPost("/validate", async (IFormFile file, CancellationToken aborted) =>
 {
     var pdf = await ReadUpload(file);
-    try
+    return await Process(() =>
     {
-        // the certificate chains are checked against the trust store of the machine; nothing is downloaded for the
-        // certificates of an upload (RevocationMode.Online would fetch revocation data from public addresses only)
-        var options = new SignatureValidationOptions { CheckCertificateChain = true };
-        return Results.Ok(PdfSignatureValidator.Validate(pdf, options).Select(r => new
+        try
         {
-            r.FieldName,
-            r.SignerName,
-            r.IsIntegrityValid,
-            r.IsCertificateTrusted,
-            r.ValidationTime,                     // the time the chain was checked at: now, or proven by a trusted time-stamp
-            r.CoversWholeDocument,
-            r.HasDisallowedChanges,
-            ChangesAfterSigning = r.ChangesAfterSigning.Select(c => c.ToString()),
-            Level = r.Level?.ToString(),
-            r.SigningTime,                        // claimed by the signer, not proven
-            r.TimestampTime,
-            r.IsTimestampTrusted,
-            r.DigestAlgorithm,                    // e.g. "SHA-256"
-            r.SignatureAlgorithm,                 // e.g. "RSA", "ECDSA"
-            r.KeySize,
-            r.HasWeakAlgorithm,                   // SHA-1, MD5 or a key that is too short, in the signature or its time-stamp
-            r.Errors,                             // control characters from the document are escaped
-        }));
-    }
-    catch (PdfException ex)
-    {
-        return Results.BadRequest(ex.Message);
-    }
+            // the certificate chains are checked against the trust store of the machine; nothing is downloaded for the
+            // certificates of an upload (RevocationMode.Online would fetch revocation data from public addresses only)
+            var options = new SignatureValidationOptions { CheckCertificateChain = true };
+            return Results.Ok(PdfSignatureValidator.Validate(pdf, options).Select(r => new
+            {
+                r.FieldName,
+                r.SignerName,
+                r.IsIntegrityValid,
+                r.IsCertificateTrusted,
+                r.ValidationTime,                 // the time the chain was checked at: now, or proven by a trusted time-stamp
+                r.CoversWholeDocument,
+                r.HasDisallowedChanges,
+                ChangesAfterSigning = r.ChangesAfterSigning.Select(c => c.ToString()).ToList(),
+                Level = r.Level?.ToString(),
+                r.SigningTime,                    // claimed by the signer, not proven
+                r.TimestampTime,
+                r.IsTimestampTrusted,
+                r.DigestAlgorithm,                // e.g. "SHA-256"
+                r.SignatureAlgorithm,             // e.g. "RSA", "ECDSA"
+                r.KeySize,
+                r.HasWeakAlgorithm,               // SHA-1, MD5 or a key that is too short, in the signature or its time-stamp
+                r.Errors,                         // control characters from the document are escaped
+            }).ToList());
+        }
+        catch (PdfException ex)
+        {
+            return Results.BadRequest(ex.Message);
+        }
+    }, aborted);
 }).DisableAntiforgery();
 
 app.Run();

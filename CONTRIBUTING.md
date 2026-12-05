@@ -62,6 +62,8 @@ code is yours to contribute. This keeps the licensing of the project clear for a
 - Test documents are generated in the test code. Small binary fixtures may be added to `tests/MiPdf.Tests/Resources`
   if they are synthetic and free of confidential or personal data.
 - Signature tests use the test PKI in the test project; never commit real certificates or private keys.
+- Changes to parsing, decoding, text extraction or rendering: run the fuzzer for some thousand mutants
+  ([tests/MiPdf.Fuzz](tests/MiPdf.Fuzz/README.md)); it also runs every night.
 
 ## Documentation
 

@@ -1,0 +1,46 @@
+name: Fuzz
+
+# Every night another range of mutants of the seed documents in tests/MiPdf.Fuzz/seeds runs through about 40
+# operations, from opening to rendering, signature validation, saving and redacting. A crash, a hang or an exception
+# other than PdfException fails the run. The log of this public repository names only the number of findings and the
+# range of mutants, not the documents: they would be ready-made attacks until the fix is released. Run the range
+# locally with the same commit to get them (tests/MiPdf.Fuzz/README.md).
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      first:
+        description: First mutant (empty for the range of the day)
+        required: false
+      count:
+        description: Number of mutants
+        required: false
+        default: '40000'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet build tests/MiPdf.Fuzz -c Release
+      - name: Fuzz
+        env:
+          FIRST: ${{ inputs.first }}
+          COUNT: ${{ inputs.count || '40000' }}
+        run: |
+          case "$FIRST$COUNT" in *[!0-9]*) echo "first and count must be numbers"; exit 2 ;; esac
+          # the range of the day: days since 1970 times the count
+          [ -n "$FIRST" ] || FIRST=$(( $(date -u +%s) / 86400 * COUNT ))
+          dotnet tests/MiPdf.Fuzz/bin/Release/net8.0/MiPdf.Fuzz.dll run --first "$FIRST" --count "$COUNT" --summary-only

@@ -356,7 +356,8 @@ internal sealed partial class PsInterpreter
     private void HandleError(string name, PsObject command)
     {
         Ops.RestoreAfterError();
-        if (name == "stackoverflow") Ops.Clear();
+        // a full operand stack leaves no room for the command of the error: cleared as for a stackoverflow
+        if (name == "stackoverflow" || Ops.Count >= Ops.Max) Ops.Clear();
         if (name == "execstackoverflow")
         {
             // keep the stopped and job frames, drop the rest above the innermost one
@@ -701,6 +702,9 @@ internal sealed class OperandStack
     public OperandStack(int max) => _max = max;
 
     public int Count => _count;
+
+    /// <summary>The most elements the stack can hold.</summary>
+    public int Max => _max;
 
     /// <summary>Element <paramref name="index"/> from the bottom.</summary>
     public PsObject this[int index] => _items[index];

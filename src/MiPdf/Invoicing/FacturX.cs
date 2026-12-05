@@ -105,6 +105,7 @@ public static partial class FacturX
         int start = text.IndexOf(":ConformanceLevel>", StringComparison.Ordinal);
         if (start < 0 || !text.Contains(NamespaceUri, StringComparison.Ordinal)) return null;
         int end = text.IndexOf('<', start);
+        if (end < 0) return null;
         string level = text[(start + 18)..end].Trim();
         foreach (var profile in Enum.GetValues<FacturXProfile>())
             if (ConformanceLevel(profile) == level) return profile;

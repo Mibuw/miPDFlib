@@ -3,8 +3,8 @@
 ## Unreleased
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
-conversion (F-12), text for language models (F-13), and F-15 to F-20 – all findings of the audit are fixed with this
-release. Rendering now has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises
+conversion (F-12), text for language models (F-13), F-15 to F-20, and the supply chain (S-01 to S-05) – all findings
+of the audit are fixed with this release. Rendering now has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises
 a `PdfException`. Active content that a PostScript program creates with pdfmark is removed by default, signature
 validation reports weak algorithms, and messages escape control characters (see "Changed").
 
@@ -73,6 +73,27 @@ validation reports weak algorithms, and messages escape control characters (see 
 - Attachment file names could contain directories and direction characters; use `SafeFileName` to save them (F-19).
 - Non-ASCII characters in link URIs became `?`; a lone surrogate in an option of a combo or list box raised an
   `ArgumentException` (F-20).
+- Text search, line extraction and layout analysis threw an `OverflowException` for text whose matrix overflows to
+  infinity (found by the new fuzzer).
+- The PostScript converter threw an internal exception type instead of a `PostScriptException` when an error occurred
+  while the operand stack was full (found by the new fuzzer).
+- A JBIG2 image with a width close to the largest integer threw an `OverflowException` instead of the `PdfException`
+  of the size limit (found by the new fuzzer).
+- A damaged object stream that declares billions of objects ran out of memory when the cross-reference table was
+  rebuilt (found by the new fuzzer).
+- `FacturX.GetProfile` threw an `ArgumentOutOfRangeException` for XMP metadata that ends within the conformance level
+  (found by the new fuzzer).
+- A PostScript arc of a huge angle never finished or made millions of curves; it is drawn with at most two turns
+  (found by the new fuzzer).
+- Redaction compared every glyph, path and image of a page with every area to redact, so text with many matches took
+  minutes to redact (found by the new fuzzer). The result is the same as before.
+
+### Project
+
+- Supply chain (S-01 to S-05 of the audit): the actions of the workflows are pinned by commit SHA, tokens have read
+  access unless a job needs more, the test project uses current packages without known advisories, CodeQL analyzes
+  every change, OpenSSF Scorecard checks the repository, and a fuzzer (`tests/MiPdf.Fuzz`) runs 40,000 new mutated
+  documents every night. The web API sample requires an API key for `/sign` and limits parallelism and response time.
 
 ## 1.7.2
 

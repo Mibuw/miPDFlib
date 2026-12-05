@@ -123,7 +123,8 @@ public static class PdfRedactor
         page.Document.MarkRedacted();
 
         var resources = page.Resources;
-        var redactor = new ContentRedactor(page.Document, list, options, result)
+        var tree = new AreaTree(list);
+        var redactor = new ContentRedactor(page.Document, tree, options, result)
         {
             StructKey = page.Dictionary.Get(PdfName.Get("StructParents")) is PdfNumber key ? key.IntValue : null,
         };
@@ -133,7 +134,13 @@ public static class PdfRedactor
         var removed = new HashSet<int>(redactor.RemovedObjects);
         var touchedObjects = new HashSet<int>(redactor.TouchedObjects);
         if (options.RemoveAnnotations)
-            RemoveAnnotations(page, a => list.Any(area => Intersects(area, a.Rect)), result, removed, touchedObjects);
+        {
+            RemoveAnnotations(page, a =>
+            {
+                int budget = 4096; // beyond it the annotation is removed: only contrived documents get there
+                return tree.Any(a.Rect, static (r, area) => Intersects(area, r), static (_, _) => true, ref budget) || budget < 0;
+            }, result, removed, touchedObjects);
+        }
         // the logical structure keeps texts of the content (alternate and replacement texts) and references to objects
         StructureRedactor.Redact(page.Document, redactor.TouchedContent, touchedObjects, removed, null, result);
 
@@ -329,14 +336,18 @@ public static class PdfRedactor
 /// <summary>Rewrites a content stream without the content inside the redacted areas.</summary>
 internal sealed class ContentRedactor
 {
+    // at most this many boxes of the tree are looked at for one question; beyond it the answer is the one that removes
+    // more (only contrived documents get there: real ones need a few dozen)
+    private const int MaxBoxesPerQuestion = 4096;
+
     private readonly PdfDocument _document;
-    private readonly List<PdfRectangle> _areas;
+    private readonly AreaTree _areas;
     private readonly RedactionOptions _options;
     private readonly RedactionResult _result;
     private readonly Dictionary<PdfDictionary, FontDecoder> _decoders = new(ReferenceEqualityComparer.Instance);
     private readonly PdfObjectSerializer _serializer = new();
 
-    public ContentRedactor(PdfDocument document, List<PdfRectangle> areas, RedactionOptions options, RedactionResult result)
+    public ContentRedactor(PdfDocument document, AreaTree areas, RedactionOptions options, RedactionResult result)
     {
         _document = document;
         _areas = areas;
@@ -654,18 +665,25 @@ internal sealed class ContentRedactor
         };
         var box = Bounds(corners);
         double area = box.Width * box.Height;
+        int budget = MaxBoxesPerQuestion;
+        bool found;
         if (area <= 1e-9)
         {
-            var (cx, cy) = (box.Left + box.Width / 2, box.Bottom + box.Height / 2);
-            return _areas.Any(a => cx >= a.Left && cx <= a.Right && cy >= a.Bottom && cy <= a.Top);
+            var center = new PdfRectangle(box.Left + box.Width / 2, box.Bottom + box.Height / 2, box.Left + box.Width / 2, box.Bottom + box.Height / 2);
+            found = _areas.Any(center, static (c, a) => AreaTree.Touches(a, c), static (_, _) => true, ref budget);
         }
-        foreach (var a in _areas)
+        else
         {
-            double ix = Math.Min(a.Right, box.Right) - Math.Max(a.Left, box.Left);
-            double iy = Math.Min(a.Top, box.Top) - Math.Max(a.Bottom, box.Bottom);
-            if (ix > 0 && iy > 0 && ix * iy >= area * _options.GlyphOverlapThreshold) return true;
+            found = _areas.Any((box, need: area * _options.GlyphOverlapThreshold),
+                static (s, a) => PdfRedactor.Intersects(a, s.box),
+                static (s, a) =>
+                {
+                    double ix = Math.Min(a.Right, s.box.Right) - Math.Max(a.Left, s.box.Left);
+                    double iy = Math.Min(a.Top, s.box.Top) - Math.Max(a.Bottom, s.box.Bottom);
+                    return ix > 0 && iy > 0 && ix * iy >= s.need;
+                }, ref budget);
         }
-        return false;
+        return found || budget < 0;
     }
 
     private FontDecoder? GetDecoder(PdfDictionary? font)
@@ -802,7 +820,7 @@ internal sealed class ContentRedactor
         bool invertedMask = mask && image.GetArray(PdfName.Decode) is { Count: >= 2 } d && d.GetDouble(0) == 1;
         byte maskFill = (byte)(invertedMask ? 0x00 : 0xFF); // stencil masks: make the area unpainted
         bool cmyk = components == 4;
-        foreach (var area in _areas)
+        foreach (var area in _areas.Touching(UnitSquare(ctm)))
         {
             var pts = new[] { inverse.Transform(area.Left, area.Bottom), inverse.Transform(area.Right, area.Bottom), inverse.Transform(area.Left, area.Top), inverse.Transform(area.Right, area.Top) };
             double u0 = pts.Min(p => p.X), u1 = pts.Max(p => p.X), v0 = pts.Min(p => p.Y), v1 = pts.Max(p => p.Y);
@@ -874,14 +892,16 @@ internal sealed class ContentRedactor
 
     private Coverage Covered(PdfRectangle box)
     {
-        bool any = false;
-        foreach (var a in _areas)
-        {
-            if (box.Left >= a.Left - 0.01 && box.Right <= a.Right + 0.01 && box.Bottom >= a.Bottom - 0.01 && box.Top <= a.Top + 0.01) return Coverage.Full;
-            if (PdfRedactor.Intersects(a, box) || (box.Width == 0 || box.Height == 0) && box.Left <= a.Right && box.Right >= a.Left && box.Bottom <= a.Top && box.Top >= a.Bottom)
-                any = true;
-        }
-        return any ? Coverage.Partial : Coverage.None;
+        // an area that holds the box: only nodes that hold it can contain one
+        int budget = MaxBoxesPerQuestion;
+        if (_areas.Any(box, static (b, a) => Holds(a, b), static (_, _) => true, ref budget) || budget < 0) return Coverage.Full;
+        budget = MaxBoxesPerQuestion;
+        bool any = _areas.Any(box, static (b, a) => AreaTree.Touches(a, b),
+            static (b, a) => PdfRedactor.Intersects(a, b) || (b.Width == 0 || b.Height == 0) && AreaTree.Touches(a, b), ref budget);
+        return any || budget < 0 ? Coverage.Partial : Coverage.None;
+
+        static bool Holds(PdfRectangle a, PdfRectangle b) =>
+            b.Left >= a.Left - 0.01 && b.Right <= a.Right + 0.01 && b.Bottom >= a.Bottom - 0.01 && b.Top <= a.Top + 0.01;
     }
 
     private static PdfRectangle UnitSquare(Matrix ctm) =>

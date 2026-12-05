@@ -459,8 +459,10 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         int n = stream.GetInt(PdfName.N);
         int first = stream.GetInt(PdfName.First);
         var lexer = new PdfLexer(data, 0, Math.Min(first, data.Length));
-        var numbers = new List<int>(n);
-        var offsets = new List<int>(n);
+        // N comes from the document: every pair takes at least four bytes of the stream
+        int capacity = Math.Clamp(n, 0, data.Length / 4 + 1);
+        var numbers = new List<int>(capacity);
+        var offsets = new List<int>(capacity);
         for (int i = 0; i < n; i++)
         {
             if (!lexer.Next() || lexer.Kind != TokenKind.Integer) break;

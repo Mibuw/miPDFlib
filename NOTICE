@@ -48,8 +48,9 @@ uses the polynomial coefficients of pdf.js (src/core/colorspace.js), and the sta
   Unless required by applicable law or agreed to in writing, software distributed under the License is
   distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
-The JBIG2 test streams (tests/MiPdf.Tests/Resources/jbig2-fixtures.txt, test files only, not part of the
-packages) are taken from SerenityOS (Tests/LibGfx/test-inputs/jbig2), https://github.com/SerenityOS/serenity:
+The JBIG2 test streams (tests/MiPdf.Tests/Resources/jbig2-fixtures.txt and the fuzzing seeds
+tests/MiPdf.Fuzz/seeds/image-jbig2-*.pdf made from them, test files only, not part of the packages) are taken from
+SerenityOS (Tests/LibGfx/test-inputs/jbig2), https://github.com/SerenityOS/serenity:
 
   Copyright (c) 2018-2026, the SerenityOS developers.
   All rights reserved.

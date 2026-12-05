@@ -17,7 +17,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 | Medium | 8 | 8 | 0 |
 | Low | 4 | 4 | 0 |
 | Informational | 2 | 2 | 0 |
-| Supply chain | 5 | 0 | 5 |
+| Supply chain | 5 | 5 | 0 |
 
 "Fixed" means fixed in the source and covered by a regression test; the version that ships the fix is named in the
 table. For open findings this page describes what is affected and how to protect an application until the fix is
@@ -369,11 +369,41 @@ and the option can be selected. Regression tests cover both.
 
 | ID | Observation | Status |
 |---|---|---|
-| S-01 | GitHub Actions are pinned by tag, not by commit SHA – also in the release workflow (which publishes to NuGet) and the CLA workflow | Open |
-| S-02 | The CI workflow does not restrict the permissions of its token | Open |
-| S-03 | The test project pulls old packages with known advisories through an old test framework (not part of the published packages) | Open |
-| S-04 | No static analysis (CodeQL) and no continuous fuzzing in CI | Open |
-| S-05 | The web API sample signs uploads without authentication and has no processing time limit | Open |
+| S-01 | GitHub Actions are pinned by tag, not by commit SHA – also in the release workflow (which publishes to NuGet) and the CLA workflow | **Fixed** |
+| S-02 | The CI workflow does not restrict the permissions of its token | **Fixed** |
+| S-03 | The test project pulls old packages with known advisories through an old test framework (not part of the published packages) | **Fixed** |
+| S-04 | No static analysis (CodeQL) and no continuous fuzzing in CI | **Fixed** |
+| S-05 | The web API sample signs uploads without authentication and has no processing time limit | **Fixed** |
+
+What changed:
+
+- **S-01:** every action in the workflows is pinned by the commit SHA of its release, with the version as a comment;
+  Dependabot proposes updates of the SHA and the comment. The base images of the web API sample's Dockerfile are pinned
+  by digest and updated by Dependabot as well.
+- **S-02:** every workflow gives its token read access to the repository contents only; the jobs that need more – the
+  release (GitHub release, OIDC token for NuGet Trusted Publishing), the deployment of the documentation and the CLA
+  check – get it for themselves. The checkout leaves no credentials in the working copy.
+- **S-03:** xunit 2.9.3 and the current test SDK, runner and coverage collector; no package of any project has a known
+  advisory.
+- **S-04:** CodeQL analyzes the library source (security-extended queries) on every push, every pull request and
+  weekly; OpenSSF Scorecard checks the repository weekly. A fuzzer ([tests/MiPdf.Fuzz](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Fuzz))
+  changes the bytes, streams and dictionary entries of synthetic seed documents – including images for every image
+  codec, a TrueType font and PostScript programs – and runs about 40 operations on each result; every night it runs
+  40,000 new mutants, and a crash, a hang or an exception other than `PdfException` fails the run. Its first runs
+  (120,000 mutants) found six problems, fixed for the next release: text search, line extraction and layout analysis
+  threw an `OverflowException` for text whose matrix overflows to infinity; the PostScript converter let an internal
+  error type escape when an error occurred with a full operand stack; a JBIG2 image with a width close to the largest
+  integer threw an `OverflowException`; a damaged object stream that declares billions of objects ran out of memory
+  when the cross-reference table was rebuilt; `FacturX.GetProfile` threw for metadata that ends within the
+  conformance level; and a PostScript arc of a huge angle never finished. A third run of 100,000 mutants failed
+  nothing but reported a slow operation: the check of what text can be seen (F-13, not released yet) compared every
+  letter with every other one drawn at the same place or outside the page. It now looks only at the areas near a
+  letter, in the order they are painted, and at most at 1,024 of them; on 451 pages of real documents every letter
+  gets the same result as before. A fourth run found that redaction compared every glyph, path and image with every
+  area to redact, which took minutes for text with many matches; the areas are now kept in a tree of bounding boxes,
+  and redacting the same documents with two patterns gives the same result as before.
+- **S-05:** the web API sample requires an API key for `/sign` and refuses to start with a real certificate but no
+  key; it processes one document per processor at a time and answers within 30 seconds.
 
 Already in place: NuGet Trusted Publishing (no stored API key), deterministic builds with SourceLink and symbol
 packages, Dependabot for NuGet and Actions, a single runtime dependency without known vulnerabilities, tracking of the
@@ -420,3 +450,4 @@ public API, and private vulnerability reporting.
 | 4 December 2026 | F-09 and F-10 fixed for the next release; rendering has a time limit of 60 seconds and a memory limit of 1 GiB per page by default |
 | 5 December 2026 | F-12 and F-13 fixed for the next release; active content from pdfmark is removed by default, `VisibleTextOnly` leaves out text a reader cannot see |
 | 5 December 2026 | F-15 to F-20 fixed for the next release; new `HasWeakAlgorithm`, `RemoveActiveContent` and `SafeFileName`, messages escape control characters |
+| 5 December 2026 | S-01 to S-05 fixed: actions pinned by SHA, read-only tokens, current test packages, CodeQL, Scorecard and nightly fuzzing, web API sample with API key and time limit; six problems found by the fuzzer, a slow check of visible text and slow redaction with many matches fixed for the next release |

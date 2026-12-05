@@ -5,7 +5,7 @@ A minimal ASP.NET Core API that creates, signs and validates PDF documents with 
 | Endpoint | Input | Output |
 |---|---|---|
 | `POST /invoices` | invoice as JSON | invoice PDF |
-| `POST /sign` | PDF upload (`file`), optional `?reason=` | signed PDF (PAdES, with time-stamp if configured) |
+| `POST /sign` | PDF upload (`file`), optional `?reason=`, header `X-Api-Key` | signed PDF (PAdES, with time-stamp if configured) |
 | `POST /validate` | PDF upload (`file`) | signature report as JSON: integrity, trust of the certificate chain, changes after signing, level, algorithms and whether one is weak |
 
 ## Run
@@ -27,22 +27,28 @@ docker run --rm -p 8080:8080 mipdflib-webapi
 curl -X POST http://localhost:8080/invoices -H "Content-Type: application/json" -o invoice.pdf \
   -d '{"number":"2026-0042","customer":"Example Buyer AG","items":[{"description":"Consulting","quantity":10,"unitPrice":100}]}'
 
-curl -X POST "http://localhost:8080/sign?reason=Approved" -F "file=@invoice.pdf" -o invoice-signed.pdf
+curl -X POST "http://localhost:8080/sign?reason=Approved" -H "X-Api-Key: $API_KEY" -F "file=@invoice.pdf" -o invoice-signed.pdf
 
 curl -X POST http://localhost:8080/validate -F "file=@invoice-signed.pdf"
 ```
 
 ## Configuration
 
-Without configuration the API signs with a self-signed demo certificate (logged as a warning). For real signatures
-set the certificate and, for PAdES B-T, a time-stamp authority – as environment variables, for example:
+Without configuration the API signs with a self-signed demo certificate, and `/sign` is open to everyone (both logged
+as warnings; leave out the `X-Api-Key` header then). For real signatures set the certificate, an API key and, for
+PAdES B-T, a time-stamp authority – as environment variables, for example:
 
 ```bash
 docker run --rm -p 8080:8080 -v /path/to/certs:/certs:ro \
   -e Signing__PfxPath=/certs/signer.pfx -e Signing__PfxPassword=... \
+  -e Api__Key=... \
   -e Signing__TimestampUrl=http://timestamp.digicert.com \
   mipdflib-webapi
 ```
+
+With a certificate but without `Api:Key` the API does not start: anyone could have documents signed with the
+certificate. `/sign` compares the `X-Api-Key` header with the key before the upload is read and answers 401
+otherwise. Use a long random key, for example `openssl rand -base64 32`.
 
 `/validate` checks the certificate chains against the trust store of the machine (in the Docker image: the CA
 certificates of the image), at the time of validation unless a time-stamp of a trusted authority proves an earlier
@@ -50,7 +56,18 @@ time. The demo certificate is not trusted, so its signatures are reported with `
 is downloaded for the certificates of an uploaded document. `HasWeakAlgorithm: true` means that the signature or its
 time-stamp uses SHA-1, MD5 or a key that is too short (RSA under 2,048 bits); `Errors` says which.
 
-Keep the password in a secret store in production. Uploads are limited to 20 MB; miPDFlib's resource limits
-(`PdfLimits`) protect against decompression bombs and similar crafted files. For keys in an HSM or a cloud signing
+Keep the password and the API key in a secret store in production. miPDFlib's resource limits (`PdfLimits`) protect
+against decompression bombs and similar crafted files. For keys in an HSM or a cloud signing
 service, replace `CertificateSigner` with your own `IExternalSigner`
 (see [How to sign a PDF with PAdES in .NET](../../docs/howto/sign-pdf-pades-dotnet.md)).
+
+## Limits
+
+- Uploads are limited to 20 MB, invoices to 1,000 items.
+- At most one document per processor is processed at a time; further requests wait up to 10 seconds, then get 503.
+- A request gets an answer after 30 seconds at the latest (`Processing:TimeLimitSeconds`), 503 if the work is not done
+  by then. Signing and validation cannot be cancelled, so the work goes on in the background; it keeps its slot until
+  it has ended, so that documents built to take long cannot pile up.
+
+For a service that processes documents from untrusted sources, run the work in a separate worker process with a time
+and memory limit that can be ended, as [SECURITY.md](../../SECURITY.md) advises.

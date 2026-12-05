@@ -385,7 +385,15 @@ internal sealed class TextGlyph
 
     public double ParallelEnd => DirX * X1 + DirY * Y1;
 
-    public int Orientation => (int)Math.Round(Math.Atan2(DirY, DirX) * 180 / Math.PI);
+    public int Orientation
+    {
+        get
+        {
+            // an undefined direction would become int.MinValue, which Math.Abs cannot negate
+            double angle = Math.Atan2(DirY, DirX) * 180 / Math.PI;
+            return double.IsFinite(angle) ? (int)Math.Round(angle) : 0;
+        }
+    }
 }
 
 /// <summary>Executes content streams and records glyph positions.</summary>
@@ -1002,6 +1010,8 @@ internal sealed class GlyphCollector
                 dirX = (unit.X - start.X) / ul;
                 dirY = (unit.Y - start.Y) / ul;
             }
+            // a text matrix with infinite or undefined values: the direction is undefined too, take that of normal text
+            if (!double.IsFinite(dirX) || !double.IsFinite(dirY)) (dirX, dirY) = (1, 0);
             double size = Math.Sqrt((up.X - start.X) * (up.X - start.X) + (up.Y - start.Y) * (up.Y - start.Y));
             bool fills = gs.RenderingMode is 0 or 2 or 4 or 6, strokes = gs.RenderingMode is 1 or 2 or 5 or 6;
             // the shape of the glyph: for letters, to tell whether something painted later covers it, and as what text painted over it lies on

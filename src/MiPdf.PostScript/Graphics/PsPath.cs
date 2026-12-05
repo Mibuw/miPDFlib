@@ -119,9 +119,14 @@ internal sealed class PsPath
     /// </summary>
     public void Arc(Matrix ctm, double cx, double cy, double r, double a1, double a2, bool clockwise)
     {
-        if (clockwise) while (a2 > a1) a2 -= 360;
-        else while (a2 < a1) a2 += 360;
+        // a2 moved by whole turns until it is past a1 in the direction of the arc (PLRM: arc, arcn)
         double sweep = a2 - a1;
+        if (clockwise && sweep > 0) sweep -= 360 * Math.Ceiling(sweep / 360);
+        else if (!clockwise && sweep < 0) sweep += 360 * Math.Ceiling(-sweep / 360);
+        if (!double.IsFinite(sweep)) sweep = 0;
+        // a sweep of many turns traces the circle again and again: two turns more than the rest of 720 degrees look the
+        // same (also for the even-odd rule) and end at the same point
+        if (Math.Abs(sweep) > 720) sweep = Math.Sign(sweep) * (720 + Math.Abs(sweep) % 720);
         var (sx, sy) = ctm.Transform(cx + r * Cos(a1), cy + r * Sin(a1));
         if (HasCurrentPoint) LineTo(sx, sy);
         else MoveTo(sx, sy);
