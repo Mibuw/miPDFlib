@@ -52,7 +52,14 @@ internal sealed class FontDecoder
         }
 
         _encodingCMap = new CMap();
-        if (subtype == "Type3" && font.GetArray(PdfName.Get("FontMatrix")) is { Count: 6 } fm) _widthScale = fm.GetDouble(0);
+        if (subtype == "Type3" && font.GetArray(PdfName.Get("FontMatrix")) is { Count: 6 } fm)
+        {
+            _widthScale = fm.GetDouble(0);
+            // the glyphs of a Type 3 font may be of any size: their height by the font's bounding box, at most 1000 units
+            double height = font.GetArray(PdfName.Get("FontBBox")) is { Count: 4 } bbox ? Math.Abs(bbox.GetDouble(3) - bbox.GetDouble(1)) : 0;
+            double scale = Math.Abs(fm.GetDouble(3)) * (height > 0 && double.IsFinite(height) ? Math.Min(height, 1000) : 1000);
+            if (scale > 0 && double.IsFinite(scale)) EmScale = scale;
+        }
         string baseFont = font.GetName(PdfName.BaseFont)?.Value ?? "";
         string plainName = baseFont.Contains('+') ? baseFont[(baseFont.IndexOf('+') + 1)..] : baseFont;
         var descriptor = font.GetDictionary(PdfName.FontDescriptor);
@@ -222,6 +229,12 @@ internal sealed class FontDecoder
         }
         return _glyphToUnicode.TryGetValue(cid, out var s) ? s : "";
     }
+
+    /// <summary>
+    /// The height of the font's glyphs in text space units at size 1: 1 em, except for a Type 3 font, whose glyphs are
+    /// as large as its font matrix and bounding box make them.
+    /// </summary>
+    public double EmScale { get; } = 1;
 
     /// <summary>False for a simple font without /Widths that is not a standard 14 font (its widths are guessed).</summary>
     public bool HasKnownWidths { get; } = true;

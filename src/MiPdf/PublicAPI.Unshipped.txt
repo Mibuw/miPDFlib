@@ -1,2 +1,17 @@
 #nullable enable
 const MiPdf.PdfDiagnosticCode.MemoryLimit = "MemoryLimit" -> string!
+const MiPdf.PdfDiagnosticCode.ActiveContentRemoved = "ActiveContentRemoved" -> string!
+MiPdf.Text.TextExtractionOptions.VisibleTextOnly.get -> bool
+MiPdf.Text.TextExtractionOptions.VisibleTextOnly.set -> void
+MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Clipped = 8 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Covered = 16 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.HiddenLayer = 2 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.InvisibleRenderingMode = 1 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.None = 0 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.OutsidePage = 4 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.SameColorAsBackground = 32 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.TooSmall = 128 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Transparent = 64 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextLetter.HiddenBy.get -> MiPdf.Text.TextHiding
+MiPdf.Text.TextLetter.HiddenBy.init -> void

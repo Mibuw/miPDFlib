@@ -71,6 +71,7 @@ A `PdfDiagnostic` has:
 | `PaintNotSupported` | Warning | rendering: a shading or pattern is invalid or unsupported and is not painted |
 | `NestingTooDeep` | Warning | rendering: content is nested too deeply or uses itself; the inner part is not drawn |
 | `MemoryLimit` | Warning | rendering: the page needs more memory than `PdfRenderOptions.MemoryLimit` allows; transparency groups are drawn directly on the page, clipping paths reduced to their bounding rectangle, and soft masks, patterns, shadings and images left out |
+| `ActiveContentRemoved` | Information | PostScript conversion: active content the program created with pdfmark (JavaScript, launch and submit actions, ...) was removed; see `PostScriptOptions.AllowActiveContent` |
 
 New codes may be added in later versions; treat unknown codes by their `Severity`.
 

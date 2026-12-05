@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`). Rendering now
-has a time limit and a memory limit by default; a page that takes longer than 60 seconds raises a `PdfException`
-(see "Changed").
+Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
+conversion (F-12) and text for language models (F-13). Rendering now has a time limit and a memory limit by default; a
+page that takes longer than 60 seconds raises a `PdfException`. Active content that a PostScript program creates with
+pdfmark is removed by default (see "Changed").
 
 ### Added
 
@@ -14,6 +15,14 @@ has a time limit and a memory limit by default; a page that takes longer than 60
   page, clipping paths are reduced to their bounding rectangle, and soft masks, patterns, shadings and images are left
   out. A page whose own pixels need more than the limit raises a `PdfException`.
 - `PdfDiagnosticCode.MemoryLimit`: the warning that a page was rendered simplified because of the memory limit.
+- `TextExtractionOptions.VisibleTextOnly` (default false): only the text a reader of the page can see, for text that
+  goes to a language model. Text is left out if it is drawn in an invisible rendering mode (except over an image: the
+  text layer of a scan), in a hidden layer or hidden annotation, outside the page or the clipping path, covered by an
+  opaque rectangle or image painted after it, in the color of the area beneath it, fully transparent, or smaller than
+  one point. Applies to text, words, lines, the layout analysis and its exports (Markdown, hOCR, ALTO, PAGE).
+- `TextLetter.HiddenBy` and the flags `TextHiding`: what hides a letter from a reader, filled in by `ExtractLetters`.
+- `PostScriptOptions.AllowActiveContent` (default false): keep the active content pdfmark creates.
+- `PdfDiagnosticCode.ActiveContentRemoved`: the information that active content was removed from a converted document.
 
 ### Changed
 
@@ -21,6 +30,11 @@ has a time limit and a memory limit by default; a page that takes longer than 60
   `PdfException`; `Timeout = null` renders without a limit, as before.
 - Tiling patterns are drawn at most four levels within each other, and the cells of nested patterns at most a million
   operators per page; beyond that a warning `NestingTooDeep` is reported and the inner part is not drawn.
+- PostScript conversion removes the active content pdfmark creates: actions other than going to a place in the
+  document, web links, named actions and article threads (JavaScript, Launch, SubmitForm, ImportData, media actions,
+  ...), also as additional and following actions, document-level JavaScript, XFA, and multimedia and 3D annotations.
+  Links and bookmarks stay without the action. `PostScriptOptions.AllowActiveContent = true` keeps everything, as
+  before.
 
 ### Fixed
 
@@ -29,6 +43,10 @@ has a time limit and a memory limit by default; a page that takes longer than 60
   rectangle on whole pixels no longer needs a mask.
 - Nested tiling patterns are rendered in linear time. The cell of an inner pattern was drawn anew for every position
   the outer cell needed it at, so sixteen nested patterns kept the rendering of a page busy for hours (F-10).
+- A PostScript print file could put JavaScript and actions that start programs or submit data into the converted PDF
+  (F-12).
+- Text a reader of the page cannot see could not be left out of the text and the Markdown handed to a language model,
+  where it can carry instructions (F-13): see `VisibleTextOnly`.
 
 ## 1.7.2
 

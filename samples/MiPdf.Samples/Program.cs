@@ -113,13 +113,14 @@ static void FormFillAndFlatten(string path, string flattenedPath)
     filled.Save(flattenedPath);
 }
 
-// 4. Extract text with positions
+// 4. Extract text with positions; for a language model, only the text a reader of the page sees
 static void ExtractText(string path)
 {
     using var doc = PdfDocument.Open(path);
     var first = doc.GetPage(1).ExtractText().Split('\n').First();
     var hit = doc.GetPage(1).FindText("Total").FirstOrDefault();
-    Console.WriteLine($"First line: {first}; 'Total' at {hit}");
+    string markdown = PdfLayoutExport.ToMarkdown(doc, textOptions: new TextExtractionOptions { VisibleTextOnly = true });
+    Console.WriteLine($"First line: {first}; 'Total' at {hit}; Markdown for a language model: {markdown.Length} characters");
 }
 
 // 5. Encrypt with AES-256

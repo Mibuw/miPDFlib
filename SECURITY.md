@@ -34,6 +34,8 @@ network services, or make an invalid signature appear valid.
 | Changes after signing that cover the signed content (shadow, sneaky signature and evil annotation attacks) | reported as not permitted (`HasDisallowedChanges`): changes of signed signature fields, properties of form fields, and after a certification new signatures and annotations over text or images |
 | Redacted text kept elsewhere in the file | redaction also removes the texts of the logical structure, notes and form values that contain it (see the redaction guide) |
 | Active content | JavaScript and other actions are never executed, also not when pages are rendered; there is no XML entity processing |
+| Active content created from PostScript | pdfmark in a print file can put JavaScript, launch and submit actions, XFA and media annotations into the converted PDF; they are removed unless `PostScriptOptions.AllowActiveContent` is set, and an `ActiveContentRemoved` diagnostic says what was removed |
+| Instructions hidden from readers in text for language models (indirect prompt injection) | `TextExtractionOptions.VisibleTextOnly` leaves out text a reader of the page cannot see – invisible, hidden, outside the page or the clipping path, covered, in the background color, transparent or tiny – in text, words, layout analysis and Markdown; `TextLetter.HiddenBy` tells what hides a letter. The analysis is an approximation (see the text extraction guide) |
 
 Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimits.Use(...))`).
 
@@ -47,6 +49,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   operations (opening, text extraction, saving) have none: process untrusted documents in a worker with a timeout,
   and limit parallelism.
 - `PdfDocument` instances are **not thread-safe**; use one instance per thread/request.
+- **Text for language models:** extract with `VisibleTextOnly = true` – by default all text is returned, as it is in
+  the file, including text nobody sees on the page – and still treat the text of a document as data, not as
+  instructions: visible text can carry instructions too.
 - **Signature validation:** `PdfSignatureValidator` checks integrity, the certificate chain at a proven time
   (`CheckCertificateChain`), time-stamps and their authorities, the revocation data stored in the document, and which
   changes were made after signing and whether they are permitted (`ChangesAfterSigning`, `HasDisallowedChanges`). It

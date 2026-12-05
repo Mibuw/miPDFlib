@@ -93,6 +93,13 @@ public static class PdfDiagnosticCode
     /// patterns, shadings or images left out (rendering).
     /// </summary>
     public const string MemoryLimit = "MemoryLimit";
+
+    /// <summary>
+    /// Active content a PostScript program created with pdfmark – JavaScript, actions that start programs, submit data
+    /// or play media, XFA forms, multimedia annotations – was removed from the converted document
+    /// (<c>PostScriptOptions.AllowActiveContent</c>).
+    /// </summary>
+    public const string ActiveContentRemoved = "ActiveContentRemoved";
 }
 
 /// <summary>Collects the diagnostics of a document (deduplicated, bounded) and passes new ones to the callback.</summary>

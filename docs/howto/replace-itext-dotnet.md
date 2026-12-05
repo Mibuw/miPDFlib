@@ -105,6 +105,8 @@ the texts of the tags are cleared. Areas are redacted with `page.Redact(..)`. De
 using var doc = PdfDocument.Open("report.pdf");
 string text = doc.GetPage(1).ExtractText();
 var hits = doc.GetPage(1).FindText("Total");          // positions of a search term
+// for a language model: only the text a reader sees, without white, tiny or covered text
+string forModel = doc.GetPage(1).ExtractText(new TextExtractionOptions { VisibleTextOnly = true });
 ```
 
 ## Merge documents

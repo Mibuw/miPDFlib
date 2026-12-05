@@ -34,6 +34,7 @@ public static class PostScriptConverter
                 options.AutoRotatePages, cancellationToken);
             if (result.ErrorName != null && !options.IgnoreErrors) throw new PostScriptException(result);
             if (document.PageCount == 0) throw new PdfException("The PostScript program shows no page.");
+            if (!options.AllowActiveContent) ActiveContent.Remove(document);
             var converted = document;
             document = null;
             return converted;

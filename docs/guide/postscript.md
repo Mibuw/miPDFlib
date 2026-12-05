@@ -26,6 +26,7 @@ The result is an ordinary `PdfDocument`: it can be changed, signed or saved as P
 | `AutoRotatePages` | rotate pages so that they are read upright (default true) |
 | `Timeout`, `MaxOperations`, `MaxMemory` | limits of the sandbox (see below) |
 | `IgnoreErrors` | keep the pages shown before a PostScript error instead of throwing |
+| `AllowActiveContent` | keep the active content pdfmark creates – JavaScript, actions that start programs or submit data (default false: removed, see below) |
 
 ```csharp
 var options = new PostScriptOptions { PageSize = PageSize.A4, Timeout = TimeSpan.FromSeconds(30) };
@@ -42,6 +43,14 @@ and the BeginPage, EndPage and Install procedures.
 **pdfmark** adds what PostScript itself cannot express: document information (DOCINFO), viewer settings (DOCVIEW),
 bookmarks (OUT), annotations and links (ANN, LNK), named destinations (DEST), page entries (PAGE, PAGES), article
 threads (ARTICLE), embedded files (EMBED), named objects (OBJ, PUT, ...) and reusable pictures (BP, EP, SP).
+
+pdfmark can also put active content into the PDF: JavaScript, actions that start a program (Launch), submit or import
+form data, or play media, document-level scripts, XFA forms, multimedia and 3D annotations. A print file from an
+untrusted source would turn into a PDF that runs code in the viewer of whoever opens it. Such content is removed by
+default – wherever it is: in links and bookmarks, open actions, the additional actions of the document, pages and
+annotations, and in chains of actions – and a diagnostic `ActiveContentRemoved` (Information) on the document says what
+was removed. Links within the document, web links, named actions (such as the next page) and article threads stay.
+`AllowActiveContent = true` keeps everything, as Ghostscript does, for print files you trust.
 
 **DSC comments.** The document information is also taken from the comments `%%Title`, `%%Creator` and `%%For` (as
 the author); pdfmark DOCINFO takes precedence. With `AutoRotatePages`, a page is rotated by `%%PageOrientation` or

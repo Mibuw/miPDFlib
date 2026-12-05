@@ -34,6 +34,8 @@ using (var canvas = page.GetCanvas())
 PostScript is a programming language: the interpreter runs in a sandbox without access to the file system, with
 limits on operations, memory and time (`PostScriptOptions`). A PostScript error throws a `PostScriptException` with
 the error name, the offending command and the program's output, unless `IgnoreErrors` keeps what was painted before
-it (as a printer prints the pages up to the error).
+it (as a printer prints the pages up to the error). Active content that pdfmark creates – JavaScript, actions that
+start programs or submit data, XFA, media annotations – is removed and reported as a diagnostic; set
+`AllowActiveContent` for print files you trust.
 
 Licensed under the **Apache License, Version 2.0**.

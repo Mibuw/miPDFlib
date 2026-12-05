@@ -102,8 +102,57 @@ public sealed record TextLetter
     /// <summary>The text rendering mode (0 fill, 1 stroke, 2 fill and stroke, 3 invisible, 4–7 the same and add to the clip).</summary>
     public int RenderingMode { get; init; }
 
-    /// <summary>False for invisible text (rendering mode 3 or 7), e.g. the text layer of a scanned page made by OCR.</summary>
+    /// <summary>
+    /// False for text in an invisible rendering mode (3 or 7), e.g. the text layer of a scanned page made by OCR. Whether
+    /// a reader of the page can see the text at all is told by <see cref="HiddenBy"/>.
+    /// </summary>
     public bool IsVisible => RenderingMode is not (3 or 7);
+
+    /// <summary>
+    /// Why a reader of the page cannot see the letter (<see cref="TextHiding.None"/> if nothing hides it): invisible
+    /// rendering mode (except over an image: the text layer of a scan), a hidden layer, outside the page or the clipping
+    /// path, covered by an opaque area painted later, the color of the area beneath it, fully transparent, or smaller
+    /// than one point. The analysis is an approximation; see <see cref="TextExtractionOptions.VisibleTextOnly"/>.
+    /// </summary>
+    public TextHiding HiddenBy { get; init; }
+}
+
+/// <summary>Why text cannot be seen on the page (see <see cref="TextLetter.HiddenBy"/>); several can apply.</summary>
+[Flags]
+public enum TextHiding
+{
+    /// <summary>Nothing hides the text.</summary>
+    None = 0,
+
+    /// <summary>
+    /// The text is drawn in an invisible rendering mode (3 or 7) and not over an image. Invisible text over an image is
+    /// the text layer of a scanned page made by OCR and counts as visible.
+    /// </summary>
+    InvisibleRenderingMode = 1,
+
+    /// <summary>
+    /// The text belongs to a layer (optional content) that is hidden when the document is opened, or to the appearance
+    /// of a hidden annotation.
+    /// </summary>
+    HiddenLayer = 2,
+
+    /// <summary>The text lies outside the visible area of the page (its crop box).</summary>
+    OutsidePage = 4,
+
+    /// <summary>The text lies outside the clipping path.</summary>
+    Clipped = 8,
+
+    /// <summary>An opaque rectangle or image painted after the text covers it.</summary>
+    Covered = 16,
+
+    /// <summary>The text has the color of the area beneath it, e.g. white text on a white page.</summary>
+    SameColorAsBackground = 32,
+
+    /// <summary>The text is fully transparent.</summary>
+    Transparent = 64,
+
+    /// <summary>The text is smaller than one point (in height or, compressed horizontally, in width).</summary>
+    TooSmall = 128,
 }
 
 /// <summary>Options for <see cref="PdfTextExtractor"/>.</summary>
@@ -133,6 +182,19 @@ public sealed class TextExtractionOptions
     /// false: only the text a viewer shows, see <see cref="PdfDocument.Layers"/>).
     /// </summary>
     public bool IncludeHiddenLayers { get; set; } = true;
+
+    /// <summary>
+    /// Only the text a reader of the page can see (default false: all text, as in the file). Text is left out if it
+    /// is drawn in an invisible rendering mode (except over an image: the text layer of a scan made by OCR), belongs to
+    /// a hidden layer, lies outside the page or the clipping path, is covered by an opaque rectangle or image painted
+    /// after it, has the color of the area beneath it, is fully transparent, or is smaller than one point
+    /// (<see cref="TextLetter.HiddenBy"/> tells which). Set it when the text goes to a language model or to anyone
+    /// who relies on it being what the page shows: a document can carry instructions in text nobody sees (indirect
+    /// prompt injection). The analysis looks at rectangles, images and the bounds of paths and clipping paths, not at
+    /// their exact shape, so hidden text can still get through in rare cases, and visible text can be left out (e.g.
+    /// white text on an area painted by a complex blend). Searching and redacting always see all text.
+    /// </summary>
+    public bool VisibleTextOnly { get; set; }
 }
 
 /// <summary>Extracts text, words and their positions from pages.</summary>
@@ -292,6 +354,13 @@ internal sealed class TextGlyph
     /// <summary>The marked-content identifier the glyph is shown under on its page (-1 if none).</summary>
     public int Mcid = -1;
 
+    // for the visibility analysis (TextVisibility): when it was painted among the areas of the page, the bounds of the
+    // clipping path, and what hides it
+    public long Paint;
+    public PdfRectangle? Clip;
+    public bool Transparent, TooSmall, InHiddenLayer;
+    public TextHiding Hidden;
+
     public TextLetter ToLetter() => new()
     {
         Text = Text,
@@ -307,6 +376,7 @@ internal sealed class TextGlyph
         FillColor = Fill,
         StrokeColor = Stroke,
         RenderingMode = RenderingMode,
+        HiddenBy = Hidden,
     };
 
     public double Perpendicular => DirX * Y0 - DirY * X0;
@@ -338,6 +408,13 @@ internal sealed class GlyphCollector
         public int RenderingMode;
         public ColorSpace FillSpace = ColorSpace.Gray, StrokeSpace = ColorSpace.Gray;
         public PdfColor? Fill = PdfColor.Black, Stroke = PdfColor.Black;
+        // for the visibility analysis: the bounds of the clipping path (null: none) and whether it is a rectangle,
+        // the opacity, and whether a soft mask or a blend mode makes what is painted translucent in other ways
+        public PdfRectangle? Clip;
+        public bool ClipExact = true;
+        public double FillAlpha = 1, StrokeAlpha = 1;
+        public bool SoftMask, Blended;
+        public bool Opaque(double alpha) => alpha >= 1 && !SoftMask && !Blended;
         public State Clone() => (State)MemberwiseClone();
     }
 
@@ -386,7 +463,21 @@ internal sealed class GlyphCollector
     {
         _options = options;
         _inkBounds = inkBounds;
+        // letters tell what hides them; other text only if hidden text is left out
+        if (options.VisibleTextOnly || inkBounds) _visibility = new TextVisibility();
     }
+
+    // the visibility analysis (null if not needed): the areas painted on the page, a counter of everything painted,
+    // the nesting depth of hidden layers whose text is collected, the current path (its bounds, the number of its
+    // subpaths and whether it is one rectangle), a pending clip (W, W*) and the bounds of text that clips (modes 4-7)
+    private readonly TextVisibility? _visibility;
+    private long _paint;
+    private int _hiddenLayer;
+    private double _pathLeft = double.MaxValue, _pathBottom = double.MaxValue, _pathRight = double.MinValue, _pathTop = double.MinValue;
+    private int _pathParts;
+    private bool _pathRect, _pathCurved, _clipPending;
+    private readonly List<(double X, double Y)> _corners = new();
+    private PdfRectangle? _textClip;
 
     private MiPdf.Fonts.Programs.FontOutlines? Outlines(PdfDictionary? font)
     {
@@ -437,9 +528,19 @@ internal sealed class GlyphCollector
                 var state = new State
                 {
                     Ctm = Matrix.Translate(rect.Left - bbox.Left, rect.Bottom - bbox.Bottom),
+                    Clip = rect,
                 };
+                // the flags Hidden and NoView, or a hidden layer
+                bool hidden = (annot.Dictionary.GetInt(PdfName.Get("F")) & (2 | 32)) != 0 || IsHiddenLayer(annot.Dictionary);
+                if (hidden) _hiddenLayer++;
                 Process(ap.GetBytes(), ap.GetDictionary(PdfName.Resources) ?? resources, state, 1);
+                if (hidden) _hiddenLayer--;
             }
+        }
+        if (_visibility != null)
+        {
+            _visibility.Analyze(_glyphs, page.CropBox);
+            if (_options.VisibleTextOnly) _glyphs.RemoveAll(g => g.Hidden != TextHiding.None);
         }
         return _glyphs;
     }
@@ -451,7 +552,7 @@ internal sealed class GlyphCollector
         // per marked-content sequence: does it hide its content, its replacement text (/ActualText) with the number of
         // glyphs collected before it, the identifier in effect inside it (its own or the innermost around it), and
         // whether it or a sequence around it has replacement text – so that nesting of any depth costs constant time
-        var marked = new Stack<(bool Hides, string? ActualText, int Start, int Mcid, bool InActualText)>();
+        var marked = new Stack<(bool Hides, bool InLayer, string? ActualText, int Start, int Mcid, bool InActualText)>();
         int outerMcid = _mcid; // the identifier around this content (of the page, around a form)
         var gs = initial;
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
@@ -471,14 +572,27 @@ internal sealed class GlyphCollector
                     break;
                 case "BT":
                     tm = tlm = Matrix.Identity;
+                    _textClip = null;
+                    break;
+                case "ET":
+                    // text drawn in a clipping mode (4-7) clips what follows to the glyphs: here to their bounds
+                    if (_textClip is { } glyphs)
+                    {
+                        gs.Clip = Intersect(gs.Clip, glyphs);
+                        gs.ClipExact = false;
+                        _textClip = null;
+                    }
                     break;
                 case "BMC":
-                    marked.Push((false, null, _glyphs.Count, _mcid, marked.Count > 0 && marked.Peek().InActualText));
+                    marked.Push((false, false, null, _glyphs.Count, _mcid, marked.Count > 0 && marked.Peek().InActualText));
                     break;
                 case "BDC":
                 {
-                    bool hides = !_options.IncludeHiddenLayers && o.Count >= 2 && o[0] is PdfName { Value: "OC" } && o[1] is PdfName property
-                        && _document != null && _document.IsHiddenContent(resources?.GetDictionary(PdfName.Get("Properties"))?[property]);
+                    // a hidden layer: its text is left out, or (for the visibility analysis) marked as hidden
+                    bool layer = (!_options.IncludeHiddenLayers || _visibility != null) && o.Count >= 2 && o[0] is PdfName { Value: "OC" }
+                        && o[1] is PdfName property && _document != null && _document.IsHiddenContent(resources?.GetDictionary(PdfName.Get("Properties"))?[property]);
+                    bool hides = layer && !_options.IncludeHiddenLayers;
+                    bool inLayer = layer && !hides;
                     var properties = o.Count >= 2 ? o[1] switch
                     {
                         PdfDictionary inline => inline,
@@ -491,16 +605,18 @@ internal sealed class GlyphCollector
                     // the marked-content identifier that links the content to the structure tree (of the page itself);
                     // a sequence without one is under the identifier of the sequence around it
                     int mcid = depth == 0 && properties?.Get(PdfName.Get("MCID")) is PdfNumber id ? (int)id.Value : _mcid;
-                    marked.Push((hides, actual, _glyphs.Count, mcid, inActualText || actual != null));
+                    marked.Push((hides, inLayer, actual, _glyphs.Count, mcid, inActualText || actual != null));
                     if (hides) _hidden++;
+                    if (inLayer) _hiddenLayer++;
                     _mcid = mcid;
                     break;
                 }
                 case "EMC":
                     if (marked.Count > 0)
                     {
-                        var (hides, actual, start, _, _) = marked.Pop();
+                        var (hides, inLayer, actual, start, _, _) = marked.Pop();
                         if (hides) _hidden--;
+                        if (inLayer) _hiddenLayer--;
                         _mcid = marked.Count > 0 ? marked.Peek().Mcid : outerMcid;
                         if (actual != null) ReplaceWithActualText(start, actual);
                     }
@@ -609,15 +725,96 @@ internal sealed class GlyphCollector
                     }
                     break;
                 case "Do":
-                    if (!_options.IncludeXObjects || o.Count < 1 || o[0] is not PdfName name) break;
-                    if (resources?.GetDictionary(PdfName.XObject)?.GetStream(name) is { } xobject &&
-                        xobject.GetName(PdfName.Subtype) == PdfName.Form && !IsHidden(xobject))
+                {
+                    if (o.Count < 1 || o[0] is not PdfName name || resources?.GetDictionary(PdfName.XObject)?.GetStream(name) is not { } xobject) break;
+                    if (xobject.GetName(PdfName.Subtype)?.Value == "Image")
                     {
-                        var inner = gs.Clone();
-                        if (xobject.GetArray(PdfName.Get("Matrix")) is { Count: 6 } m)
-                            inner.Ctm = new Matrix(m.GetDouble(0), m.GetDouble(1), m.GetDouble(2), m.GetDouble(3), m.GetDouble(4), m.GetDouble(5)).Multiply(gs.Ctm);
-                        Process(xobject.GetBytes(), xobject.GetDictionary(PdfName.Resources) ?? resources, inner, depth + 1);
+                        AddImage(xobject, gs, mask: xobject.GetBool(PdfName.Get("ImageMask")),
+                            translucent: xobject.ContainsKey(PdfName.Get("SMask")) || xobject.ContainsKey(PdfName.Get("Mask")) || xobject.GetInt(PdfName.Get("SMaskInData")) != 0);
+                        break;
                     }
+                    if (!_options.IncludeXObjects || xobject.GetName(PdfName.Subtype) != PdfName.Form || IsHidden(xobject)) break;
+                    var inner = gs.Clone();
+                    if (xobject.GetArray(PdfName.Get("Matrix")) is { Count: 6 } m)
+                        inner.Ctm = new Matrix(m.GetDouble(0), m.GetDouble(1), m.GetDouble(2), m.GetDouble(3), m.GetDouble(4), m.GetDouble(5)).Multiply(gs.Ctm);
+                    bool inLayer = false;
+                    if (_visibility != null)
+                    {
+                        // a form is clipped to its bounding box
+                        if (xobject.GetRectangle(PdfName.BBox) is { } bbox)
+                        {
+                            inner.Clip = Intersect(inner.Clip, Transform(bbox, inner.Ctm));
+                            inner.ClipExact &= AxisAligned(inner.Ctm);
+                        }
+                        inLayer = IsHiddenLayer(xobject);
+                    }
+                    if (inLayer) _hiddenLayer++;
+                    Process(xobject.GetBytes(), xobject.GetDictionary(PdfName.Resources) ?? resources, inner, depth + 1);
+                    if (inLayer) _hiddenLayer--;
+                    break;
+                }
+                case "BI":
+                    if (op.InlineImage is { } inlineImage)
+                        AddImage(inlineImage, gs, mask: inlineImage.GetBool(PdfName.Get("IM")) || inlineImage.GetBool(PdfName.Get("ImageMask")), translucent: false);
+                    break;
+                case "gs":
+                    if (o.Count >= 1 && o[0] is PdfName stateName && resources?.GetDictionary(PdfName.Get("ExtGState"))?.GetDictionary(stateName) is { } ext)
+                    {
+                        if (ext.Get(PdfName.Get("ca")) is PdfNumber fillAlpha) gs.FillAlpha = fillAlpha.Value;
+                        if (ext.Get(PdfName.Get("CA")) is PdfNumber strokeAlpha) gs.StrokeAlpha = strokeAlpha.Value;
+                        if (ext.Get(PdfName.Get("SMask")) is { } softMask) gs.SoftMask = softMask is not PdfName { Value: "None" };
+                        if (ext.Get(PdfName.Get("BM")) is { } blend)
+                            gs.Blended = (blend is PdfArray { Count: > 0 } modes ? modes.Get(0) : blend) is not PdfName { Value: "Normal" or "Compatible" };
+                    }
+                    break;
+                // paths: their bounds, for the areas they fill and the clipping paths they make
+                case "m":
+                    _pathParts++;
+                    _pathRect = false;
+                    PathPoint(gs, o, 0);
+                    Corner(gs, o);
+                    break;
+                case "l":
+                    _pathRect = false;
+                    PathPoint(gs, o, 0);
+                    Corner(gs, o);
+                    break;
+                case "c":
+                    _pathRect = false;
+                    _pathCurved = true;
+                    PathPoint(gs, o, 0);
+                    PathPoint(gs, o, 2);
+                    PathPoint(gs, o, 4);
+                    break;
+                case "v" or "y":
+                    _pathRect = false;
+                    _pathCurved = true;
+                    PathPoint(gs, o, 0);
+                    PathPoint(gs, o, 2);
+                    break;
+                case "re":
+                    if (o.Count >= 4 && _visibility != null)
+                    {
+                        _pathRect = _pathParts == 0 && AxisAligned(gs.Ctm);
+                        _pathParts++;
+                        double x = N(o, 0), y = N(o, 1), w = N(o, 2), h = N(o, 3);
+                        PathPoint(gs, x, y);
+                        PathPoint(gs, x + w, y + h);
+                        PathPoint(gs, x + w, y);
+                        PathPoint(gs, x, y + h);
+                    }
+                    break;
+                case "W" or "W*":
+                    _clipPending = true;
+                    break;
+                case "f" or "F" or "f*" or "B" or "B*" or "b" or "b*":
+                    EndPath(gs, fill: true);
+                    break;
+                case "S" or "s" or "n":
+                    EndPath(gs, fill: false);
+                    break;
+                case "sh":
+                    _visibility?.AddShading(gs.Clip ?? new PdfRectangle(-1e9, -1e9, 1e9, 1e9), _paint++, gs.ClipExact);
                     break;
             }
         }
@@ -625,6 +822,99 @@ internal sealed class GlyphCollector
 
     private static double N(IReadOnlyList<PdfObject> operands, int index) =>
         index < operands.Count && operands[index] is PdfNumber n ? n.Value : 0;
+
+    /// <summary>A corner of a path of straight lines (the first five), to tell whether the path is a rectangle.</summary>
+    private void Corner(State gs, IReadOnlyList<PdfObject> operands)
+    {
+        if (_visibility != null && _corners.Count <= 5 && operands.Count >= 2) _corners.Add(gs.Ctm.Transform(N(operands, 0), N(operands, 1)));
+    }
+
+    /// <summary>True if the path is a rectangle drawn with four lines along the axes (as with re).</summary>
+    private bool IsRectangle()
+    {
+        if (_pathCurved || _pathParts != 1 || _corners.Count is < 4 or > 5) return false;
+        if (_corners.Count == 5 && (Math.Abs(_corners[4].X - _corners[0].X) > 0.01 || Math.Abs(_corners[4].Y - _corners[0].Y) > 0.01)) return false;
+        bool? previous = null;
+        for (int i = 0; i < 4; i++)
+        {
+            var (a, b) = (_corners[i], _corners[(i + 1) % 4]);
+            bool vertical = Math.Abs(a.X - b.X) <= 0.01, horizontal = Math.Abs(a.Y - b.Y) <= 0.01;
+            // a slanted side or none at all, or two sides one way
+            if (vertical == horizontal || vertical == previous) return false;
+            previous = vertical;
+        }
+        return true;
+    }
+
+    private void PathPoint(State gs, IReadOnlyList<PdfObject> operands, int index)
+    {
+        if (_visibility != null && index + 1 < operands.Count) PathPoint(gs, N(operands, index), N(operands, index + 1));
+    }
+
+    private void PathPoint(State gs, double x, double y)
+    {
+        var (px, py) = gs.Ctm.Transform(x, y);
+        if (!double.IsFinite(px) || !double.IsFinite(py)) return;
+        _pathLeft = Math.Min(_pathLeft, px);
+        _pathRight = Math.Max(_pathRight, px);
+        _pathBottom = Math.Min(_pathBottom, py);
+        _pathTop = Math.Max(_pathTop, py);
+    }
+
+    /// <summary>A path is painted (or only used to clip): the area it fills, and the clipping path it makes.</summary>
+    private void EndPath(State gs, bool fill)
+    {
+        if (_visibility != null && _pathParts > 0 && _pathLeft <= _pathRight && _pathBottom <= _pathTop)
+        {
+            var bounds = new PdfRectangle(_pathLeft, _pathBottom, _pathRight, _pathTop);
+            bool rectangle = _pathRect || IsRectangle();
+            if (fill && Intersect(gs.Clip, bounds) is { } painted)
+            {
+                bool opaque = gs.Opaque(gs.FillAlpha);
+                _visibility.AddFill(painted, _paint++, opaque ? gs.Fill : null, exact: rectangle && gs.ClipExact);
+            }
+            if (_clipPending)
+            {
+                gs.Clip = Intersect(gs.Clip, bounds);
+                gs.ClipExact &= rectangle;
+            }
+        }
+        _pathLeft = _pathBottom = double.MaxValue;
+        _pathRight = _pathTop = double.MinValue;
+        _pathParts = 0;
+        _pathRect = _clipPending = _pathCurved = false;
+        _corners.Clear();
+    }
+
+    /// <summary>An image is painted: the unit square in the current transformation.</summary>
+    private void AddImage(PdfDictionary image, State gs, bool mask, bool translucent)
+    {
+        if (_visibility == null) return;
+        var bounds = Intersect(gs.Clip, Transform(new PdfRectangle(0, 0, 1, 1), gs.Ctm));
+        if (bounds is { } painted)
+            _visibility.AddImage(painted, _paint++, exact: AxisAligned(gs.Ctm) && gs.ClipExact, covers: !mask && !translucent && gs.Opaque(gs.FillAlpha));
+    }
+
+    private static PdfRectangle Transform(PdfRectangle r, Matrix m)
+    {
+        var a = m.Transform(r.Left, r.Bottom);
+        var b = m.Transform(r.Right, r.Bottom);
+        var c = m.Transform(r.Right, r.Top);
+        var d = m.Transform(r.Left, r.Top);
+        return new PdfRectangle(Math.Min(Math.Min(a.X, b.X), Math.Min(c.X, d.X)), Math.Min(Math.Min(a.Y, b.Y), Math.Min(c.Y, d.Y)),
+            Math.Max(Math.Max(a.X, b.X), Math.Max(c.X, d.X)), Math.Max(Math.Max(a.Y, b.Y), Math.Max(c.Y, d.Y)));
+    }
+
+    /// <summary>The intersection of a clip (null: none) and a rectangle; an empty rectangle if they do not meet.</summary>
+    private static PdfRectangle Intersect(PdfRectangle? clip, PdfRectangle r)
+    {
+        if (clip is not { } c) return r;
+        double left = Math.Max(c.Left, r.Left), bottom = Math.Max(c.Bottom, r.Bottom);
+        return new PdfRectangle(left, bottom, Math.Max(left, Math.Min(c.Right, r.Right)), Math.Max(bottom, Math.Min(c.Top, r.Top)));
+    }
+
+    private static bool AxisAligned(Matrix m) =>
+        (Math.Abs(m.B) < 1e-9 && Math.Abs(m.C) < 1e-9) || (Math.Abs(m.A) < 1e-9 && Math.Abs(m.D) < 1e-9);
 
     /// <summary>
     /// Replaces the glyphs collected since <paramref name="start"/> by one glyph with the replacement text of the
@@ -657,6 +947,11 @@ internal sealed class GlyphCollector
             Fill = first.Fill,
             Stroke = first.Stroke,
             RenderingMode = first.RenderingMode,
+            Paint = first.Paint,
+            Clip = first.Clip,
+            Transparent = first.Transparent,
+            TooSmall = first.TooSmall,
+            InHiddenLayer = first.InHiddenLayer,
         });
     }
 
@@ -672,8 +967,10 @@ internal sealed class GlyphCollector
     }
 
     /// <summary>True if hidden text is excluded and the object (form XObject, annotation) belongs to a hidden layer.</summary>
-    private bool IsHidden(PdfDictionary dict) =>
-        !_options.IncludeHiddenLayers && _document != null && _document.IsHiddenContent(dict[PdfName.Get("OC")]);
+    private bool IsHidden(PdfDictionary dict) => !_options.IncludeHiddenLayers && IsHiddenLayer(dict);
+
+    /// <summary>True if the object (form XObject, annotation) belongs to a layer hidden when the document is opened.</summary>
+    private bool IsHiddenLayer(PdfDictionary dict) => _document != null && _document.IsHiddenContent(dict[PdfName.Get("OC")]);
 
     private void Show(byte[] bytes, State gs, ref Matrix tm)
     {
@@ -706,13 +1003,22 @@ internal sealed class GlyphCollector
                 dirY = (unit.Y - start.Y) / ul;
             }
             double size = Math.Sqrt((up.X - start.X) * (up.X - start.X) + (up.Y - start.Y) * (up.Y - start.Y));
+            bool fills = gs.RenderingMode is 0 or 2 or 4 or 6, strokes = gs.RenderingMode is 1 or 2 or 5 or 6;
+            // the shape of the glyph: for letters, to tell whether something painted later covers it, and as what text painted over it lies on
+            PdfRectangle? ink = (_inkBounds || _visibility != null) && _hidden == 0 && (glyph.Text.Length > 0 || _visibility != null && fills)
+                && GlyphBox(gs.Font, glyph) is { } box ? MapBox(box, trm) : null;
+            long paint = _paint++;
+            if (_visibility != null && fills && ink is { } inkBox && _hiddenLayer == 0 && gs.FillAlpha > 0) _visibility.AddGlyph(inkBox, paint);
             if (glyph.Text.Length > 0)
             {
                 // bounding box: baseline from start to end, ascent 0.8 em, descent 0.2 em
                 double ax = -dirY * size, ay = dirX * size;
                 double x0 = start.X - ax * 0.2, x1 = end.X - ax * 0.2, x2 = start.X + ax * 0.8, x3 = end.X + ax * 0.8;
                 double y0 = start.Y - ay * 0.2, y1 = end.Y - ay * 0.2, y2 = start.Y + ay * 0.8, y3 = end.Y + ay * 0.8;
-                PdfRectangle? ink = _inkBounds && _hidden == 0 && GlyphBox(gs.Font, glyph) is { } box ? MapBox(box, trm) : null;
+                var cell = new PdfRectangle(Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)),
+                    Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)), Math.Max(Math.Max(y0, y1), Math.Max(y2, y3)));
+                if (gs.RenderingMode >= 4 && _visibility != null)
+                    _textClip = _textClip is { } clip ? PdfTextExtractor.Union([clip, cell]) : cell;
                 if (_hidden == 0)
                     _glyphs.Add(new TextGlyph
                     {
@@ -723,9 +1029,13 @@ internal sealed class GlyphCollector
                         FontSize = size,
                         SpaceWidth = decoder.SpaceWidth * size * gs.HorizontalScale,
                         FontName = fontName,
-                        Bounds = new PdfRectangle(Math.Min(Math.Min(x0, x1), Math.Min(x2, x3)), Math.Min(Math.Min(y0, y1), Math.Min(y2, y3)),
-                            Math.Max(Math.Max(x0, x1), Math.Max(x2, x3)), Math.Max(Math.Max(y0, y1), Math.Max(y2, y3))),
+                        Bounds = cell,
                         Order = _glyphs.Count,
+                        Paint = paint,
+                        Clip = gs.Clip,
+                        Transparent = (fills || strokes) && (!fills || gs.FillAlpha <= 0) && (!strokes || gs.StrokeAlpha <= 0),
+                        TooSmall = size * decoder.EmScale < 1 || size * decoder.EmScale * Math.Abs(gs.HorizontalScale) < 1,
+                        InHiddenLayer = _hiddenLayer > 0,
                         Mcid = _mcid,
                         Bold = bold,
                         Italic = italic,

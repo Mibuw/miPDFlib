@@ -39,6 +39,17 @@ public sealed class PostScriptOptions
     /// </summary>
     public bool AutoRotatePages { get; set; } = true;
 
+    /// <summary>
+    /// Keep the active content the program creates with pdfmark operators (default false). By default, the converted
+    /// document keeps only the actions that go to a place in the document, open a web link (URI), carry out a named
+    /// action such as going to the next page, or go to an article thread; JavaScript, actions that start programs,
+    /// open other files, submit or import data or play media, XFA forms and multimedia and 3D annotations are removed
+    /// and reported as the diagnostic <see cref="PdfDiagnosticCode.ActiveContentRemoved"/> in
+    /// <see cref="PdfDocument.Diagnostics"/>. A PostScript file from an untrusted source could otherwise make the PDF run
+    /// scripts or start programs when someone opens it. Set it to true to keep everything, as Ghostscript does.
+    /// </summary>
+    public bool AllowActiveContent { get; set; }
+
     internal PsLimits ToLimits()
     {
         if (MaxOperations <= 0) throw new ArgumentOutOfRangeException(nameof(MaxOperations));

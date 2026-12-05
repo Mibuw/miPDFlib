@@ -61,7 +61,7 @@ widely used in .NET. Each has a different focus, and in several areas they are a
 | Native dependencies | none | none | none | Skia, qpdf, HarfBuzz (bundled) | none |
 | Create PDFs | low-level content | low-level, simple text | low-level (PDFsharp), layout engine (MigraDoc) | layout engine | low-level canvas and layout engine |
 | Modify, merge, split | yes, incremental saving | merge; incremental updates only in prerelease builds (objects added or replaced by hand; not for encrypted or repaired files) | yes | merge, overlay via qpdf | yes; incremental saving with automatic change detection, also of encrypted and repaired files |
-| Text extraction | with positions | with positions and layout analysis | – | – | with positions, reading order (also across columns); letters with font, colors, rendering mode and ink boxes; layout analysis (headings, paragraphs, lists, tables with cells and spans from rules and alignment, headers and footers) with export to Markdown, hOCR, ALTO and PAGE; vector paths with colors and line styles |
+| Text extraction | with positions | with positions and layout analysis | – | – | with positions, reading order (also across columns); letters with font, colors, rendering mode and ink boxes; layout analysis (headings, paragraphs, lists, tables with cells and spans from rules and alignment, headers and footers) with export to Markdown, hOCR, ALTO and PAGE; on request only the text a reader can see (for language models); vector paths with colors and line styles |
 | Render pages to images, print | **yes** | – | – | only its own documents | to images and PNG with the package miPDFlib.Rendering, with a time and a memory limit per page; printing is left to the application |
 | AcroForms | fill, create, flatten | read only | fill, flatten | – | fill, create, flatten, FDF/XFDF |
 | Signatures | signing framework; PAdES levels and LTV only as example code with BouncyCastle; no validation | – | CMS (`adbe.pkcs7.detached`), optional time-stamp; no LTV, no validation | – | PAdES B-B to B-LTA, LTV, validation, no BouncyCastle |
@@ -72,7 +72,7 @@ widely used in .NET. Each has a different focus, and in several areas they are a
 | CCITT / JBIG2 / JPEG 2000 images | decoded (JBIG2/JPX via plugins) | CCITT only | – | – | **all decoded** (and JPEG), built in, no native libraries |
 | Complex scripts (Arabic, Indic) | partly (some Indic scripts) | – | – | **yes** (HarfBuzz) | **yes**: Arabic, Hebrew and other right-to-left scripts, nine Indic scripts (own managed shaper, bidi, GSUB/GPOS; Indic output identical to HarfBuzz in tests) |
 | ZUGFeRD, redaction, barcodes | – | – | barcodes | PDF/A-3 attachments for ZUGFeRD | all three |
-| PostScript and EPS to PDF | – | – | – | – | **yes**, with the package miPDFlib.PostScript (LanguageLevel 3, sandboxed, managed code) |
+| PostScript and EPS to PDF | – | – | – | – | **yes**, with the package miPDFlib.PostScript (LanguageLevel 3, sandboxed, managed code; active content from pdfmark removed by default) |
 
 In short: **PDFBox** is the choice for rendering and printing and the most complete low-level toolkit, but in Java
 and with signatures assembled from examples. **PdfPig** is strong at reading and analysing text. **MigraDoc** and
