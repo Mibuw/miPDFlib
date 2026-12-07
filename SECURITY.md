@@ -93,8 +93,10 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   document.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - Supply chain: actions in the workflows pinned by commit SHA, tokens with read access unless a job needs more,
-  Dependabot for NuGet packages, actions and the sample's Docker images, packages published to nuget.org with Trusted
-  Publishing (no stored API key).
+  NuGet lock files with content hashes restored in locked mode, CI builds that treat warnings as errors (also those
+  of NuGet's audit of packages with known vulnerabilities), Dependabot for NuGet packages, actions and the sample's
+  Docker images with security alerts and security updates, packages published to nuget.org with Trusted Publishing
+  (no stored API key).
 - Additional local fuzzing: about 170,000 mutated documents (bytes, stream contents and dictionary entries changed;
   about 35 operations on each, from opening to rendering, signature validation, saving and redacting). What they
   found is fixed in 1.5.3; the last 30,000 of them ran without crashes, hangs or exceptions other than

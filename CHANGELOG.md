@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- miPDFlib depends on System.Security.Cryptography.Pkcs 10.0.15 (before: 10.0.14).
+
 ## 1.8.0
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
