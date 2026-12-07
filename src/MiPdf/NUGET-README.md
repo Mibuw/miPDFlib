@@ -5,6 +5,7 @@
 [![NuGet](https://img.shields.io/nuget/v/miPDFlib.svg)](https://www.nuget.org/packages/miPDFlib/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/Mibuw/miPDFlib/blob/main/LICENSE)
 [![CI](https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml/badge.svg)](https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml)
+[![OpenSSF Best Practices](https://img.shields.io/cii/level/17665?label=OpenSSF%20Best%20Practices)](https://www.bestpractices.dev/projects/17665)
 
 An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10: pure managed code, no native dependencies.
 Create, read, modify, merge, fill forms, extract text, encrypt and digitally sign (PAdES) PDF documents.

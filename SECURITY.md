@@ -96,6 +96,7 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   random content streams – also behind filters and predictors – raise no exception other than `PdfException`; objects,
   strings, numbers and text strings are read back as written, and encrypted documents open with their passwords only.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
+- OpenSSF Best Practices badge, passing level ([project 17665](https://www.bestpractices.dev/projects/17665)).
 - Supply chain: actions in the workflows pinned by commit SHA, tokens with read access unless a job needs more,
   NuGet lock files with content hashes restored in locked mode, CI builds that treat warnings as errors (also those
   of NuGet's audit of packages with known vulnerabilities), Dependabot for NuGet packages, actions and the sample's
