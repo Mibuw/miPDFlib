@@ -532,7 +532,9 @@ public API, and private vulnerability reporting. Added after the audit: NuGet lo
 every project, restored in locked mode by CI and the release build; CI builds that treat warnings as errors, also
 those of NuGet's audit of packages with known vulnerabilities; Dependabot security alerts and security updates;
 property-based tests with FsCheck that check, with new inputs on every test run, that reading generated documents and
-content streams raises no exception other than `PdfException`.
+content streams raises no exception other than `PdfException`; GitHub secret scanning with push protection; SLSA
+build provenance attestations for the packages of every release; response times for vulnerability reports (answer
+within 14 days, fix or assessment within 90 days) in SECURITY.md; the OpenSSF Best Practices badge (passing).
 
 ## Tested without findings
 
@@ -583,3 +585,4 @@ content streams raises no exception other than `PdfException`.
 | 7 December 2026 | 1.8.0 released with the fixes of F-09, F-10, F-12, F-13, F-15 to F-26 and of the problems found by the fuzzer; all findings of the audit are fixed in a released version |
 | 7 December 2026 | Private vulnerability reporting, listed above as in place, was switched off in the settings of the repository; it is switched on now, and SECURITY.md links to the form. NuGet lock files added, CI builds treat warnings as errors, Dependabot security alerts and security updates switched on |
 | 7 December 2026 | Property-based tests with FsCheck added; the tests run on .NET 8 and .NET 10 |
+| 7 December 2026 | OpenSSF Best Practices badge (passing); secret scanning with push protection switched on; release packages get build provenance attestations; SECURITY.md gives response times, CONTRIBUTING.md the maintainers and their roles |

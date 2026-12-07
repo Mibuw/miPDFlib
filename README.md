@@ -209,7 +209,9 @@ The namespace is `MiPdf` (`using MiPdf;`). Versions up to 0.2.3-alpha were publi
 which is deprecated; switch the package reference to `miPDFlib`, no code changes are needed.
 
 Every release is also available as a [GitHub release](https://github.com/Mibuw/miPDFlib/releases) with the
-`.nupkg` and symbol package attached.
+`.nupkg` and symbol package attached. From the release after 1.8.0 on, every package has a build provenance
+attestation of the release workflow: `gh attestation verify miPDFlib.<version>.nupkg --repo Mibuw/miPDFlib` checks
+that it was built from this repository.
 
 > **Versioning:** releases follow [Semantic Versioning](https://semver.org). Since 1.0 the public API is stable:
 > breaking changes only in a new major version, recorded in

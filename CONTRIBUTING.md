@@ -14,7 +14,8 @@ contribution – a PDF library gets robust through the unusual files of its user
 - Questions about using the library and feature ideas are best asked in
   [Discussions](https://github.com/Mibuw/miPDFlib/discussions) (*Q&A* and *Ideas*).
 
-There is no guaranteed response time; the project is maintained alongside other work.
+There is no guaranteed response time for bugs and feature requests; the project is maintained alongside other
+work. Security reports are answered within the times given in [SECURITY.md](SECURITY.md).
 
 ## Pull requests
 
@@ -77,6 +78,13 @@ code is yours to contribute. This keeps the licensing of the project clear for a
 - Add an entry to [CHANGELOG.md](CHANGELOG.md) under "Unreleased".
 - `README.md` is shown on GitHub, `src/MiPdf/NUGET-README.md` on nuget.org (Markdown only, no HTML, absolute links).
   Keep both in sync when features or links change.
+
+## Maintainers and roles
+
+| Role | Who | Access and responsibilities |
+|---|---|---|
+| Maintainer | Wolfgang Mitterbucher ([Mibuw](https://github.com/Mibuw)) | The only person with access to sensitive resources: administrator of the GitHub repository (settings, rulesets, releases, secrets), owner of the packages on nuget.org (published only by the release workflow through Trusted Publishing) and recipient of the private vulnerability reports. Reviews and merges pull requests, decides on dependencies and releases, and handles security reports as described in [SECURITY.md](SECURITY.md). |
+| Contributor | anyone | Proposes changes through pull requests (after signing the [CLA](CLA.md)) and reports bugs; no access to sensitive resources. |
 
 ## License
 

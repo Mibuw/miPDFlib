@@ -6,6 +6,12 @@ Please report security problems privately via a
 [GitHub security advisory](https://github.com/Mibuw/miPDFlib/security/advisories/new) of this repository
 (*Security → Report a vulnerability*) instead of a public issue.
 
+- You get an answer within 14 days of the report.
+- Within 90 days of the report, the vulnerability is fixed in a release, or you get an assessment of why it is not a
+  vulnerability or what keeps the fix longer – with a new date.
+- Disclosure is coordinated: the details are published in the advisory and in [CHANGELOG.md](CHANGELOG.md) with the
+  release that fixes the vulnerability, not before.
+
 ## Supported versions
 
 Security fixes are released for the latest version on nuget.org. There are no maintenance branches for older
@@ -100,8 +106,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - Supply chain: actions in the workflows pinned by commit SHA, tokens with read access unless a job needs more,
   NuGet lock files with content hashes restored in locked mode, CI builds that treat warnings as errors (also those
   of NuGet's audit of packages with known vulnerabilities), Dependabot for NuGet packages, actions and the sample's
-  Docker images with security alerts and security updates, packages published to nuget.org with Trusted Publishing
-  (no stored API key).
+  Docker images with security alerts and security updates, GitHub secret scanning with push protection, packages
+  published to nuget.org with Trusted Publishing (no stored API key) and with a SLSA build provenance attestation of
+  the release workflow (`gh attestation verify <package> --repo Mibuw/miPDFlib`; from the release after 1.8.0 on).
 - Additional local fuzzing: about 170,000 mutated documents (bytes, stream contents and dictionary entries changed;
   about 35 operations on each, from opening to rendering, signature validation, saving and redacting). What they
   found is fixed in 1.5.3; the last 30,000 of them ran without crashes, hangs or exceptions other than

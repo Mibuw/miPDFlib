@@ -3,7 +3,8 @@ name: Release
 # Creates a release from a version tag (e.g. v0.3.0; v0.4.0-beta.1 becomes a pre-release): build, test, pack, publish the NuGet packages
 # (miPDFlib, miPDFlib.Rendering and miPDFlib.PostScript, all with the tag's version; Rendering and PostScript depend on exactly that
 # miPDFlib version) to nuget.org
-# (Trusted Publishing, no stored API key) and create a GitHub release with the packages attached.
+# (Trusted Publishing, no stored API key) and create a GitHub release with the packages attached. Every package gets a
+# SLSA build provenance attestation (Sigstore), to be checked with: gh attestation verify <package> --repo Mibuw/miPDFlib
 #
 # Setup (once): on nuget.org add a Trusted Publishing policy for repository Mibuw/miPDFlib and workflow file
 # release.yml, and store the nuget.org profile name (not the e-mail address) as repository secret NUGET_USER.
@@ -18,8 +19,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # GitHub release
-      id-token: write   # OIDC token for NuGet Trusted Publishing
+      contents: write           # GitHub release
+      id-token: write           # OIDC token for NuGet Trusted Publishing and the Sigstore certificate of the attestations
+      attestations: write       # store the build provenance attestations
+      artifact-metadata: write  # storage records of the attested packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +40,11 @@ jobs:
       - run: dotnet pack src/MiPdf --no-build -c Release -p:Version=$VERSION -o artifacts
       - run: dotnet pack src/MiPdf.Rendering --no-build -c Release -p:Version=$VERSION -o artifacts
       - run: dotnet pack src/MiPdf.PostScript --no-build -c Release -p:Version=$VERSION -o artifacts
+      # before publishing: a package that cannot be attested is not published
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'artifacts/*'
 
       - name: NuGet login (OIDC -> temporary API key)
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0

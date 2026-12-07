@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- Every package of a release gets a SLSA build provenance attestation of the release workflow:
+  `gh attestation verify <package> --repo Mibuw/miPDFlib` checks that it was built from this repository.
+
 ### Changed
 
 - miPDFlib depends on System.Security.Cryptography.Pkcs 10.0.15 (before: 10.0.14).
