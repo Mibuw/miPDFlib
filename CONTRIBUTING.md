@@ -42,7 +42,9 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   RFCs). Do not copy or translate code from iText, Syncfusion, PDFBox, pdf.js or any other project, and do not
   read their sources while implementing the same feature.
 - **No new dependencies** without prior discussion. The library deliberately depends only on
-  `System.Security.Cryptography.Pkcs`. No native code, no `unsafe`.
+  `System.Security.Cryptography.Pkcs`. No native code, no `unsafe`. Every project has a NuGet lock file
+  (`packages.lock.json`) that pins the dependency tree with content hashes; when you change a package reference, run
+  `dotnet restore` and commit the updated lock files – CI restores in locked mode and fails if they do not match.
 - **Targets:** net8.0 and net10.0. Everything must work on Windows, Linux and macOS.
 - **Untrusted input:** parsing code must stay within `PdfLimits`, detect cycles and raise `PdfException` for
   malformed input (see [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md)).

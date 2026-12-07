@@ -2,7 +2,8 @@
 
 ## Reporting a vulnerability
 
-Please report security problems privately via a GitHub security advisory of this repository
+Please report security problems privately via a
+[GitHub security advisory](https://github.com/Mibuw/miPDFlib/security/advisories/new) of this repository
 (*Security → Report a vulnerability*) instead of a public issue.
 
 ## Supported versions

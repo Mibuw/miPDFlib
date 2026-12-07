@@ -7,7 +7,7 @@ WORKDIR /src
 COPY Directory.Build.props ./
 COPY src/MiPdf/ src/MiPdf/
 COPY samples/MiPdf.WebApi/ samples/MiPdf.WebApi/
-RUN dotnet publish samples/MiPdf.WebApi/MiPdf.WebApi.csproj -c Release -o /app
+RUN dotnet publish samples/MiPdf.WebApi/MiPdf.WebApi.csproj -c Release -p:RestoreLockedMode=true -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
 WORKDIR /app

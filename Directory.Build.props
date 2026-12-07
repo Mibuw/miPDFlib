@@ -10,5 +10,9 @@
     <RepositoryUrl>https://github.com/Mibuw/miPDFlib</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <Deterministic>true</Deterministic>
+    <!-- The lock files (packages.lock.json) pin every package of the dependency tree with its content hash. CI
+         restores in locked mode and fails if a lock file does not match; locally a restore updates them. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>
 </Project>

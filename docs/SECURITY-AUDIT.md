@@ -528,7 +528,8 @@ What changed:
 
 Already in place: NuGet Trusted Publishing (no stored API key), deterministic builds with SourceLink and symbol
 packages, Dependabot for NuGet and Actions, a single runtime dependency without known vulnerabilities, tracking of the
-public API, and private vulnerability reporting.
+public API, and private vulnerability reporting. Added after the audit: NuGet lock files with content hashes for
+every project, restored in locked mode by CI and the release build.
 
 ## Tested without findings
 
@@ -577,3 +578,4 @@ public API, and private vulnerability reporting.
 | 6 December 2026 | F-22 to F-25 fixed for the next release; path and image extraction have a time limit of 60 seconds and limits of 5,000,000 path segments and 100,000 images per page by default; every reader of content keeps at most 256 nested graphics states and marked-content sequences and 100,000 operands per operation; the renderer paints at most 1,000,000 segments of a path at once |
 | 7 December 2026 | F-26 fixed for the next release; an object read from a document has at most 1,000,000 elements, all objects of a document together at most that plus one per byte of the file, and a document keeps at most 64 MB of decoded object streams |
 | 7 December 2026 | 1.8.0 released with the fixes of F-09, F-10, F-12, F-13, F-15 to F-26 and of the problems found by the fuzzer; all findings of the audit are fixed in a released version |
+| 7 December 2026 | Private vulnerability reporting, listed above as in place, was switched off in the settings of the repository; it is switched on now, and SECURITY.md links to the form. NuGet lock files added |
