@@ -26,6 +26,9 @@ network services, or make an invalid signature appear valid.
 | Deep nesting, reference cycles, xref `/Prev` loops, page tree cycles, self-referencing XObjects | depth limits and cycle detection in parser, page tree, forms, outlines, text extraction; XML (XMP, XFA, invoices, XFDF) at most 512 levels deep |
 | Pages built to take hours to render (content drawn again and again through nested forms or patterns, huge images) | `PdfRenderOptions.Timeout` (default 60 seconds per page) and a `CancellationToken` in miPDFlib.Rendering, looked at while the content is drawn and while images are decoded; patterns at most 4 levels within each other |
 | Pages built to exhaust time and memory when their text is read (content drawn again and again through nested forms) | `TextExtractionOptions.Timeout` (default 60 seconds per page) and `MaxGlyphs` (default 1,000,000 glyphs per page) for text, words, letters, layout analysis and its exports, search and free space; the same in `RedactionOptions`; at most 100,000 rules per page for the layout analysis |
+| Pages built to exhaust time and memory when their paths or images are extracted | `PathExtractionOptions.Timeout` (default 60 seconds per page) and `MaxSegments` (default 5,000,000 path segments per page); `ImageExtractionOptions.Timeout` (default 60 seconds) and `MaxImages` (default 100,000 images per page or appearance), the copies of inline images at most `MaxDecodedStreamSize`; `ExtractRules` and the ink of Type 3 glyphs keep no paths |
+| Content streams built to exhaust memory (graphics states saved millions of times, operations with millions of operands, a single huge path) | every reader of content keeps at most 256 nested graphics states and marked-content sequences and reads operations of at most 100,000 operands; the renderer paints at most 1,000,000 segments of a path at once and reports a `MemoryLimit` diagnostic beyond |
+| Documents built to exhaust memory when their objects are read (arrays and dictionaries of millions of elements, compressed by a thousand to one in object streams) | `PdfLimits.MaxObjectElements` (default 1,000,000 elements per object, nested ones included) and `PdfLimits.MaxDocumentElements` (default: that plus one per byte of the file, for all objects of a document together), so that compressed objects take no more memory than uncompressed ones could; a document keeps at most 64 MB of decoded object streams and decodes them to at most 16 times `MaxDecodedStreamSize` in total |
 | Pages built to need gigabytes to render (nested transparency groups, soft masks and clipping paths) | `PdfRenderOptions.MemoryLimit` (default 1 GiB per page) bounds the pixels held at any time; beyond it the page is rendered simplified and a `MemoryLimit` diagnostic is reported |
 | Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
 | SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered; the IPv4 address in NAT64, 6to4, IPv4-compatible and SIIT IPv6 addresses is checked too, Teredo is blocked), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
@@ -46,14 +49,16 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 ### What the application must do
 
 - **Limit the upload size** before calling `PdfDocument.Open` – documents are held in memory. Peak memory for a
-  document can reach about twice `MaxDecodedStreamSize` plus the file size.
+  document can reach about twice `MaxDecodedStreamSize` plus the file size, and its objects can take some 60 times
+  the file size (`MaxDocumentElements`).
 - **Bound the processing time:** rendering has a time limit (60 seconds per page by default; set a shorter one where
   someone waits) and a cancellation (`PdfRenderOptions.Timeout`, see the [rendering guide](docs/guide/rendering.md)),
   and so has the PostScript converter (`PostScriptOptions`). Text extraction, layout analysis, search and redaction
   have a time limit and a glyph limit per page (`TextExtractionOptions.Timeout` and `MaxGlyphs`, the same in
   `RedactionOptions`, see the [text extraction guide](docs/guide/text-extraction.md#limits-for-untrusted-documents));
-  a document of many pages takes as many times as long. The other operations (opening, saving, extracting images
-  and paths) have none: process untrusted documents in a worker with a timeout, and limit parallelism.
+  a document of many pages takes as many times as long. So have the extraction of paths and images
+  (`PathExtractionOptions`, `ImageExtractionOptions`). The other operations (opening, saving) have none: process
+  untrusted documents in a worker with a timeout, and limit parallelism.
 - `PdfDocument` instances are **not thread-safe**; use one instance per thread/request.
 - **Text for language models:** extract with `VisibleTextOnly = true` – by default all text is returned, as it is in
   the file, including text nobody sees on the page – and still treat the text of a document as data, not as

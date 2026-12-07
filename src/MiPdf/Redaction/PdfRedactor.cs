@@ -483,14 +483,14 @@ internal sealed class ContentRedactor
     {
         var output = new MemoryStream();
         var gs = new State { Ctm = ctm };
-        var stack = new Stack<State>();
+        var stack = new BoundedStack<State>();
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
         var path = new List<(double X, double Y)>();
         var pathOps = new List<ContentOperation>();
         var usedNames = new HashSet<PdfName>();
         var replacedNames = new HashSet<PdfName>();
         // marked content: the MCID in effect, to find the structure elements of what is removed
-        var marked = new Stack<int>();
+        var marked = new BoundedStack<int>();
         int mcid = -1, seen = Removed;
         void Note()
         {
@@ -515,13 +515,15 @@ internal sealed class ContentRedactor
                     marked.Push(mcid);
                     break;
                 case "EMC":
-                    if (marked.Count > 0) mcid = marked.Pop();
+                    if (marked.TryPop(out int outer)) mcid = outer;
                     break;
                 case "q":
                     stack.Push(gs.Clone());
                     break;
                 case "Q":
-                    if (stack.Count > 0) gs = stack.Pop();
+                    if (stack.TryPop(out var saved)) gs = saved;
+                    // where the content is drawn from here on is unknown: redaction must not miss it
+                    else if (stack.Lost) throw TextWork.NestedTooDeeply(_page, "what lies in the areas to redact cannot be determined");
                     break;
                 case "cm":
                     if (o.Count >= 6) gs.Ctm = new Matrix(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 4), N(o, 5)).Multiply(gs.Ctm);

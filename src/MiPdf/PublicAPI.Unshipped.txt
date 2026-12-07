@@ -33,3 +33,20 @@ MiPdf.Text.TextExtractionOptions.MaxGlyphs.get -> int?
 MiPdf.Text.TextExtractionOptions.MaxGlyphs.set -> void
 MiPdf.Text.TextExtractionOptions.Timeout.get -> System.TimeSpan?
 MiPdf.Text.TextExtractionOptions.Timeout.set -> void
+MiPdf.Content.PathExtractionOptions.MaxSegments.get -> int?
+MiPdf.Content.PathExtractionOptions.MaxSegments.set -> void
+MiPdf.Content.PathExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Content.PathExtractionOptions.Timeout.set -> void
+MiPdf.Images.ImageExtractionOptions
+MiPdf.Images.ImageExtractionOptions.ImageExtractionOptions() -> void
+MiPdf.Images.ImageExtractionOptions.MaxImages.get -> int?
+MiPdf.Images.ImageExtractionOptions.MaxImages.set -> void
+MiPdf.Images.ImageExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Images.ImageExtractionOptions.Timeout.set -> void
+static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.Objects.PdfDictionary! annotation, MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.PdfPage! page, MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+MiPdf.PdfPage.ExtractImages(MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+MiPdf.PdfLimits.MaxObjectElements.get -> long
+MiPdf.PdfLimits.MaxObjectElements.init -> void
+MiPdf.PdfLimits.MaxDocumentElements.get -> long?
+MiPdf.PdfLimits.MaxDocumentElements.init -> void

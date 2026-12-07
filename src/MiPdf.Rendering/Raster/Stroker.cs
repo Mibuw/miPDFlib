@@ -13,26 +13,55 @@ internal static class Stroker
 {
     private const int MaxDashSegments = 100_000;
 
+    /// <summary>
+    /// The polygons covering the stroke of <paramref name="subpaths"/>, with at most <paramref name="maxPoints"/> points
+    /// together: the rest of the stroke is left out then, and <paramref name="truncated"/> is true.
+    /// </summary>
     public static List<List<(double X, double Y)>> Stroke(List<(List<(double X, double Y)> Points, bool Closed)> subpaths,
-        StrokeStyle style, double tolerance)
+        StrokeStyle style, double tolerance, int maxPoints, out bool truncated)
     {
-        var polygons = new List<List<(double, double)>>();
+        var polygons = new Polygons(maxPoints);
+        truncated = false;
         double half = style.Width / 2;
-        if (half <= 0) return polygons;
+        if (half <= 0) return polygons.List;
         int roundSteps = Math.Clamp((int)Math.Ceiling(Math.PI / Math.Acos(Math.Max(-1, 1 - tolerance / half))), 8, 128);
         foreach (var (points, closed) in subpaths)
         {
+            if (polygons.Full) break;
             WorkLimit.Check(1 + points.Count / 4);
             var line = Dedupe(points, closed);
             if (line.Count == 0) continue;
             var pieces = style.Dash.Length > 0 && style.Dash.Any(d => d > 0) ? Dash(line, closed, style) : new() { (line, closed) };
             foreach (var (piece, pieceClosed) in pieces)
             {
+                if (polygons.Full) break;
                 WorkLimit.Check(1 + piece.Count / 4);
                 StrokePolyline(piece, pieceClosed, style, half, roundSteps, polygons);
             }
         }
-        return polygons;
+        truncated = polygons.Full;
+        return polygons.List;
+    }
+
+    /// <summary>The polygons of a stroke, up to a number of points together (a round join has up to 128).</summary>
+    private sealed class Polygons(int maxPoints)
+    {
+        public readonly List<List<(double, double)>> List = new();
+        private long _points;
+
+        /// <summary>True once a polygon was left out.</summary>
+        public bool Full { get; private set; }
+
+        public void Add(List<(double, double)> polygon)
+        {
+            if (Full) return;
+            if ((_points += polygon.Count) > maxPoints)
+            {
+                Full = true;
+                return;
+            }
+            List.Add(polygon);
+        }
     }
 
     private static List<(double X, double Y)> Dedupe(List<(double X, double Y)> points, bool closed)
@@ -46,7 +75,7 @@ internal static class Stroker
     }
 
     private static void StrokePolyline(List<(double X, double Y)> line, bool closed, StrokeStyle style, double half, int roundSteps,
-        List<List<(double, double)>> polygons)
+        Polygons polygons)
     {
         if (line.Count == 1)
         {
@@ -57,7 +86,7 @@ internal static class Stroker
             return;
         }
         int segments = closed ? line.Count : line.Count - 1;
-        for (int i = 0; i < segments; i++)
+        for (int i = 0; i < segments && !polygons.Full; i++)
         {
             var a = line[i];
             var b = line[(i + 1) % line.Count];
@@ -72,7 +101,7 @@ internal static class Stroker
             polygons.Add(Oriented(new() { (a.X + nx, a.Y + ny), (b.X + nx, b.Y + ny), (b.X - nx, b.Y - ny), (a.X - nx, a.Y - ny) }));
         }
         // joins at the inner vertices (and at the start of closed lines)
-        for (int i = closed ? 0 : 1; i < (closed ? line.Count : line.Count - 1); i++)
+        for (int i = closed ? 0 : 1; i < (closed ? line.Count : line.Count - 1) && !polygons.Full; i++)
         {
             var prev = line[(i - 1 + line.Count) % line.Count];
             var p = line[i];
@@ -87,7 +116,7 @@ internal static class Stroker
     }
 
     private static void Join((double X, double Y) prev, (double X, double Y) p, (double X, double Y) next, StrokeStyle style,
-        double half, int roundSteps, List<List<(double, double)>> polygons)
+        double half, int roundSteps, Polygons polygons)
     {
         var (d1x, d1y) = Direction(prev, p);
         var (d2x, d2y) = Direction(p, next);

@@ -50,6 +50,25 @@ public sealed record PdfLimits
     /// <summary>Maximum number of filters applied to one stream (default 8).</summary>
     public int MaxFiltersPerStream { get; init; } = 8;
 
+    /// <summary>
+    /// Maximum number of elements of one object read from a document: the elements of its arrays and the entries of
+    /// its dictionaries, counted together with those of the arrays and dictionaries within it (default 1,000,000). A
+    /// larger object is treated as damaged: it reads as null and a <see cref="PdfDiagnosticCode.ObjectUnreadable"/>
+    /// diagnostic is reported. Each element takes some 60 bytes in memory, and an object stream can hold millions of
+    /// them in a few kilobytes of the file.
+    /// </summary>
+    public long MaxObjectElements { get; init; } = 1_000_000;
+
+    /// <summary>
+    /// Maximum number of elements of all objects read from one document together, counted as for
+    /// <see cref="MaxObjectElements"/> and each object itself as one (default null: <see cref="MaxObjectElements"/> plus
+    /// one per byte of the file; ordinary documents have far less than one per byte). Object streams can compress
+    /// objects to a thousandth of their size; within this limit the objects of a document take no more memory than
+    /// uncompressed ones could, some 60 times the size of the file. Reading more raises a <see cref="PdfException"/>;
+    /// <see cref="long.MaxValue"/> switches the limit off.
+    /// </summary>
+    public long? MaxDocumentElements { get; init; }
+
     internal void CheckDecodedSize(long size)
     {
         if (size > MaxDecodedStreamSize)

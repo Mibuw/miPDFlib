@@ -72,7 +72,10 @@ A page whose own pixels need more than the limit is not rendered (a `PdfExceptio
 limit, the page is still rendered, but simplified: transparency groups are drawn directly on the page, clipping paths
 are reduced to their bounding rectangle, and soft masks, patterns, shadings and images are left out. That is reported
 as a warning `PdfDiagnosticCode.MemoryLimit` ([diagnostics](diagnostics.md)). Ordinary pages stay far below the
-limit: an A4 page takes about 9 MB at 150 dpi and 133 MB at 600 dpi. Encoding the page as PNG needs about as much memory again
+limit: an A4 page takes about 9 MB at 150 dpi and 133 MB at 600 dpi. A path is painted with at most 1,000,000 segments,
+and at most 2,000,000 points once its curves are flattened and its dashes and strokes are made – also the outlines of
+stroked text and the clip of text in a clipping mode; the rest of a larger path is left out with the same warning
+(ordinary paths have at most some ten thousand segments). Encoding the page as PNG needs about as much memory again
 as the page. The memory the document itself takes is bounded by `PdfLimits`
 (see [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md)).
 

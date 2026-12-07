@@ -45,7 +45,8 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     private readonly HashSet<int> _added = new();
     private readonly HashSet<int> _deleted = new();
     private readonly HashSet<int> _loading = new();
-    private readonly Dictionary<int, ObjectStreamIndex> _objectStreams = new();
+    // objects with more elements than PdfLimits.MaxObjectElements, with the limit they exceeded: not parsed again
+    private readonly Dictionary<int, long> _tooLarge = new();
     private int _nextNumber = 1;
     private bool _repaired;
 
@@ -118,7 +119,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
             _decryptor = value;
             _objects.Clear();
             _objectToReference.Clear();
-            _objectStreams.Clear();
+            ClearObjectStreams();
             // a repaired encrypted file: its object streams can be read now
             if (_repaired && value != null) CompleteRepair();
         }
@@ -154,17 +155,19 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         if (_objects.TryGetValue(number, out var obj)) return obj;
         if (_deleted.Contains(number) || !_xref.TryGetValue(number, out var entry) || entry.Type == XrefEntryType.Free)
             return null;
+        if (IsTooLarge(number)) return null;
         if (!_loading.Add(number)) return null; // circular /Length or object stream reference
         try
         {
-            obj = LoadObject(number, entry);
-            if (obj == null && !_repaired)
+            obj = LoadObject(number, entry, counted: true);
+            // an object too large is where the cross-reference table says: no reason to look for it
+            if (obj == null && !_repaired && !_tooLarge.ContainsKey(number))
             {
                 Repair();
                 if (_xref.TryGetValue(number, out var repaired))
                 {
                     entry = repaired;
-                    obj = LoadObject(number, entry);
+                    obj = LoadObject(number, entry, counted: true);
                 }
             }
         }
@@ -270,30 +273,108 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         }
     }
 
-    /// <summary>Loads a fresh copy of an object from the original file (used for change detection).</summary>
+    /// <summary>
+    /// Loads a fresh copy of an object from the original file (used for change detection). It is not counted for
+    /// <see cref="PdfLimits.MaxDocumentElements"/>: it is a copy of an object read before, and it is not kept.
+    /// </summary>
     public PdfObject? LoadOriginal(int number)
     {
-        if (!_xref.TryGetValue(number, out var entry) || entry.Type == XrefEntryType.Free) return null;
-        return LoadObject(number, entry);
+        if (!_xref.TryGetValue(number, out var entry) || entry.Type == XrefEntryType.Free || IsTooLarge(number)) return null;
+        return LoadObject(number, entry, counted: false);
+    }
+
+    /// <summary>True if the object was found to have more elements than <see cref="PdfLimits.MaxObjectElements"/> allows now.</summary>
+    private bool IsTooLarge(int number) =>
+        _tooLarge.TryGetValue(number, out long limit) && PdfLimits.Current.MaxObjectElements <= limit;
+
+    /// <summary>The objects made by the parser for the objects read (<see cref="PdfLimits.MaxDocumentElements"/>).</summary>
+    private long _elementsRead;
+
+    /// <summary>The elements the objects read from the document may have together.</summary>
+    private long MaxDocumentElements()
+    {
+        var limits = PdfLimits.Current;
+        if (limits.MaxDocumentElements is { } max) return max;
+        long perObject = Math.Max(0, limits.MaxObjectElements);
+        return perObject > long.MaxValue - _file.Length ? long.MaxValue : perObject + _file.Length;
+    }
+
+    private string TooManyDocumentElements() =>
+        $"The objects read from the document have more than {MaxDocumentElements().ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} elements together (PdfLimits.MaxDocumentElements).";
+
+    /// <summary>
+    /// A parser for an indirect object: at most <see cref="PdfLimits.MaxObjectElements"/> elements, and if the object is
+    /// <paramref name="counted"/> for <see cref="PdfLimits.MaxDocumentElements"/>, at most what the document may still
+    /// read.
+    /// </summary>
+    private PdfObjectParser ObjectParser(PdfLexer lexer, bool counted = false)
+    {
+        long perObject = Math.Max(0, PdfLimits.Current.MaxObjectElements);
+        // the parser counts the object itself too
+        long max = perObject < long.MaxValue ? perObject + 1 : perObject;
+        if (counted)
+        {
+            long left = MaxDocumentElements() - _elementsRead;
+            if (left <= 0) throw new PdfException(TooManyDocumentElements());
+            max = Math.Min(max, left);
+        }
+        return new PdfObjectParser(lexer, GetReference) { MaxObjects = max };
+    }
+
+    /// <summary>
+    /// Parses the next object: an object with too many elements raises <see cref="ObjectTooLargeException"/>, one with
+    /// more than the document may still read a <see cref="PdfException"/>.
+    /// </summary>
+    private PdfObject? ParseObject(PdfObjectParser parser)
+    {
+        try
+        {
+            return parser.ParseObject();
+        }
+        catch (PdfParseException) when (parser.LimitReached)
+        {
+            long perObject = Math.Max(0, PdfLimits.Current.MaxObjectElements);
+            if (parser.MaxObjects > perObject) throw new ObjectTooLargeException(perObject);
+            // what the document may still read was the lower limit: nothing more is read within these limits
+            _elementsRead += parser.MaxObjects;
+            throw new PdfException(TooManyDocumentElements());
+        }
+    }
+
+    /// <summary>An object with more elements than <see cref="PdfLimits.MaxObjectElements"/>.</summary>
+    private sealed class ObjectTooLargeException(long limit)
+        : PdfParseException($"More than {limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} elements (PdfLimits.MaxObjectElements)")
+    {
+        public long Limit { get; } = limit;
     }
 
     /// <summary>Receives problems tolerated while reading (set by the document).</summary>
     internal DiagnosticSink? Diagnostics { get; set; }
 
-    private PdfObject? LoadObject(int number, XrefEntry entry)
+    /// <summary>Loads an object; <paramref name="counted"/>: its elements count for <see cref="PdfLimits.MaxDocumentElements"/>.</summary>
+    private PdfObject? LoadObject(int number, XrefEntry entry, bool counted)
     {
         try
         {
             var obj = entry.Type switch
             {
-                XrefEntryType.InUse => ReadIndirectObjectAt(entry.Offset, number, decrypt: true)?.Object,
-                XrefEntryType.Compressed => ReadFromObjectStream(number, entry),
+                XrefEntryType.InUse => ReadIndirectObjectAt(entry.Offset, number, decrypt: true, counted)?.Object,
+                XrefEntryType.Compressed => ReadFromObjectStream(number, entry, counted),
                 _ => null,
             };
             if (obj == null && entry.Type is XrefEntryType.InUse or XrefEntryType.Compressed)
                 Diagnostics?.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.ObjectUnreadable,
                     $"Object {number} is not where the cross-reference table says; it is treated as null.", objectNumber: number);
             return obj;
+        }
+        catch (ObjectTooLargeException ex)
+        {
+            _tooLarge[number] = ex.Limit;
+            if (counted) _elementsRead += ex.Limit + 1;
+            Diagnostics?.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.ObjectUnreadable,
+                $"Object {number} has more than {ex.Limit.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} elements (PdfLimits.MaxObjectElements); it is treated as null.",
+                objectNumber: number);
+            return null;
         }
         catch (Exception ex) when (ex is PdfParseException or IndexOutOfRangeException or ArgumentOutOfRangeException)
         {
@@ -305,7 +386,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
 
     private sealed record IndirectObject(int Number, int Generation, PdfObject Object, long EndPosition);
 
-    private sealed record ParsedHeader(int Number, int Generation, PdfObject Object, long AfterObject, long StreamStart);
+    private sealed record ParsedHeader(int Number, int Generation, PdfObject Object, long AfterObject, long StreamStart, long Objects);
 
     /// <summary>
     /// Parses at a file offset. Data in memory is parsed in place; data read from a file is parsed in a window that is
@@ -333,8 +414,11 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         }
     }
 
-    /// <summary>Reads <c>n g obj ... endobj</c> at the given offset.</summary>
-    private IndirectObject? ReadIndirectObjectAt(long offset, int expectedNumber, bool decrypt)
+    /// <summary>
+    /// Reads <c>n g obj ... endobj</c> at the given offset; <paramref name="counted"/>: the elements of the object count
+    /// for <see cref="PdfLimits.MaxDocumentElements"/>.
+    /// </summary>
+    private IndirectObject? ReadIndirectObjectAt(long offset, int expectedNumber, bool decrypt, bool counted = false)
     {
         if (offset < 0 || offset >= _file.Length) return null;
         var parsed = ParseAt(offset, (lexer, window) =>
@@ -346,13 +430,14 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
             if (!lexer.Next() || !lexer.IsKeyword("obj")) return null;
             if (expectedNumber >= 0 && number != expectedNumber) return null;
 
-            var parser = new PdfObjectParser(lexer, GetReference);
-            var obj = parser.ParseObject() ?? PdfNull.Instance;
+            var parser = ObjectParser(lexer, counted);
+            var obj = ParseObject(parser) ?? PdfNull.Instance;
             long afterObject = window.Base + lexer.Position;
             long streamStart = lexer.Next() && lexer.IsKeyword("stream") && obj is PdfDictionary ? window.Base + lexer.Position : -1;
-            return new ParsedHeader(number, generation, obj, afterObject, streamStart);
+            return new ParsedHeader(number, generation, obj, afterObject, streamStart, parser.Count);
         });
         if (parsed == null) return null;
+        if (counted) _elementsRead += parsed.Objects;
 
         var obj = parsed.Object;
         long end = parsed.AfterObject;
@@ -434,9 +519,38 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         public required int First;
         public required int[] Numbers;
         public required int[] Offsets;
+        public long Size => Data.Length + 8L * Numbers.Length;
+        public LinkedListNode<int>? Use;
     }
 
-    private PdfObject? ReadFromObjectStream(int number, XrefEntry entry)
+    /// <summary>
+    /// The bytes of decoded object streams kept at most. The least recently used are dropped beyond it and decoded again
+    /// when one of their objects is read; ordinary documents have some kilobytes to a few megabytes of them.
+    /// </summary>
+    private const long ObjectStreamCacheSize = 64L << 20;
+
+    /// <summary>
+    /// The object streams of a document are decoded to at most this many times <see cref="PdfLimits.MaxDecodedStreamSize"/>
+    /// bytes in total, and at least to this many times <see cref="ObjectStreamCacheSize"/>, so that objects read in turn
+    /// from object streams larger than the cache do not decode them again and again for hours.
+    /// </summary>
+    private const int ObjectStreamDecodeFactor = 16;
+
+    private readonly Dictionary<int, ObjectStreamIndex> _objectStreams = new();
+    private readonly LinkedList<int> _objectStreamUse = new(); // the least recently used first
+    private readonly Dictionary<int, (PdfLimits Limits, string Message)> _objectStreamErrors = new();
+    private long _objectStreamBytes;   // kept in _objectStreams
+    private long _objectStreamsDecoded; // decoded in total
+
+    private void ClearObjectStreams()
+    {
+        _objectStreams.Clear();
+        _objectStreamUse.Clear();
+        _objectStreamErrors.Clear();
+        _objectStreamBytes = 0;
+    }
+
+    private PdfObject? ReadFromObjectStream(int number, XrefEntry entry, bool counted)
     {
         var index = GetObjectStreamIndex(entry.StreamNumber);
         if (index == null) return null;
@@ -446,21 +560,43 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         if (i < 0) return null;
         int start = index.First + index.Offsets[i];
         if (start < 0 || start >= index.Data.Length) return null;
-        var lexer = new PdfLexer(index.Data, start);
-        var parser = new PdfObjectParser(lexer, GetReference);
-        return parser.ParseObject();
+        var parser = ObjectParser(new PdfLexer(index.Data, start), counted);
+        var obj = ParseObject(parser);
+        if (counted) _elementsRead += parser.Count;
+        return obj;
     }
 
     private ObjectStreamIndex? GetObjectStreamIndex(int streamNumber)
     {
-        if (_objectStreams.TryGetValue(streamNumber, out var cached)) return cached;
+        if (_objectStreams.TryGetValue(streamNumber, out var cached))
+        {
+            _objectStreamUse.Remove(cached.Use!);
+            _objectStreamUse.AddLast(cached.Use!);
+            return cached;
+        }
+        var limits = PdfLimits.Current;
+        // a stream that could not be decoded within the same limits fails again: not decoded again
+        if (_objectStreamErrors.TryGetValue(streamNumber, out var error) && error.Limits == limits) throw new PdfException(error.Message);
         if (GetObject(streamNumber) is not PdfStream stream) return null;
-        var data = stream.GetBytes();
+        long maxDecoded = ObjectStreamDecodeFactor * Math.Clamp(limits.MaxDecodedStreamSize, ObjectStreamCacheSize, long.MaxValue / ObjectStreamDecodeFactor);
+        if (_objectStreamsDecoded > maxDecoded)
+            throw new PdfException($"The object streams of the document were decoded to more than {maxDecoded.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes; no more of its objects are read from them (PdfLimits.MaxDecodedStreamSize).");
+        byte[] data;
+        try
+        {
+            data = stream.GetBytes();
+        }
+        catch (PdfException ex)
+        {
+            _objectStreamErrors[streamNumber] = (limits, ex.Message);
+            throw;
+        }
+        _objectStreamsDecoded += data.Length;
         int n = stream.GetInt(PdfName.N);
         int first = stream.GetInt(PdfName.First);
         var lexer = new PdfLexer(data, 0, Math.Min(first, data.Length));
-        // N comes from the document: every pair takes at least four bytes of the stream
-        int capacity = Math.Clamp(n, 0, data.Length / 4 + 1);
+        // N comes from the document: the lists grow with the pairs found
+        int capacity = Math.Clamp(n, 0, 4096);
         var numbers = new List<int>(capacity);
         var offsets = new List<int>(capacity);
         for (int i = 0; i < n; i++)
@@ -472,7 +608,21 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
             offsets.Add((int)lexer.IntValue);
         }
         var result = new ObjectStreamIndex { Data = data, First = first, Numbers = numbers.ToArray(), Offsets = offsets.ToArray() };
+        // the least recently used streams make room (the new one is kept even if it alone is larger than the cache)
+        while (_objectStreamBytes + result.Size > ObjectStreamCacheSize && _objectStreamUse.First is { } oldest)
+        {
+            _objectStreamUse.RemoveFirst();
+            if (_objectStreams.Remove(oldest.Value, out var dropped)) _objectStreamBytes -= dropped.Size;
+        }
+        // a stream decoded within the decoding of another one (its /Length in an object stream) may be there already
+        if (_objectStreams.Remove(streamNumber, out var nested))
+        {
+            _objectStreamUse.Remove(nested.Use!);
+            _objectStreamBytes -= nested.Size;
+        }
+        result.Use = _objectStreamUse.AddLast(streamNumber);
         _objectStreams[streamNumber] = result;
+        _objectStreamBytes += result.Size;
         return result;
     }
 

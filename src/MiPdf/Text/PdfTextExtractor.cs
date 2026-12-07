@@ -652,11 +652,13 @@ internal sealed class GlyphCollector
     private void Process(byte[] content, PdfDictionary? resources, State initial, int depth)
     {
         if (depth > 16) return;
-        var stack = new Stack<State>();
+        var stack = new BoundedStack<State>();
         // per marked-content sequence: does it hide its content, its replacement text (/ActualText) with the number of
         // glyphs collected before it, the identifier in effect inside it (its own or the innermost around it), and
         // whether it or a sequence around it has replacement text – so that nesting of any depth costs constant time
-        var marked = new Stack<(bool Hides, bool InLayer, string? ActualText, int Start, int Mcid, bool InActualText)>();
+        // (a sequence dropped by the bounded stack leaves its layer hidden – more is hidden, never less – and loses its
+        // replacement text; the outermost sequence is kept)
+        var marked = new BoundedStack<(bool Hides, bool InLayer, string? ActualText, int Start, int Mcid, bool InActualText)>();
         int outerMcid = _mcid; // the identifier around this content (of the page, around a form)
         var gs = initial;
         Matrix tm = Matrix.Identity, tlm = Matrix.Identity;
@@ -672,7 +674,9 @@ internal sealed class GlyphCollector
                     stack.Push(gs.Clone());
                     break;
                 case "Q":
-                    if (stack.Count > 0) gs = stack.Pop();
+                    if (stack.TryPop(out var saved)) gs = saved;
+                    // the state a viewer restores here is unknown: what can be seen cannot be told
+                    else if (stack.Lost && _visibility != null) throw TextWork.NestedTooDeeply(_page, "what can be seen on it cannot be determined");
                     break;
                 case "cm":
                     if (o.Count >= 6) gs.Ctm = new Matrix(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 4), N(o, 5)).Multiply(gs.Ctm);
@@ -719,9 +723,9 @@ internal sealed class GlyphCollector
                     break;
                 }
                 case "EMC":
-                    if (marked.Count > 0)
+                    if (marked.TryPop(out var sequence))
                     {
-                        var (hides, inLayer, actual, start, _, _) = marked.Pop();
+                        var (hides, inLayer, actual, start, _, _) = sequence;
                         if (hides) _hidden--;
                         if (inLayer) _hiddenLayer--;
                         _mcid = marked.Count > 0 ? marked.Peek().Mcid : outerMcid;

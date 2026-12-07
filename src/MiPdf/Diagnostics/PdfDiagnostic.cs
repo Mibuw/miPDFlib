@@ -93,7 +93,8 @@ public static class PdfDiagnosticCode
     /// <summary>
     /// Rendering a page needed more memory than its limit allows (<c>PdfRenderOptions.MemoryLimit</c>): transparency
     /// groups were drawn directly on the page, clipping paths reduced to their bounding rectangle, or soft masks,
-    /// patterns, shadings or images left out (rendering).
+    /// patterns, shadings or images left out; or a path or text was too large to paint at once (more than 1,000,000
+    /// segments or 2,000,000 points) and the rest of it was left out (rendering).
     /// </summary>
     public const string MemoryLimit = "MemoryLimit";
 

@@ -22,6 +22,24 @@ internal sealed class PdfObjectParser
     /// </summary>
     public bool AllowReferences { get; init; } = true;
 
+    /// <summary>
+    /// The most objects the parser may make until <see cref="ResetCount"/> is called – arrays and dictionaries count
+    /// with all their elements; one more throws a <see cref="PdfParseException"/> (<see cref="LimitReached"/> is then
+    /// true). No limit by default.
+    /// </summary>
+    public long MaxObjects { get; init; } = long.MaxValue;
+
+    private long _objects;
+
+    /// <summary>True when the parser gave up because of <see cref="MaxObjects"/>.</summary>
+    public bool LimitReached => _objects > MaxObjects;
+
+    /// <summary>The objects made since the start or <see cref="ResetCount"/>.</summary>
+    public long Count => _objects;
+
+    /// <summary>Starts counting the objects for <see cref="MaxObjects"/> anew.</summary>
+    public void ResetCount() => _objects = 0;
+
     /// <summary>Parses the next object. Returns null at end of data or when a non-object keyword is found.</summary>
     public PdfObject? ParseObject()
     {
@@ -33,6 +51,8 @@ internal sealed class PdfObjectParser
     public PdfObject? ParseCurrent(int depth)
     {
         if (depth > MaxDepth) throw new PdfParseException("Objects nested too deeply", Lexer.TokenStart);
+        if (++_objects > MaxObjects)
+            throw new PdfParseException("More than " + MaxObjects.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " objects", Lexer.TokenStart);
         switch (Lexer.Kind)
         {
             case TokenKind.Integer:

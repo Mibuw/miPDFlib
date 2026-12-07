@@ -21,12 +21,19 @@ internal sealed class Rasterizer
 
     public bool IsEmpty => _edges.Count == 0;
 
+    /// <summary>The most edges taken until <see cref="Clear"/> (no limit by default); beyond, <see cref="Truncated"/> is set.</summary>
+    public int MaxEdges { get; init; } = int.MaxValue;
+
+    /// <summary>True if edges were left out since <see cref="Clear"/> (<see cref="MaxEdges"/>).</summary>
+    public bool Truncated { get; private set; }
+
     /// <summary>The bounding box of the added edges (device pixels).</summary>
     public (double MinX, double MinY, double MaxX, double MaxY) Bounds => (_minX, _minY, _maxX, _maxY);
 
     public void Clear()
     {
         _edges.Clear();
+        Truncated = false;
         (_minX, _minY, _maxX, _maxY) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
     }
 
@@ -60,6 +67,11 @@ internal sealed class Rasterizer
     public void AddEdge(double x0, double y0, double x1, double y1)
     {
         if (!double.IsFinite(x0) || !double.IsFinite(y0) || !double.IsFinite(x1) || !double.IsFinite(y1) || y0 == y1) return;
+        if (_edges.Count >= MaxEdges)
+        {
+            Truncated = true;
+            return;
+        }
         int direction = 1;
         if (y0 > y1)
         {

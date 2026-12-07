@@ -22,7 +22,7 @@ internal sealed class ContentRenderer
     private Surface _surface; // swapped while transparency groups, soft masks and pattern cells are rendered
     private readonly PdfDocument _document;
     private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
-    private Rasterizer _rasterizer = new(); // replaced while a pattern cell is rendered during a fill
+    private Rasterizer _rasterizer = new() { MaxEdges = MaxPathPoints }; // replaced while a pattern cell is rendered during a fill
     private readonly Dictionary<PdfDictionary, FontOutlines> _fonts = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PdfDictionary, Shading?> _shadings = new(ReferenceEqualityComparer.Instance);
     private readonly List<((PdfStream Pattern, int Width, int Height, double LineWidth, Rgb? Color) Key, Tile Tile)> _tiles = new();
@@ -48,6 +48,25 @@ internal sealed class ContentRenderer
         _document = document;
         _budget = budget;
     }
+
+    /// <summary>
+    /// The most segments of a path (also of the glyph outlines of text in a stroking or clipping mode), and the most
+    /// points and edges of what is painted at once – some fifty bytes each; the rest is left out, with a warning. The
+    /// paths of ordinary pages have some ten thousand segments at most; a few bytes of compressed content could
+    /// otherwise take gigabytes.
+    /// </summary>
+    private const int MaxPathSegments = 1_000_000, MaxPathPoints = 2_000_000;
+
+    /// <summary>Warns that a path or text was too large to paint whole (<see cref="MaxPathSegments"/>).</summary>
+    private static void WarnIfTruncated(bool truncated)
+    {
+        if (truncated)
+            DiagnosticContext.Warning(PdfDiagnosticCode.MemoryLimit,
+                "A path or text is too large to paint at once (more than 1,000,000 segments or 2,000,000 points); the rest of it is left out.");
+    }
+
+    /// <summary>A path within the limits of <see cref="MaxPathSegments"/>.</summary>
+    private static PathGeometry NewPath() => new() { MaxSegments = MaxPathSegments, MaxPoints = MaxPathPoints };
 
     /// <summary>
     /// Reserves memory for an intermediate image; false, with a warning that says what was simplified instead, if the
@@ -164,25 +183,25 @@ internal sealed class ContentRenderer
     private void RenderOperators(byte[] content, PdfDictionary? resources, GraphicsState gs, int depth)
     {
         gs.Resources = resources;
-        var stack = new Stack<GraphicsState>();
-        var path = new PathGeometry();
+        // the states saved by q with the memory of the clip and the soft mask set at their level (released with them);
+        // a state dropped by the bounded stack keeps its memory reserved until the page is done
+        var stack = new BoundedStack<(GraphicsState State, long Clip, long Mask)>();
+        var path = NewPath();
         var marked = new Stack<bool>();
-        // the memory of the clip and the soft mask set at this level and at the levels saved by q: released with them
         long clipBytes = 0, maskBytes = 0;
-        var held = new Stack<(long Clip, long Mask)>();
         try
         {
-            RenderOperators(content, resources, gs, depth, stack, path, marked, ref clipBytes, ref maskBytes, held);
+            RenderOperators(content, resources, gs, depth, stack, path, marked, ref clipBytes, ref maskBytes);
         }
         finally
         {
             _budget.Release(clipBytes + maskBytes);
-            foreach (var (clip, mask) in held) _budget.Release(clip + mask);
+            foreach (var (_, clip, mask) in stack.Items()) _budget.Release(clip + mask);
         }
     }
 
-    private void RenderOperators(byte[] content, PdfDictionary? resources, GraphicsState gs, int depth, Stack<GraphicsState> stack,
-        PathGeometry path, Stack<bool> marked, ref long clipBytes, ref long maskBytes, Stack<(long Clip, long Mask)> held)
+    private void RenderOperators(byte[] content, PdfDictionary? resources, GraphicsState gs, int depth,
+        BoundedStack<(GraphicsState State, long Clip, long Mask)> stack, PathGeometry path, Stack<bool> marked, ref long clipBytes, ref long maskBytes)
     {
         int? pendingClip = null; // 0 nonzero, 1 even-odd
         int hidden = 0;
@@ -207,19 +226,14 @@ internal sealed class ContentRenderer
                 {
                     // graphics state
                     case "q":
-                        if (stack.Count < 256)
-                        {
-                            stack.Push(gs.Clone());
-                            held.Push((clipBytes, maskBytes));
-                            clipBytes = maskBytes = 0;
-                        }
+                        stack.Push((gs.Clone(), clipBytes, maskBytes));
+                        clipBytes = maskBytes = 0;
                         break;
                     case "Q":
-                        if (stack.Count > 0)
+                        if (stack.TryPop(out var saved))
                         {
-                            gs = stack.Pop();
                             _budget.Release(clipBytes + maskBytes);
-                            (clipBytes, maskBytes) = held.Pop();
+                            (gs, clipBytes, maskBytes) = saved;
                         }
                         break;
                     case "cm":
@@ -508,7 +522,7 @@ internal sealed class ContentRenderer
         int mode = gs.RenderMode;
         bool paint = !hidden && mode != 3 && mode != 7;
         bool clip = mode >= 4;
-        var outlines = new PathGeometry();
+        var outlines = NewPath();
         double scale = gs.FontSize * gs.HorizontalScale;
         // filled text, the usual case: the glyphs go to the rasterizer as polygons, without a path in between
         bool filled = paint && mode == 0 && font.Type3 == null;
@@ -547,7 +561,7 @@ internal sealed class ContentRenderer
         }
         if (clip)
         {
-            textClip ??= new PathGeometry();
+            textClip ??= NewPath();
             AppendTransformed(textClip, outlines, Matrix.Identity);
         }
     }
@@ -700,6 +714,7 @@ internal sealed class ContentRenderer
         _rasterizer.Clear();
         foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance, visible))
             if (points.Count >= 2) _rasterizer.AddPolygon(points);
+        WarnIfTruncated(path.Truncated);
         PaintCoverage(evenOdd, gs, stroke: false);
     }
 
@@ -718,7 +733,9 @@ internal sealed class ContentRenderer
         // lines are at least one device pixel wide (also width 0, the thinnest line the device can render)
         double width = Math.Max(gs.LineWidth, _minLineWidth / scale);
         var style = new StrokeStyle(width, gs.LineCap, gs.LineJoin, gs.MiterLimit, gs.Dash, gs.DashPhase);
-        var polygons = Stroker.Stroke(path.Flatten(Matrix.Identity, Tolerance / scale, StrokeRegion(visible, gs, width)), style, Tolerance / scale);
+        var polygons = Stroker.Stroke(path.Flatten(Matrix.Identity, Tolerance / scale, StrokeRegion(visible, gs, width)), style, Tolerance / scale,
+            MaxPathPoints, out bool truncated);
+        WarnIfTruncated(truncated || path.Truncated);
         _rasterizer.Clear();
         foreach (var polygon in polygons) _rasterizer.AddPolygon(polygon.Select(pt => ctm.Transform(pt.X, pt.Y)).ToList());
         PaintCoverage(evenOdd: false, gs, stroke: true);
@@ -745,6 +762,7 @@ internal sealed class ContentRenderer
     /// <summary>Paints the rasterizer's polygons with the fill or stroke color (or pattern) of the graphics state.</summary>
     private void PaintCoverage(bool evenOdd, GraphicsState gs, bool stroke)
     {
+        WarnIfTruncated(_rasterizer.Truncated);
         double alpha = stroke ? gs.StrokeAlpha : gs.FillAlpha;
         if (alpha <= 0 || _rasterizer.IsEmpty) return;
         if ((stroke ? gs.StrokeSpace : gs.FillSpace).IsNone) return; // the colorant None leaves no marks
@@ -813,6 +831,7 @@ internal sealed class ContentRenderer
         _rasterizer.Clear();
         foreach (var (points, _) in path.Flatten(gs.Ctm, Tolerance, visible))
             if (points.Count >= 2) _rasterizer.AddPolygon(points);
+        WarnIfTruncated(path.Truncated || _rasterizer.Truncated);
         // the pixels the path reaches into: one that begins where the path ends is not among them (so that a rectangle
         // on whole pixels covers its region fully)
         var (minX, minY, maxX, maxY) = _rasterizer.Bounds;
@@ -1117,7 +1136,7 @@ internal sealed class ContentRenderer
         var parentRasterizer = _rasterizer;
         double parentMinLineWidth = _minLineWidth;
         _surface = target;
-        _rasterizer = new Rasterizer();
+        _rasterizer = new Rasterizer { MaxEdges = MaxPathPoints };
         _minLineWidth = minLineWidth;
         _patternDepth++;
         long clip = 0;

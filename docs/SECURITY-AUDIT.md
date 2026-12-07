@@ -5,7 +5,7 @@ print jobs. In December 2026 we audited the library the way an external attacker
 criteria, and we publish every finding here together with its status. This page is updated as findings are fixed.
 
 **Audited version:** 1.7.0 (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) · **Date of the audit:** 4 December 2026 ·
-**Last update:** 5 December 2026
+**Last update:** 7 December 2026
 
 Found a problem yourself? Please report it privately, as described in [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md).
 
@@ -13,7 +13,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
-| High | 7 | 7 | 0 |
+| High | 12 | 12 | 0 |
 | Medium | 8 | 8 | 0 |
 | Low | 4 | 4 | 0 |
 | Informational | 2 | 2 | 0 |
@@ -82,6 +82,11 @@ random mutation finds.
 | F-19 | Info | Attachment file names were returned as the document states them | **Fixed** (next release) |
 | F-20 | Info | Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception | **Fixed** (next release) |
 | F-21 | High (7.5) | Reading the text of a page had no limit on time and memory (found by the fuzzer after the audit) | **Fixed** (next release) |
+| F-22 | High (7.5) | Extracting the paths and images of a page had no limit on time and memory | **Fixed** (next release) |
+| F-23 | High (7.5) | Graphics states and marked content nested without a limit could exhaust the memory | **Fixed** (next release) |
+| F-24 | High (7.5) | Rendering a single large path could exhaust the memory | **Fixed** (next release) |
+| F-25 | High (7.5) | An operation with millions of operands could exhaust the memory | **Fixed** (next release) |
+| F-26 | High (7.5) | Objects in object streams could exhaust the memory | **Fixed** (next release) |
 
 ### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
@@ -385,6 +390,102 @@ are painted and takes at most 100,000 rules, and the free-space search keeps 100
 rest as one occupied area. Regression tests give such pages up within seconds; on 173 corpus documents text, letters,
 Markdown, rules, free space and redaction give the same result as before.
 
+### F-22 · Extracting the paths and images of a page had no limit on time and memory (fixed, next release)
+
+**CWE-400, CWE-770** · `ExtractPaths`, `ExtractRules`, `ExtractImages` (pages, annotations, form fields), the ink of
+Type 3 glyphs (`ExtractLetters`, `VisibleTextOnly`), signature validation of certified documents
+
+Found in a review of the other operations on the content of a page after F-21. Path extraction kept every path of a
+page (some 870 bytes for a rectangle) and image extraction every image drawn (an inline image as a copy of its data
+each time), and forms that draw each other multiply them: forms that draw the next one ten times, six levels deep,
+made path extraction run out of memory from a file of 1.8 KB, image extraction from 1.9 KB with an inline image, and
+the appearance of a stamp returned ten million images (1.6 GB) from 2.1 KB. A single content stream of stroked lines
+within `PdfLimits.MaxDecodedStreamSize` made fifteen million paths. `ExtractRules` kept no more than 100,000 rules but
+looked at every path without the time limit the guide said it had (34 seconds for 2 KB, ten times as long with every
+level). And the ink of a colored Type 3 glyph (`d0`) – used by `ExtractLetters`, `VisibleTextOnly` and the check
+whether an annotation added to a certified document covers content – kept every path the glyph procedure paints: a
+glyph that draws such forms ran out of memory within 15 seconds, before the time limit of F-21, also in
+`PdfSignatureValidator.Validate`. **Fix:** `PathExtractionOptions.Timeout` (default 60 seconds) and
+`PathExtractionOptions.MaxSegments` (default 5,000,000 per page, forms counted each time they are drawn; a path counts
+ten more and each of its subpaths three more, and so does each number of its dash pattern; a path counts while it is
+built). The densest pages of 171 scientific papers, forms and invoices count 1.6 million. `ExtractRules` has the
+default time limit and holds only the path being built. Image extraction has the new `ImageExtractionOptions` with
+`Timeout` (default 60 seconds) and `MaxImages` (default 100,000 per page or appearance; ordinary pages draw some
+hundred), for pages and appearances (`PdfImageExtractor.Extract(page, options)`, `PdfPage.ExtractImages(options)`),
+and the copies of inline images may together take at most `PdfLimits.MaxDecodedStreamSize`. Content beyond a limit is
+given up with a `PdfException`. The ink of a Type 3 glyph is measured without keeping the paths; a glyph with a path
+of more than 1,000,000 segments has no ink box. The documents are now given up within a second, with at most 280 MB
+(the content stream of stroked lines with what its 200 MB take); the rules of seven levels still take 34 seconds,
+within their limit. Letters and visible text of the Type 3 page take 58 MB, and its validation takes 64 MB and still
+reports the annotation as not permitted. Regression tests give such pages up within seconds; on the 171 documents (1,430 pages)
+paths, rules, images, text, visible text, letters and rendering give the same result as before.
+
+### F-23 · Graphics states and marked content nested without a limit could exhaust the memory (fixed, next release)
+
+**CWE-770** · text extraction and the operations built on it, redaction, free space, path and image extraction
+
+Found while fixing F-22. Every reader of content streams kept a copy of the graphics state for each `q` until its
+`Q`, and the marked-content sequences begun until they end: 20 KB of compressed `q` (ten million states) took 3.4 GB
+in text extraction, and 200 KB ran text extraction, redaction, the free-space search and path and image extraction
+out of memory; 373 KB of `BMC` took 3.4 GB in text extraction. The renderer kept at most 256 states already.
+**Fix:** every reader keeps at most 256 saved states and 256 marked-content sequences – the outermost and the 255
+innermost; ISO 32000-1 names 28 states as the limit of a conforming reader, and the deepest page of the corpus nests
+15. The levels where content is drawn stay exact, and so does content that saves states without ever restoring them, a
+common error of generators. Content that restores a state that was not kept goes on with the state it has; where that
+could decide what is seen – `VisibleTextOnly`, `ExtractLetters` and redaction – the page is given up with a
+`PdfException` instead, so that no text hidden by such a state appears and no redaction misses text. The page of
+20 KB now takes 88 MB, the larger ones what their 200 to 250 MB of content take (700 to 790 MB). Regression tests measure the
+memory held by every operation on two million states and a million sequences (at most 64 MB; without the limit 186
+to 786 MB).
+
+### F-24 · Rendering a single large path could exhaust the memory (fixed, next release)
+
+**CWE-770** · `PdfRenderer`
+
+Found while fixing F-22. The renderer builds a path – also the outlines of stroked text and the clip of text in a
+clipping mode – completely before it paints it, and the memory limit of F-09 counts images, not paths: 1,000 lines
+stroked with a dash pattern of 0.01 points (0.7 KB) ran out of memory in 18 seconds, and so did two million glyphs
+in one stroked string (2.6 KB), text in a clipping mode (6.6 KB), a path of curves across the page (59 KB) and
+subpaths that are never painted (400 KB). **Fix:** a path takes at most 1,000,000 segments, and at most 2,000,000
+points once its curves are flattened and its dashes and strokes are made; the rest is left out and a warning
+`MemoryLimit` is reported. The largest path of the corpus has 20,000 segments. The pages are now rendered within
+three seconds with at most 470 MB, the largest one (200 MB of content) with 720 MB.
+
+### F-25 · An operation with millions of operands could exhaust the memory (fixed, next release)
+
+**CWE-770** · every reader of content streams: text, rendering, paths, images, redaction
+
+Found while fixing F-22. The content parser collects the operands of an operation until its operator, each as an
+object of its own: a dash pattern or a `TJ` array of tens of millions of elements – 200 to 300 KB of compressed
+content – ran text extraction, rendering, path extraction and redaction out of memory. **Fix:** an operation may have at most
+100,000 operands, the elements of arrays and dictionaries included (the most in the corpus are 186); the rest of a
+content stream with an operation that has more is ignored with a warning `ContentDamaged`, as after a syntax error.
+These pages now take what their content takes (some 680 MB for 200 MB).
+
+### F-26 · Objects in object streams could exhaust the memory (fixed, next release)
+
+**CWE-770** · `PdfDocument.Open` and every operation that reads the objects of a document
+
+Found while fixing F-22. An object stream holds objects compressed, by up to a thousand to one, and every element of
+an array or dictionary takes some 60 bytes once it is read: an array of ten million numbers in a document of 19.5 KB
+took 530 MB, one of fifty million (95 KB) 2.5 GB. Every decoded object stream was kept as long as the document:
+fifteen streams of 200 MB (3 MB) held 3 GB. **Fix:** an object may have at most `PdfLimits.MaxObjectElements`
+elements, nested ones included (default 1,000,000; the largest object of 211 documents of the corpus has 5,126); a
+larger one is treated as damaged – it reads as null with a warning `ObjectUnreadable` and is not parsed again. As the
+elements can be split into many objects below that limit – forty objects of a million elements (78 KB) held 1.9 GB,
+and the text of a page with fifty fonts whose widths arrays have a million elements each (105 KB) 2.4 GB – the objects
+read from a document may have at most `PdfLimits.MaxDocumentElements` elements together, by default
+`MaxObjectElements` plus one per byte of the file, so that compressed objects take no more memory than uncompressed
+ones could; reading more raises a `PdfException`. The documents of the corpus have 0.006 elements per byte (median),
+at most 0.29. A document keeps at most 64 MB of decoded object streams and decodes the others again when one of their
+objects is read, and it decodes its object streams to at most 16 times `PdfLimits.MaxDecodedStreamSize` in total, so
+that objects read in turn from large streams cannot keep it decoding: a document whose objects are read in turn from
+two streams of 200 MB is given up after 9 seconds (before, it held both, 400 MB). A stream that cannot be decoded
+within the limits is no longer decoded again for each of its objects, and the number of objects a stream claims no
+longer reserves memory. The arrays now take 19 and 95 MB, the forty objects 122 MB, the page with fifty fonts is given
+up within half a second, and the fifteen streams hold 206 MB. Every object of the 211 documents reads as before, and on
+171 of them (1,430 pages) text, paths, images and rendering give the same result as before.
+
 ## Supply chain and project
 
 | ID | Observation | Status |
@@ -446,7 +547,8 @@ public API, and private vulnerability reporting.
 ## Protecting an application until all findings are fixed
 
 - Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**; until the
-  release that fixes F-09, F-10 and F-21, rendering, text extraction and redaction need that too.
+  release that fixes F-09, F-10 and F-21 to F-26, rendering, text, path and image extraction and redaction need that
+  too.
 - Until then, set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10); from that release on, a page
   may take 60 seconds and 1 GiB by default.
 - Changes after signing that remain permitted – form filling, comments – can still change what a viewer shows;
@@ -472,3 +574,5 @@ public API, and private vulnerability reporting.
 | 5 December 2026 | F-15 to F-20 fixed for the next release; new `HasWeakAlgorithm`, `RemoveActiveContent` and `SafeFileName`, messages escape control characters |
 | 5 December 2026 | F-21, found by the fuzzer, fixed for the next release; text extraction, layout analysis, search and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by default |
 | 5 December 2026 | S-01 to S-05 fixed: actions pinned by SHA, read-only tokens, current test packages, CodeQL, Scorecard and nightly fuzzing, web API sample with API key and time limit; six problems found by the fuzzer, a slow check of visible text and slow redaction with many matches fixed for the next release |
+| 6 December 2026 | F-22 to F-25 fixed for the next release; path and image extraction have a time limit of 60 seconds and limits of 5,000,000 path segments and 100,000 images per page by default; every reader of content keeps at most 256 nested graphics states and marked-content sequences and 100,000 operands per operation; the renderer paints at most 1,000,000 segments of a path at once |
+| 7 December 2026 | F-26 fixed for the next release; an object read from a document has at most 1,000,000 elements, all objects of a document together at most that plus one per byte of the file, and a document keeps at most 64 MB of decoded object streams |

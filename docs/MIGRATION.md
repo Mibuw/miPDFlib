@@ -32,6 +32,11 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 | Metadata | `pdf.GetDocumentInfo().SetTitle(..)` | `doc.DocumentInformation.Title` | `doc.Info.Title` |
 | Compression | `WriterProperties.SetFullCompressionMode(true)` | `doc.Compression = PdfCompressionLevel.Best` | `new PdfSaveOptions { UseObjectStreams = true }` |
 
+Documents are read within limits against malicious files (`PdfLimits`, process-wide or per request): an object of
+more than 1,000,000 elements reads as null with a warning, and the objects of a document may have at most 1,000,000
+elements plus one per byte of the file together – ordinary documents have far less than one per byte
+(`MaxObjectElements`, `MaxDocumentElements`; see [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md)).
+
 ## Drawing
 
 | Task | iText | Syncfusion | miPDFlib |
@@ -96,7 +101,9 @@ Converting Syncfusion's top-left coordinates: `yPdf = page.Height - ySyncfusion 
 
 Every page has a time limit and a glyph limit while its text is read (`TextExtractionOptions.Timeout` and
 `MaxGlyphs`, defaults 60 seconds and 1,000,000 glyphs): a page beyond them throws a `PdfException` – see
-[Limits for untrusted documents](guide/text-extraction.md#limits-for-untrusted-documents).
+[Limits for untrusted documents](guide/text-extraction.md#limits-for-untrusted-documents). The same holds for the
+paths and images of a page (`PathExtractionOptions.Timeout` and `MaxSegments`, 60 seconds and 5,000,000 path
+segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,000 images).
 
 ## Redaction
 

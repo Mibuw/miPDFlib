@@ -15,15 +15,41 @@ internal sealed class PathGeometry
 
     public bool IsEmpty => Segments.Count == 0;
 
+    /// <summary>
+    /// The most segments the path takes (no limit by default); the segments beyond are left out and
+    /// <see cref="Truncated"/> is set.
+    /// </summary>
+    public int MaxSegments { get; init; } = int.MaxValue;
+
+    /// <summary>
+    /// The most points <see cref="Flatten"/> makes before it draws the remaining curves as straight lines (no limit by
+    /// default; <see cref="Truncated"/> is set then).
+    /// </summary>
+    public int MaxPoints { get; init; } = int.MaxValue;
+
+    /// <summary>True if segments were left out or curves straightened by the limits (until <see cref="Clear"/>).</summary>
+    public bool Truncated { get; private set; }
+
+    private bool Full()
+    {
+        if (Segments.Count < MaxSegments) return false;
+        Truncated = true;
+        return true;
+    }
+
     public void MoveTo(double x, double y)
     {
-        Segments.Add(new Segment(Kind.Move, x, y));
+        if (Full()) return;
+        // a move after a move replaces it (ISO 32000-2, 8.5.2.1)
+        if (Segments.Count > 0 && Segments[^1].Kind == Kind.Move) Segments[^1] = new Segment(Kind.Move, x, y);
+        else Segments.Add(new Segment(Kind.Move, x, y));
         Current = _start = (x, y);
     }
 
     public void LineTo(double x, double y)
     {
         if (Segments.Count == 0) MoveTo(Current.X, Current.Y);
+        if (Full()) return;
         Segments.Add(new Segment(Kind.Line, x, y));
         Current = (x, y);
     }
@@ -31,13 +57,14 @@ internal sealed class PathGeometry
     public void CurveTo(double x1, double y1, double x2, double y2, double x3, double y3)
     {
         if (Segments.Count == 0) MoveTo(Current.X, Current.Y);
+        if (Full()) return;
         Segments.Add(new Segment(Kind.Curve, x1, y1, x2, y2, x3, y3));
         Current = (x3, y3);
     }
 
     public void Close()
     {
-        if (Segments.Count == 0 || Segments[^1].Kind == Kind.Close) return;
+        if (Segments.Count == 0 || Segments[^1].Kind == Kind.Close || Full()) return;
         Segments.Add(new Segment(Kind.Close, _start.X, _start.Y));
         Current = _start;
     }
@@ -54,6 +81,7 @@ internal sealed class PathGeometry
     public void Clear()
     {
         Segments.Clear();
+        Truncated = false;
         Current = _start = (0, 0);
     }
 
@@ -70,6 +98,7 @@ internal sealed class PathGeometry
         WorkLimit.Check(1 + Segments.Count / 8);
         var result = new List<(List<(double, double)>, bool)>();
         List<(double X, double Y)>? points = null;
+        long count = 0; // the points made, for MaxPoints
         // an open subpath needs a segment (a single moveto paints nothing; "m x y l x y" is a point)
         void AddOpen()
         {
@@ -82,17 +111,30 @@ internal sealed class PathGeometry
                 case Kind.Move:
                     AddOpen();
                     points = new List<(double, double)> { matrix.Transform(s.X1, s.Y1) };
+                    count++;
                     break;
                 case Kind.Line:
                     points!.Add(matrix.Transform(s.X1, s.Y1));
+                    count++;
                     break;
                 case Kind.Curve:
-                    FlattenCurve(points!, points![^1], matrix.Transform(s.X1, s.Y1), matrix.Transform(s.X2, s.Y2), matrix.Transform(s.X3, s.Y3), tolerance, visible, 0);
+                    if (count >= MaxPoints)
+                    {
+                        // beyond the limit: a straight line to the end of the curve
+                        points!.Add(matrix.Transform(s.X3, s.Y3));
+                        Truncated = true;
+                        count++;
+                        break;
+                    }
+                    int before = points!.Count;
+                    FlattenCurve(points, points[^1], matrix.Transform(s.X1, s.Y1), matrix.Transform(s.X2, s.Y2), matrix.Transform(s.X3, s.Y3), tolerance, visible, 0);
+                    count += points.Count - before;
                     break;
                 case Kind.Close:
                     if (points is { Count: >= 2 }) result.Add((points, true));
                     // a following subpath without moveto starts at the same point
                     points = new List<(double, double)> { matrix.Transform(s.X1, s.Y1) };
+                    count++;
                     break;
             }
         }

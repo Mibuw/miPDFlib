@@ -266,7 +266,8 @@ var png = widget.ExtractImages()[0].ToPng(background: PdfColor.White);
 PNG output includes transparency from soft masks, stencil masks and image masks; DeviceGray/RGB/CMYK, ICC based,
 indexed, Separation/DeviceN images with 1-16 bits are decoded, also JPEG (baseline and progressive), JPEG 2000,
 JBIG2 and CCITT fax images (Group 3 and 4); JBIG2 and CCITT are typical for scans and faxes. `ToFile` returns JPEG
-and JPEG 2000 data unchanged when the image has no transparency.
+and JPEG 2000 data unchanged when the image has no transparency. `ImageExtractionOptions` sets the
+[limits](#limits-for-untrusted-documents) for a page or an appearance.
 
 ## Vector graphics: paths
 
@@ -290,7 +291,8 @@ the file, other color spaces converted to RGB, null for patterns), opacity, line
 widths and dashes as they appear on the page, scaled by the transformations of the content. `Bounds` covers curves by
 their extent, not by their control points. Paths in form XObjects are included; `PathExtractionOptions` adds clipping
 paths (`IncludeClippingPaths`) and the appearances of annotations (`IncludeAnnotations`), or leaves out hidden layers
-(`IncludeHiddenLayers = false`). Text, images and shadings are not paths.
+(`IncludeHiddenLayers = false`), and sets the [limits](#limits-for-untrusted-documents). Text, images and shadings are
+not paths.
 
 `PdfGraphicsExtractor.ExtractRules` reduces the paths to the horizontal and vertical rules a table or a form is drawn
 with (see [Tables](#tables)).
@@ -306,14 +308,19 @@ text, images, vector graphics or annotations – e.g. to place a signature witho
 ## Limits for untrusted documents
 
 Ordinary pages take milliseconds, but a page can be built to take hours and all the memory of the process: forms that
-draw each other again and again make the work grow without the file growing. Every method that reads the text of a
-page – text, lines, words, letters, layout analysis and its exports, search, free space and redaction – therefore has
-two limits per page:
+draw each other again and again make the work grow without the file growing. Every method that reads the content of
+a page therefore has two limits per page – the text options for text, lines, words, letters, the layout analysis and
+its exports, search and free space, the path options for `ExtractPaths`, the image options for the images of a page or
+an appearance:
 
 | Option | Default | Beyond it |
 |---|---|---|
 | `TextExtractionOptions.Timeout` | 60 seconds (`null` for none) | `PdfException` |
 | `TextExtractionOptions.MaxGlyphs` | 1,000,000 glyphs, forms counted each time they are drawn (`null` for none) | `PdfException` |
+| `PathExtractionOptions.Timeout` | 60 seconds (`null` for none) | `PdfException` |
+| `PathExtractionOptions.MaxSegments` | 5,000,000 path segments, forms counted each time they are drawn (`null` for none) | `PdfException` |
+| `ImageExtractionOptions.Timeout` | 60 seconds (`null` for none) | `PdfException` |
+| `ImageExtractionOptions.MaxImages` | 100,000 images, forms counted each time they are drawn (`null` for none) | `PdfException` |
 
 ```csharp
 var options = new TextExtractionOptions { VisibleTextOnly = true, Timeout = TimeSpan.FromSeconds(10) };
@@ -325,17 +332,32 @@ catch (PdfException ex)
 {
     // the content is damaged, or a page takes longer than the time limit or shows too many glyphs
 }
+
+var paths = PdfGraphicsExtractor.ExtractPaths(page, new PathExtractionOptions { Timeout = TimeSpan.FromSeconds(10) });
+var images = page.ExtractImages(new ImageExtractionOptions { MaxImages = 1_000 });
 ```
 
 - The densest ordinary pages show some ten thousand glyphs; a million take about half a gigabyte while a page is
   read. The methods for a whole document apply the limits to each page.
-- `FindText`, `FindFreeSpaces` and `PdfGraphicsExtractor.ExtractRules` take no options; the defaults apply. Redaction
-  has the same limits in `RedactionOptions` (see [Redaction](redaction.md#limits)).
+- The paths are kept in memory too, some 50 bytes for each segment counted: a path counts ten more and each of its
+  subpaths three more, and so does each number of its dash pattern; a path counts while it is built. The densest
+  pages of scientific papers count 1.6 million. Ordinary pages draw some hundred images at most; the copies of inline
+  images may take `PdfLimits.MaxDecodedStreamSize` together.
+- `FindText` and `FindFreeSpaces` take no options; the defaults of `TextExtractionOptions` apply.
+  `PdfGraphicsExtractor.ExtractRules` takes none either: it has the default time limit of `PathExtractionOptions` and
+  holds only the path being built. `PdfAnnotation.ExtractImages()` and `PdfFormField.ExtractImages()` use the defaults
+  of `ImageExtractionOptions`; `PdfImageExtractor.Extract(annotation.Dictionary, options)` takes options. Redaction
+  has the same limits as text extraction in `RedactionOptions` (see [Redaction](redaction.md#limits)).
 - The analysis of what can be seen (`VisibleTextOnly`, `ExtractLetters`) also keeps the areas painted on the page –
   paths, images and glyphs – and accepts four times `MaxGlyphs` of them.
 - The layout analysis and `ExtractRules` take at most 100,000 rules from a page; the free-space search keeps 100,000
   shapes one by one and counts the rest as one occupied area. Ordinary pages stay far below; nothing is left out of
   the text.
+- Every reader of page content keeps at most 256 nested graphics states (`q`) and marked-content sequences – the
+  outermost and the innermost ones – and reads operations of at most 100,000 operands (the rest of such a content
+  stream is ignored with a warning `ContentDamaged`). Ordinary pages nest some ten deep and have operations of some
+  hundred operands. Content that restores a state that was not kept goes on with the state it has; `VisibleTextOnly`,
+  `ExtractLetters` and redaction give such a page up, as what can be seen is then not certain.
 - A page given up leaves the document as it was; the other pages can be read.
 
 ## What is supported

@@ -11,8 +11,17 @@ public sealed partial class PdfPage
     public IReadOnlyList<PdfRectangle> FindText(string text, StringComparison comparison = StringComparison.Ordinal) =>
         PdfTextExtractor.FindText(this, text, comparison);
 
-    /// <summary>Images drawn on the page with their position (see <see cref="Images.PdfImageExtractor"/>).</summary>
+    /// <summary>
+    /// Images drawn on the page with their position (see <see cref="Images.PdfImageExtractor"/>), within the default
+    /// limits of <see cref="Images.ImageExtractionOptions"/>.
+    /// </summary>
     public IReadOnlyList<Images.PdfExtractedImage> ExtractImages() => Images.PdfImageExtractor.Extract(this);
+
+    /// <summary>
+    /// Images drawn on the page with their position (see <see cref="Images.PdfImageExtractor"/>), within the limits of
+    /// <paramref name="options"/> (null: the defaults).
+    /// </summary>
+    public IReadOnlyList<Images.PdfExtractedImage> ExtractImages(Images.ImageExtractionOptions? options) => Images.PdfImageExtractor.Extract(this, options);
 
     /// <summary>
     /// Rectangles of free (empty) space on the page that are at least <paramref name="minWidth"/> x

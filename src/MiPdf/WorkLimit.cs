@@ -33,8 +33,18 @@ internal sealed class WorkLimit : IDisposable
             if (ticks < long.MaxValue - now) _end = now + (long)ticks;
         }
         // a limit entered within another one does not outlast it
-        if (outer != null) _end = Math.Min(_end, outer._end);
+        if (outer != null && outer._end <= _end)
+        {
+            _end = outer._end;
+            EndsWithOuter = true;
+        }
     }
+
+    /// <summary>
+    /// True if the time limit is that of an outer limit (this one was entered with a later or no time limit): the time
+    /// running out is then for the operation that entered the outer limit to report.
+    /// </summary>
+    public bool EndsWithOuter { get; }
 
     /// <summary>
     /// Starts the limit for the work of the current thread until the returned object is disposed; null (nothing to

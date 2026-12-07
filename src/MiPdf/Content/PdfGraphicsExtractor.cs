@@ -146,6 +146,29 @@ public sealed class PathExtractionOptions
     /// false: only what a viewer shows, see <see cref="PdfDocument.Layers"/>).
     /// </summary>
     public bool IncludeHiddenLayers { get; set; } = true;
+
+    /// <summary>
+    /// The longest time extracting the paths of a page may take (default 60 seconds); null for no time limit. A page that
+    /// takes longer is given up with a <see cref="PdfException"/>. Ordinary pages take milliseconds, but a page can be
+    /// built to take hours – content drawn again and again through forms that draw each other – and no limit on the size
+    /// of the file prevents that.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The most path segments the paths of a page may have, counted each time a form is drawn (default 5,000,000); null
+    /// for no limit. A path counts ten more and each of its subpaths three more, for the memory they take besides their
+    /// segments, and so does each number of its dash pattern. A page that has more is given up with a
+    /// <see cref="PdfException"/>: every path is kept in memory (some 50 bytes for each segment counted), and a few bytes
+    /// of compressed content can paint millions of them. The densest pages of scientific papers count up to 1.6 million.
+    /// </summary>
+    public int? MaxSegments { get; set; } = 5_000_000;
+
+    internal void Validate()
+    {
+        if (Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(Timeout), "Timeout must be positive.");
+        if (MaxSegments is <= 0) throw new ArgumentOutOfRangeException(nameof(MaxSegments), "MaxSegments must be positive.");
+    }
 }
 
 /// <summary>Extracts the graphics of a page: its paths, and the rules of tables, frames and separators among them.</summary>
@@ -156,12 +179,18 @@ public static class PdfGraphicsExtractor
     /// space of the page, how they are painted (fill, stroke, fill rule), their colors, opacity and line style. Text,
     /// images and shadings are not paths; glyph outlines of Type 3 fonts are not included.
     /// </summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than
+    /// <see cref="PathExtractionOptions.Timeout"/> or has more than <see cref="PathExtractionOptions.MaxSegments"/>.</exception>
     public static IReadOnlyList<PdfPath> ExtractPaths(PdfPage page, PathExtractionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(page);
+        options ??= new PathExtractionOptions();
+        options.Validate();
+        using var diagnostics = DiagnosticContext.Enter(page);
         try
         {
-            return PathCollector.Collect(page, options ?? new PathExtractionOptions());
+            return Text.TextWork.Run(page, options.Timeout, "Extracting the paths of {0}", "PathExtractionOptions.Timeout",
+                () => PathCollector.Collect(page, options));
         }
         catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
         {
@@ -174,14 +203,20 @@ public static class PdfGraphicsExtractor
     /// rectangle outlines, thin filled rectangles (at most 3 pt thick) and the edges of other filled rectangles. Pieces
     /// on one line that touch or overlap are joined. Curves, clipping paths and slanted lines are left out. At most
     /// 100,000 pieces are taken from a page (tables and forms have some hundreds); the paths painted after them are left
-    /// out.
+    /// out. The limits of <see cref="PathExtractionOptions"/> apply with their defaults: the paths are looked at as they
+    /// are painted, not kept, so that only a single path counts towards <see cref="PathExtractionOptions.MaxSegments"/>.
     /// </summary>
+    /// <exception cref="PdfException">The content of the page is damaged, takes longer than the default
+    /// <see cref="PathExtractionOptions.Timeout"/> or has a path with more than the default
+    /// <see cref="PathExtractionOptions.MaxSegments"/>.</exception>
     public static IReadOnlyList<PdfRule> ExtractRules(PdfPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
+        using var diagnostics = DiagnosticContext.Enter(page);
         try
         {
-            return RuleCollector.FromPage(page, includeHiddenLayers: true);
+            return Text.TextWork.Run(page, new PathExtractionOptions().Timeout, "Extracting the rules of {0}", "PathExtractionOptions.Timeout",
+                () => RuleCollector.FromPage(page, includeHiddenLayers: true));
         }
         catch (Exception ex) when (PdfException.IsUnexpectedInputError(ex))
         {
@@ -195,8 +230,25 @@ internal sealed class PathCollector
 {
     private readonly PathExtractionOptions _options;
     private readonly PdfDocument? _document;
+    private readonly PdfPage? _page;
     private readonly List<PdfPath> _paths = new();
     private int _hidden;
+
+    // the segments held – of the paths kept and of the path being built – as PathExtractionOptions.MaxSegments counts them
+    private readonly long _maxSegments;
+    private long _segments;
+
+    /// <summary>What a path counts besides its segments (<see cref="PathExtractionOptions.MaxSegments"/>).</summary>
+    private const int PathCost = 10;
+
+    /// <summary>What a subpath counts besides its segments.</summary>
+    private const int SubpathCost = 3;
+
+    /// <summary>
+    /// The segments a single path of a Type 3 glyph procedure may have for <see cref="PaintedBounds"/> (a glyph has some
+    /// hundred).
+    /// </summary>
+    private const int MaxGlyphSegments = 1_000_000;
 
     private sealed class State
     {
@@ -209,27 +261,39 @@ internal sealed class PathCollector
         public State Clone() => (State)MemberwiseClone();
     }
 
-    private PathCollector(PdfDocument? document, PathExtractionOptions options)
+    private PathCollector(PdfPage? page, PathExtractionOptions options)
     {
-        _document = document;
+        _page = page;
+        _document = page?.Document;
         _options = options;
+        _maxSegments = options.MaxSegments ?? long.MaxValue;
     }
 
-    /// <summary>The bounds of the paths a content stream paints (e.g. a Type 3 glyph procedure), in its own space; null if none.</summary>
+    /// <summary>
+    /// The bounds of the paths a content stream paints (e.g. a Type 3 glyph procedure), in its own space; null if none.
+    /// The paths are not kept; a path of more than <see cref="MaxGlyphSegments"/> segments throws a
+    /// <see cref="PdfException"/>. The time is that of the work it is part of (the text of a page).
+    /// </summary>
     public static PdfRectangle? PaintedBounds(byte[] content, PdfDictionary? resources)
     {
-        var collector = new PathCollector(null, new PathExtractionOptions());
+        PdfRectangle? bounds = null;
+        var collector = new PathCollector(null, new PathExtractionOptions { MaxSegments = MaxGlyphSegments })
+        {
+            _sink = path => bounds = bounds is { } b
+                ? new PdfRectangle(Math.Min(b.Left, path.Bounds.Left), Math.Min(b.Bottom, path.Bounds.Bottom), Math.Max(b.Right, path.Bounds.Right), Math.Max(b.Top, path.Bounds.Top))
+                : path.Bounds,
+        };
         collector.Process(content, resources, new State(), 1);
-        return collector._paths.Count == 0 ? null : Text.PdfTextExtractor.Union(collector._paths.Select(p => p.Bounds));
+        return bounds;
     }
 
     /// <summary>
     /// The paths of a page; with a <paramref name="sink"/> each path goes to it as it is painted, and none is kept (the
-    /// list returned is empty).
+    /// list returned is empty, and only the path being built counts towards <see cref="PathExtractionOptions.MaxSegments"/>).
     /// </summary>
     public static List<PdfPath> Collect(PdfPage page, PathExtractionOptions options, Action<PdfPath>? sink = null)
     {
-        var collector = new PathCollector(page.Document, options) { _sink = sink };
+        var collector = new PathCollector(page, options) { _sink = sink };
         var resources = page.GetInheritable(PdfName.Resources) as PdfDictionary;
         collector.Process(page.GetContentBytes(), resources, new State(), 0);
         if (options.IncludeAnnotations)
@@ -264,10 +328,15 @@ internal sealed class PathCollector
 
     private Action<PdfPath>? _sink;
 
-    private void Emit(PdfPath path)
+    /// <summary>
+    /// Counts segments held (negative: no longer held); beyond <see cref="PathExtractionOptions.MaxSegments"/> the page
+    /// is given up.
+    /// </summary>
+    private void Hold(long segments)
     {
-        if (_sink != null) _sink(path);
-        else _paths.Add(path);
+        _segments += segments;
+        if (_segments > _maxSegments)
+            throw new PdfException($"{Text.TextWork.Subject(_page)} has more than {Text.TextWork.Count(_maxSegments)} path segments (PathExtractionOptions.MaxSegments).");
     }
 
     private bool IsHidden(PdfDictionary dict) => !_options.IncludeHiddenLayers && _document != null && _document.IsHiddenContent(dict[PdfName.Get("OC")]);
@@ -275,13 +344,20 @@ internal sealed class PathCollector
     private void Process(byte[] content, PdfDictionary? resources, State initial, int depth)
     {
         if (depth > 12) return;
-        var stack = new Stack<State>();
+        var stack = new BoundedStack<State>();
         var marked = new Stack<bool>();
         var gs = initial;
         var subpaths = new List<List<PdfPathSegment>>();
         List<PdfPathSegment>? current = null;
         (double X, double Y) point = (0, 0), start = (0, 0);
         PdfFillRule? clip = null;
+        long pending = 0; // the path being built, as counted
+
+        void Add(long segments)
+        {
+            Hold(segments);
+            pending += segments;
+        }
 
         foreach (var op in ContentParser.Parse(content))
         {
@@ -291,8 +367,12 @@ internal sealed class PathCollector
             (double X, double Y) P(int i) => gs.Ctm.Transform(N(i), N(i + 1));
             switch (op.Operator)
             {
-                case "q": stack.Push(gs.Clone()); break;
-                case "Q": if (stack.Count > 0) gs = stack.Pop(); break;
+                case "q":
+                    stack.Push(gs.Clone());
+                    break;
+                case "Q":
+                    if (stack.TryPop(out var saved)) gs = saved;
+                    break;
                 case "cm": if (o.Count >= 6) gs.Ctm = new Matrix(N(0), N(1), N(2), N(3), N(4), N(5)).Multiply(gs.Ctm); break;
                 case "w": gs.LineWidth = N(0); break;
                 case "J": gs.Cap = Math.Clamp((int)N(0), 0, 2); break;
@@ -326,17 +406,26 @@ internal sealed class PathCollector
 
                 case "m":
                     point = start = P(0);
+                    if (current is { Count: 1 })
+                    {
+                        // a move after a move replaces it (ISO 32000-2, 8.5.2.1)
+                        current[0] = new(PdfPathSegmentKind.MoveTo, point, point, point);
+                        break;
+                    }
+                    Add(SubpathCost + 1);
                     current = new List<PdfPathSegment> { new(PdfPathSegmentKind.MoveTo, point, point, point) };
                     subpaths.Add(current);
                     break;
                 case "l":
                     if (current == null) break;   // no current point: ignored, as viewers do
+                    Add(1);
                     point = P(0);
                     current.Add(new(PdfPathSegmentKind.LineTo, point, point, point));
                     break;
                 case "c" or "v" or "y":
                 {
                     if (current == null) break;
+                    Add(1);
                     (double X, double Y) c1, c2, end;
                     if (op.Operator == "c") { c1 = P(0); c2 = P(2); end = P(4); }
                     else if (op.Operator == "v") { c1 = point; c2 = P(0); end = P(2); }
@@ -347,11 +436,13 @@ internal sealed class PathCollector
                 }
                 case "h":
                     if (current == null || current[^1].Kind == PdfPathSegmentKind.ClosePath) break;
+                    Add(1);
                     current.Add(new(PdfPathSegmentKind.ClosePath, start, start, start));
                     point = start;
                     break;
                 case "re":
                 {
+                    Add(SubpathCost + 5);
                     double x = N(0), y = N(1), w = N(2), h = N(3);
                     var corners = new[] { gs.Ctm.Transform(x, y), gs.Ctm.Transform(x + w, y), gs.Ctm.Transform(x + w, y + h), gs.Ctm.Transform(x, y + h) };
                     current = new List<PdfPathSegment> { new(PdfPathSegmentKind.MoveTo, corners[0], corners[0], corners[0]) };
@@ -398,18 +489,23 @@ internal sealed class PathCollector
                     break;
             }
         }
+        _segments -= pending; // a path built and not painted is dropped
 
         void Paint(PdfFillRule? fill, bool stroke, bool closeFirst)
         {
             if (closeFirst && current != null && current[^1].Kind != PdfPathSegmentKind.ClosePath)
+            {
+                Add(1);
                 current.Add(new(PdfPathSegmentKind.ClosePath, start, start, start));
+            }
             bool clipping = clip != null;
             // a lone move paints nothing
             var parts = subpaths.Where(s => s.Count > 1).Select(s => new PdfSubpath(s)).ToList();
+            long kept = 0;
             if (parts.Count > 0 && _hidden == 0 && (fill != null || stroke || (clipping && _options.IncludeClippingPaths)))
             {
                 double scale = Math.Sqrt(Math.Abs(gs.Ctm.A * gs.Ctm.D - gs.Ctm.B * gs.Ctm.C));
-                Emit(new PdfPath(parts)
+                var path = new PdfPath(parts)
                 {
                     IsFilled = fill != null,
                     IsStroked = stroke,
@@ -425,8 +521,17 @@ internal sealed class PathCollector
                     DashArray = gs.Dash.Select(d => d * scale).ToArray(),
                     DashPhase = gs.DashPhase * scale,
                     Bounds = Bounds(parts),
-                });
+                };
+                if (_sink != null) _sink(path);
+                else
+                {
+                    _paths.Add(path);
+                    kept = parts.Sum(p => (long)p.Segments.Count) + SubpathCost * parts.Count + PathCost + gs.Dash.Length;
+                }
             }
+            // the path built is no longer held; the path kept is
+            Hold(kept - pending);
+            pending = 0;
             subpaths = new List<List<PdfPathSegment>>();
             current = null;
             clip = null;

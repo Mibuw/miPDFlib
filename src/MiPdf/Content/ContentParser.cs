@@ -32,42 +32,49 @@ public static class ContentParser
     /// Parses decoded content stream bytes into operations. The sequence is evaluated lazily. Malformed syntax is read
     /// tolerantly, as viewers do (unknown tokens become operators, unterminated strings, arrays and dictionaries end at
     /// the end of the data). Operands that cannot be parsed at all (nested deeper than the parser allows) end the
-    /// sequence there, or throw a <see cref="PdfParseException"/> if <paramref name="strict"/> is true.
+    /// sequence there, or throw a <see cref="PdfParseException"/> if <paramref name="strict"/> is true. So does an
+    /// operation with more than 100,000 operands, the elements of their arrays and dictionaries counted (ordinary
+    /// content has some hundred at most): a few bytes of compressed content could otherwise make it take gigabytes.
     /// </summary>
     public static IEnumerable<ContentOperation> Parse(byte[] content, bool strict = false)
     {
         var lexer = new PdfLexer(content);
-        var parser = new PdfObjectParser(lexer) { AllowReferences = false };
+        var parser = new PdfObjectParser(lexer) { AllowReferences = false, MaxObjects = ContentLimits.MaxOperationObjects };
         // the operands are gathered in one list and handed out as an array of their number
         var operands = new List<PdfObject>(8);
         while (lexer.Next())
         {
-            if (lexer.Kind == TokenKind.Keyword)
-            {
-                string op = lexer.Text;
-                if (op is "true" or "false" or "null")
-                {
-                    operands.Add(parser.ParseCurrent(0)!);
-                    continue;
-                }
-                var operation = new ContentOperation(op, operands.Count == 0 ? Array.Empty<PdfObject>() : operands.ToArray());
-                operands.Clear();
-                if (op == "BI") operation.InlineImage = ReadInlineImage(lexer, parser);
-                yield return operation;
-                continue;
-            }
-            if (lexer.Kind is TokenKind.ArrayEnd or TokenKind.DictEnd or TokenKind.BraceOpen or TokenKind.BraceClose) continue;
             PdfObject? operand;
+            ContentOperation? operation = null;
             try
             {
-                operand = parser.ParseCurrent(0);
+                if (lexer.Kind == TokenKind.Keyword)
+                {
+                    string op = lexer.Text;
+                    if (op is "true" or "false" or "null")
+                    {
+                        operands.Add(parser.ParseCurrent(0)!);
+                        continue;
+                    }
+                    operation = new ContentOperation(op, operands.Count == 0 ? Array.Empty<PdfObject>() : operands.ToArray());
+                    operands.Clear();
+                    if (op == "BI") operation.InlineImage = ReadInlineImage(lexer, parser);
+                    parser.ResetCount();
+                    operand = null;
+                }
+                else if (lexer.Kind is TokenKind.ArrayEnd or TokenKind.DictEnd or TokenKind.BraceOpen or TokenKind.BraceClose) continue;
+                else operand = parser.ParseCurrent(0);
             }
             catch (PdfParseException ex) when (!strict)
             {
-                DiagnosticContext.Warning(PdfDiagnosticCode.ContentDamaged, $"A content stream has a syntax error ({ex.Message}); the rest of it is ignored.");
+                DiagnosticContext.Warning(PdfDiagnosticCode.ContentDamaged, parser.LimitReached
+                    ? "A content stream has an operation with more than " + ContentLimits.MaxOperationObjects.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) +
+                      " operands (with the elements of their arrays and dictionaries); the rest of it is ignored."
+                    : $"A content stream has a syntax error ({ex.Message}); the rest of it is ignored.");
                 yield break;
             }
-            if (operand != null) operands.Add(operand);
+            if (operation != null) yield return operation;
+            else if (operand != null) operands.Add(operand);
         }
     }
 

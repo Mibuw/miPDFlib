@@ -144,8 +144,7 @@ internal sealed partial class PdfObjectStore
                 }));
             }
         }
-        var parser = new PdfObjectParser(lexer, GetReference);
-        var trailer = parser.ParseObject() as PdfDictionary ?? throw new PdfParseException("Invalid trailer", lexer.TokenStart);
+        var trailer = ParseObject(ObjectParser(lexer)) as PdfDictionary ?? throw new PdfParseException("Invalid trailer", lexer.TokenStart);
         return (trailer, entries);
     }
 

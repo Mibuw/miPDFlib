@@ -93,26 +93,85 @@ public sealed class PdfExtractedImage
     public override string ToString() => $"{Name ?? "inline"} {Width}x{Height} at {Bounds}";
 }
 
+/// <summary>Options for <see cref="PdfImageExtractor"/>: the limits for untrusted documents.</summary>
+public sealed class ImageExtractionOptions
+{
+    /// <summary>
+    /// The longest time finding the images of a page or an appearance may take (default 60 seconds); null for no time
+    /// limit. Content that takes longer is given up with a <see cref="PdfException"/>. Ordinary pages take
+    /// milliseconds, but a page can be built to take hours – images drawn again and again through forms that draw each
+    /// other – and no limit on the size of the file prevents that.
+    /// </summary>
+    public TimeSpan? Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// The most images a page or an appearance may draw, counted each time a form is drawn (default 100,000); null for
+    /// no limit. Content that draws more is given up with a <see cref="PdfException"/>: every image drawn is returned,
+    /// and a few bytes of compressed content can draw millions of them. Ordinary pages draw some hundred at most. The
+    /// data of the inline images returned (each one a copy) may together be at most
+    /// <see cref="PdfLimits.MaxDecodedStreamSize"/>.
+    /// </summary>
+    public int? MaxImages { get; set; } = 100_000;
+
+    internal void Validate()
+    {
+        if (Timeout is { } timeout && timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(Timeout), "Timeout must be positive.");
+        if (MaxImages is <= 0) throw new ArgumentOutOfRangeException(nameof(MaxImages), "MaxImages must be positive.");
+    }
+}
+
 /// <summary>Extracts images from page content and annotation appearances.</summary>
 public static class PdfImageExtractor
 {
-    /// <summary>Images drawn on the page (including images inside form XObjects and inline images).</summary>
-    public static IReadOnlyList<PdfExtractedImage> Extract(PdfPage page)
+    /// <summary>
+    /// Images drawn on the page (including images inside form XObjects and inline images), within the default limits
+    /// of <see cref="ImageExtractionOptions"/>.
+    /// </summary>
+    /// <exception cref="PdfException">The page takes longer than the default <see cref="ImageExtractionOptions.Timeout"/>
+    /// or draws more than the default <see cref="ImageExtractionOptions.MaxImages"/>.</exception>
+    public static IReadOnlyList<PdfExtractedImage> Extract(PdfPage page) => Extract(page, null);
+
+    /// <summary>
+    /// Images drawn on the page (including images inside form XObjects and inline images), within the limits of
+    /// <paramref name="options"/> (null: the defaults).
+    /// </summary>
+    /// <exception cref="PdfException">The page takes longer than <see cref="ImageExtractionOptions.Timeout"/> or draws
+    /// more than <see cref="ImageExtractionOptions.MaxImages"/>.</exception>
+    public static IReadOnlyList<PdfExtractedImage> Extract(PdfPage page, ImageExtractionOptions? options)
     {
         ArgumentNullException.ThrowIfNull(page);
+        options ??= new ImageExtractionOptions();
+        options.Validate();
         using var diagnostics = DiagnosticContext.Enter(page);
-        var result = new List<PdfExtractedImage>();
-        new GraphicsWalker { Image = (s, m, n) => result.Add(new PdfExtractedImage(s, m, n)) }
-            .Walk(page.GetContentBytes(), page.GetInheritable(PdfName.Resources) as PdfDictionary, Matrix.Identity);
-        return result;
+        var collector = new Collector(Text.TextWork.Subject(page), options);
+        return Text.TextWork.Run(page, options.Timeout, "Finding the images of {0}", "ImageExtractionOptions.Timeout", () =>
+        {
+            new GraphicsWalker { Image = collector.Add }
+                .Walk(page.GetContentBytes(), page.GetInheritable(PdfName.Resources) as PdfDictionary, Matrix.Identity);
+            return collector.Images;
+        });
     }
 
     /// <summary>
     /// Images in the normal appearance of an annotation (e.g. the image of a visible signature or a push button);
-    /// bounds are in page coordinates.
+    /// bounds are in page coordinates. The default limits of <see cref="ImageExtractionOptions"/> apply.
     /// </summary>
-    public static IReadOnlyList<PdfExtractedImage> Extract(PdfDictionary annotation)
+    /// <exception cref="PdfException">The appearance takes longer than the default
+    /// <see cref="ImageExtractionOptions.Timeout"/> or draws more than the default
+    /// <see cref="ImageExtractionOptions.MaxImages"/>.</exception>
+    public static IReadOnlyList<PdfExtractedImage> Extract(PdfDictionary annotation) => Extract(annotation, null);
+
+    /// <summary>
+    /// Images in the normal appearance of an annotation (e.g. the image of a visible signature or a push button);
+    /// bounds are in page coordinates. The limits of <paramref name="options"/> apply (null: the defaults).
+    /// </summary>
+    /// <exception cref="PdfException">The appearance takes longer than <see cref="ImageExtractionOptions.Timeout"/> or
+    /// draws more than <see cref="ImageExtractionOptions.MaxImages"/>.</exception>
+    public static IReadOnlyList<PdfExtractedImage> Extract(PdfDictionary annotation, ImageExtractionOptions? options)
     {
+        ArgumentNullException.ThrowIfNull(annotation);
+        options ??= new ImageExtractionOptions();
+        options.Validate();
         var result = new List<PdfExtractedImage>();
         var normal = annotation.GetDictionary(PdfName.AP)?.Get(PdfName.N);
         if (normal is PdfDictionary states and not PdfStream)
@@ -127,9 +186,30 @@ public static class PdfImageExtractor
         double minX = corners.Min(c => c.X), minY = corners.Min(c => c.Y), maxX = corners.Max(c => c.X), maxY = corners.Max(c => c.Y);
         double sx = maxX - minX == 0 ? 1 : rect.Width / (maxX - minX), sy = maxY - minY == 0 ? 1 : rect.Height / (maxY - minY);
         var toPage = matrix.Multiply(new Matrix(sx, 0, 0, sy, rect.Left - minX * sx, rect.Bottom - minY * sy));
-        new GraphicsWalker { Image = (s, mm, n) => result.Add(new PdfExtractedImage(s, mm, n)) }
-            .Walk(ap.GetBytes(), ap.GetDictionary(PdfName.Resources), toPage);
-        return result;
+        var collector = new Collector("The appearance", options);
+        return Text.TextWork.Run("the appearance", options.Timeout, "Finding the images of {0}", "ImageExtractionOptions.Timeout", () =>
+        {
+            new GraphicsWalker { Image = collector.Add }.Walk(ap.GetBytes(), ap.GetDictionary(PdfName.Resources), toPage);
+            return collector.Images;
+        });
+    }
+
+    /// <summary>The images found, within the limits.</summary>
+    private sealed class Collector(string subject, ImageExtractionOptions options)
+    {
+        public readonly List<PdfExtractedImage> Images = new();
+        private readonly int _maxImages = options.MaxImages ?? int.MaxValue;
+        private long _inlineBytes;
+
+        public void Add(PdfStream stream, Matrix transform, string? name)
+        {
+            if (Images.Count >= _maxImages)
+                throw new PdfException($"{subject} draws more than {Text.TextWork.Count(_maxImages)} images (ImageExtractionOptions.MaxImages).");
+            // an inline image is a copy of its data each time it is drawn
+            if (name == null && (_inlineBytes += stream.RawBytes.Length) > PdfLimits.Current.MaxDecodedStreamSize)
+                throw new PdfException($"{subject} draws inline images of more than {Text.TextWork.Count(PdfLimits.Current.MaxDecodedStreamSize)} bytes (PdfLimits.MaxDecodedStreamSize).");
+            Images.Add(new PdfExtractedImage(stream, transform, name));
+        }
     }
 }
 

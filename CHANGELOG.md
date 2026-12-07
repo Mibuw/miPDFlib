@@ -3,10 +3,13 @@
 ## Unreleased
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
-conversion (F-12), text for language models (F-13), F-15 to F-20, the supply chain (S-01 to S-05), and F-21, found by the
-fuzzer after the audit – all findings are fixed with this release. Rendering now has a time limit and a memory limit by
-default; a page that takes longer than 60 seconds raises a `PdfException`. Text extraction, search, layout analysis,
-free space and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by default. Active content that a PostScript program creates with pdfmark is removed by default, signature
+conversion (F-12), text for language models (F-13), F-15 to F-20, the supply chain (S-01 to S-05), F-21, found by the
+fuzzer after the audit, and F-22 to F-26 – all findings are fixed with this release. Rendering now has a time limit and
+a memory limit by default; a page that takes longer than 60 seconds raises a `PdfException`. Text extraction, search,
+layout analysis, free space and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by
+default, path extraction a time limit and a limit of 5,000,000 path segments, image extraction a time limit and a limit
+of 100,000 images. An object read from a document may have at most 1,000,000 elements, and all objects of a
+document together at most that plus one per byte of the file. Active content that a PostScript program creates with pdfmark is removed by default, signature
 validation reports weak algorithms, and messages escape control characters (see "Changed").
 
 ### Added
@@ -40,6 +43,19 @@ validation reports weak algorithms, and messages escape control characters (see 
   switches a limit off.
 - `RedactionOptions.Timeout` (default 60 seconds) and `RedactionOptions.MaxGlyphs` (default 1,000,000): the same for
   redaction, where each copy of a form that redaction makes counts as ten glyphs.
+- `PathExtractionOptions.Timeout` (default 60 seconds) and `PathExtractionOptions.MaxSegments` (default 5,000,000):
+  the longest `ExtractPaths` may take for a page and the most path segments its paths may have, forms counted each time
+  they are drawn; a path counts ten more and each of its subpaths three more, and so does each number of its dash
+  pattern. `ExtractRules` uses the default time limit. `null` switches a limit off.
+- `ImageExtractionOptions` with `Timeout` (default 60 seconds) and `MaxImages` (default 100,000), and the overloads
+  `PdfImageExtractor.Extract(page, options)`, `PdfImageExtractor.Extract(annotation, options)` and
+  `PdfPage.ExtractImages(options)`. The methods without options use the defaults.
+- `PdfLimits.MaxObjectElements` (default 1,000,000): the most elements one object read from a document may have – the
+  elements of its arrays and the entries of its dictionaries, also of those within it. A larger object reads as null,
+  with a warning `ObjectUnreadable`.
+- `PdfLimits.MaxDocumentElements` (default `null`: `MaxObjectElements` plus one per byte of the file): the most
+  elements all objects read from a document may have together, each object counting as one too. Reading more raises a
+  `PdfException`; `long.MaxValue` switches the limit off. Ordinary documents have far less than one element per byte.
 
 ### Changed
 
@@ -67,6 +83,26 @@ validation reports weak algorithms, and messages escape control characters (see 
   areas; a page that paints more raises a `PdfException`. The layout analysis takes at most 100,000 rules of a page,
   `ExtractRules` returns at most 100,000, and the free-space search keeps 100,000 shapes one by one and counts the rest
   as one occupied area.
+- A page beyond the limits of path or image extraction raises a `PdfException` (before: no limit), and so do inline
+  images whose copies take more than `PdfLimits.MaxDecodedStreamSize` together. `ExtractRules` raises one after 60
+  seconds.
+- Every reader of content streams keeps at most 256 nested graphics states (`q`) and marked-content sequences – the
+  outermost and the innermost ones. Content that restores a state that was not kept goes on with the state it has;
+  `VisibleTextOnly`, `ExtractLetters` and redaction raise a `PdfException` for such a page instead.
+- The rest of a content stream with an operation of more than 100,000 operands (the elements of arrays and
+  dictionaries included) is ignored with a warning `ContentDamaged`, as after a syntax error.
+- The renderer paints at most 1,000,000 segments of a path – also of the outlines of stroked text and of the clip of
+  text in a clipping mode – and at most 2,000,000 points once it is flattened, dashed and stroked; the rest is left out
+  with a warning `MemoryLimit`.
+- A time limit that runs out within another operation is reported by the operation that set it (finding free space
+  extracts the words of the page).
+- An object of more than 1,000,000 elements reads as null with a warning `ObjectUnreadable`, and reading more elements
+  from a document than `PdfLimits.MaxDocumentElements` raises a `PdfException` (before: no limit).
+- A document keeps at most 64 MB of decoded object streams (the one read last even if it is larger) and decodes the
+  others again when one of their objects is read; it decodes its object streams to at most 16 times
+  `PdfLimits.MaxDecodedStreamSize` in total (at least 1 GiB), and reading objects from them beyond raises a
+  `PdfException`. An object stream that cannot be decoded within the limits raises its `PdfException` again without
+  being decoded again.
 
 ### Fixed
 
@@ -106,6 +142,16 @@ validation reports weak algorithms, and messages escape control characters (see 
   by the new fuzzer). See `TextExtractionOptions.Timeout` and `MaxGlyphs`.
 - The layout analysis kept every path of a page in memory to find its rules (3 GB for a page of 1 KB), and redaction
   named each copy of a form by searching through all names before it.
+- Path and image extraction had no limit on time and memory: forms that draw each other made a page of 2 KB run out
+  of memory, and so did a Type 3 glyph that draws them, in `ExtractLetters`, `VisibleTextOnly` and the validation of
+  certified documents, whose glyph ink kept every path (F-22). `ExtractRules` had no time limit. See
+  `PathExtractionOptions` and `ImageExtractionOptions`.
+- Graphics states saved without a limit (20 KB of `q` took 3.4 GB in text extraction; F-23), a single large path in the
+  renderer (a dashed line of 0.7 KB ran out of memory; F-24) and an operation with millions of operands (F-25)
+  exhausted the memory.
+- Objects in object streams exhausted the memory: an array of fifty million elements compressed into 95 KB took 2.5 GB,
+  the same split into forty objects 1.9 GB, and every decoded object stream was kept as long as the document (F-26).
+  See `PdfLimits.MaxObjectElements` and `MaxDocumentElements`.
 - PostScript conversion: glyphs that a program adds to a font and its encoding after it used the font were lost, so
   print jobs of the Windows PostScript driver (PScript5), which downloads its Type 3 fonts glyph by glyph, lost almost
   all their text (#18). A code now takes the glyph name its encoding gives it when it is first shown; a code shown

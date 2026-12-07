@@ -58,7 +58,8 @@ dotnet tests/MiPdf.Fuzz/bin/Release/net8.0/MiPdf.Fuzz.dll seeds tests/MiPdf.Fuzz
 ```
 
 They are synthetic: layout with lists and tables, tagged PDF, annotations with a script and a launch action, forms,
-vector graphics, images, layers, encryption, a signature, a Factur-X invoice, a TrueType font made in code
+vector graphics, nested content (forms that draw each other, graphics states saved deeper than the readers keep, a
+Type 3 glyph that paints paths, long operand arrays), images, layers, encryption, a signature, a Factur-X invoice, a TrueType font made in code
 ([TestFont.cs](TestFont.cs)), pages with the images of the decoder tests (JPEG, JPEG 2000, JBIG2 – from SerenityOS,
 BSD-2-Clause, see [NOTICE](../../NOTICE) – and CCITT fax) and two PostScript programs. Writing them again changes the
 mutants, as the signature, the encryption and the file identifiers are new each time.

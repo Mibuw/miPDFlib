@@ -20,7 +20,7 @@ internal sealed class GraphicsWalker
     public void Walk(byte[] content, PdfDictionary? resources, Matrix ctm, int depth = 0)
     {
         if (depth > 16) return;
-        var stack = new Stack<Matrix>();
+        var stack = new BoundedStack<Matrix>();
         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
         void Point(double x, double y)
         {
@@ -42,7 +42,7 @@ internal sealed class GraphicsWalker
                     stack.Push(ctm);
                     break;
                 case "Q":
-                    if (stack.Count > 0) ctm = stack.Pop();
+                    if (stack.TryPop(out var saved)) ctm = saved;
                     break;
                 case "cm":
                     if (o.Count >= 6) ctm = new Matrix(N(o, 0), N(o, 1), N(o, 2), N(o, 3), N(o, 4), N(o, 5)).Multiply(ctm);

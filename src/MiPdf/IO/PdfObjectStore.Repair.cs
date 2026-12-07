@@ -17,7 +17,8 @@ internal sealed partial class PdfObjectStore
         _repaired = true;
         var oldTrailer = Trailer;
         _xref.Clear();
-        _objectStreams.Clear();
+        _tooLarge.Clear();
+        ClearObjectStreams();
 
         var trailer = new PdfDictionary();
         var objectStreams = new List<int>();
@@ -38,7 +39,7 @@ internal sealed partial class PdfObjectStore
         {
             try
             {
-                if (ParseAt(position, (lexer, _) => new PdfObjectParser(lexer, GetReference).ParseObject()) is PdfDictionary t)
+                if (ParseAt(position, (lexer, _) => ParseObject(ObjectParser(lexer))) is PdfDictionary t)
                     foreach (var (k, v) in t) trailer[k] = v;
             }
             catch (PdfParseException) { }

@@ -50,6 +50,7 @@ internal static class Seeds
         Save("annotations.pdf", Annotations);
         Save("forms.pdf", Forms);
         Save("vector.pdf", Vector);
+        Save("nesting.pdf", Nesting);
         Save("images.pdf", Images);
         Save("layers.pdf", Layers);
         Save("truetype.pdf", TrueType);
@@ -315,6 +316,86 @@ internal static class Seeds
             for (int r = 0; r < 4; r++)
                 for (int k = 0; k < 4; k++) c.DrawText($"R{r}C{k}", PdfStandardFont.Helvetica, 9, 55 + 75 * k, 546 - 20 * r);
         }
+        return doc.ToArray();
+    }
+
+    /// <summary>
+    /// A page of nested content: forms that draw each other, graphics states and marked content saved deeper than the
+    /// readers keep, a Type 3 glyph that paints paths, a long dash pattern and TJ array, inline images and a stamp whose
+    /// appearance draws images – the limits of the paths, images, nesting and operands within a few mutations.
+    /// </summary>
+    private static byte[] Nesting()
+    {
+        static string Repeat(string s, int count) => string.Concat(Enumerable.Repeat(s, count));
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage(PageSize.A4);
+        var draft = doc.AddLayer("Draft", visible: false);
+        var gray = new byte[8 * 8];
+        for (int i = 0; i < gray.Length; i++) gray[i] = (byte)(i * 4);
+        var image = PdfImage.FromPixels(8, 8, gray, 1);
+
+        // forms four levels deep, each drawing the next twice (a mutant that makes a form draw itself then takes at most
+        // 2^16 draws, the depth the readers go to, instead of running into their time limits)
+        var form = new PdfFormXObject(doc, new PdfRectangle(0, 0, 100, 100));
+        using (var c = form.GetCanvas())
+        {
+            c.Rectangle(0, 0, 40, 0.5).Fill();
+            c.MoveTo(0, 5).CurveTo(10, 15, 20, 15, 30, 5).Stroke();
+            c.DrawImage(image, 50, 0, 10, 10);
+            c.DrawText("x", PdfStandardFont.Helvetica, 6, 70, 2);
+        }
+        for (int level = 1; level < 4; level++)
+        {
+            var outer = new PdfFormXObject(doc, new PdfRectangle(0, 0, 100, 100));
+            using (var c = outer.GetCanvas())
+                for (int i = 0; i < 2; i++) c.DrawXObject(form, 0, i * 12);
+            form = outer;
+        }
+
+        // a Type 3 font whose glyph (d0) paints two paths
+        var procedure = new PdfStream(System.Text.Encoding.ASCII.GetBytes("1000 0 d0 0 0 400 400 re f 500 500 m 900 500 l 700 900 l f"));
+        var type3 = new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Font,
+            [PdfName.Subtype] = PdfName.Get("Type3"),
+            [PdfName.Get("FontBBox")] = PdfArray.FromNumbers(0, 0, 1000, 1000),
+            [PdfName.Get("FontMatrix")] = PdfArray.FromNumbers(0.001, 0, 0, 0.001, 0, 0),
+            [PdfName.Get("CharProcs")] = new PdfDictionary { [PdfName.Get("a")] = doc.AddObject(procedure) },
+            [PdfName.Get("Encoding")] = new PdfDictionary { [PdfName.Get("Differences")] = new PdfArray(new PdfNumber(97), PdfName.Get("a")) },
+            [PdfName.Get("FirstChar")] = new PdfNumber(97),
+            [PdfName.Get("LastChar")] = new PdfNumber(97),
+            [PdfName.Get("Widths")] = PdfArray.FromNumbers(1000),
+        };
+
+        using (var c = page.GetCanvas())
+        {
+            c.DrawText("Nested content", PdfStandardFont.Helvetica, 12, 72, 780);
+            c.DrawXObject(form, 72, 600);
+            // graphics states saved 300 times and restored 40 times (as some generators do), more than the 256 the
+            // readers keep, and marked content 300 deep
+            c.WriteRaw(Repeat("q ", 300) + "1 0 0 rg 72 520 50 20 re f " + Repeat("Q ", 40));
+            c.BeginLayer(draft);
+            c.WriteRaw(Repeat("/A BMC ", 300));
+            c.DrawText("Hidden", PdfStandardFont.Helvetica, 12, 72, 500);
+            c.WriteRaw(Repeat("EMC ", 300));
+            c.EndLayer();
+            c.SetDashPattern(Enumerable.Repeat(1.0, 1000).ToArray()).MoveTo(72, 470).LineTo(520, 470).Stroke();
+            c.WriteRaw("BT /T3 12 Tf 72 440 Td [" + Repeat("(a) -100 ", 500) + "] TJ ET");
+            c.WriteRaw("q 20 0 0 20 72 380 cm BI /W 2 /H 2 /BPC 8 /CS /G ID ABCD EI Q");
+            c.WriteRaw("q 20 0 0 20 100 380 cm BI /W 2 /H 2 /BPC 8 /CS /G ID DCBA EI Q");
+        }
+        var fonts = page.Resources.GetDictionary(PdfName.Font) ?? new PdfDictionary();
+        fonts[PdfName.Get("T3")] = doc.AddObject(type3);
+        page.Resources[PdfName.Font] = fonts;
+
+        // a stamp whose appearance draws the forms
+        page.AddAnnotation(new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Get("Annot"),
+            [PdfName.Subtype] = PdfName.Get("Stamp"),
+            [PdfName.Rect] = PdfArray.FromNumbers(300, 300, 500, 500),
+            [PdfName.AP] = new PdfDictionary { [PdfName.N] = form.Reference },
+        });
         return doc.ToArray();
     }
 
