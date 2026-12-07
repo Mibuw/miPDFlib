@@ -25,7 +25,8 @@ Looking for a place to start? Issues labelled
 1. For larger changes, open an issue first so that the approach can be agreed on before you invest time.
 2. Fork the repository and create a branch from `main`.
 3. Make your change, add tests and update the documentation (see below).
-4. Run `dotnet build -c Release` and `dotnet test -c Release` – both must pass without errors.
+4. Run `dotnet build -c Release` and `dotnet test -c Release` – both must pass without errors and without warnings
+   (CI treats warnings as errors).
 5. Open the pull request and fill in the checklist.
 6. On your first pull request the CLA bot asks you to accept the [Contributor License Agreement](CLA.md) by
    posting a comment. This is needed once.

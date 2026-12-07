@@ -3,7 +3,10 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- CI (CI=true) treats warnings as errors: those of the compiler and the analyzers, and those of NuGet,
+         including the audit for packages with known vulnerabilities. Locally they stay warnings. -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <TreatWarningsAsErrors Condition="'$(CI)' == 'true'">true</TreatWarningsAsErrors>
     <Authors>Wolfgang Mitterbucher</Authors>
     <Copyright>Copyright © Wolfgang Mitterbucher</Copyright>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
