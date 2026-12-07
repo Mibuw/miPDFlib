@@ -65,7 +65,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         var now = DateTimeOffset.UtcNow;
         var req = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
         return req.Create(_pki.Ca.SubjectName, X509SignatureGenerator.CreateForRSA(_pki.CaKey, caPadding ?? RSASignaturePadding.Pkcs1),
-            now.AddDays(-1), now.AddMonths(6), RandomNumberGenerator.GetBytes(8));
+            now.AddDays(-1), now.AddMonths(6), TestPki.NewSerialNumber());
     }
 
     private SignatureValidationResult ValidateTrusted(byte[] signed)

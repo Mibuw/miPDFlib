@@ -40,7 +40,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         using var key = RSA.Create(bits);
         var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         if (timeStamping) request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(OidTimeStamping) }, true));
-        return request.Create(_ca, from, to, RandomNumberGenerator.GetBytes(8)).CopyWithPrivateKey(key);
+        return request.Create(_ca, from, to, Signatures.TestPki.NewSerialNumber()).CopyWithPrivateKey(key);
     }
 
     private X509Certificate2 Signer() => Issue("Signer", _now.AddYears(-1), _now.AddYears(1));
@@ -74,7 +74,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         public byte[] GetTimestampToken(byte[] hash, HashAlgorithmName hashAlgorithm)
         {
             var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4"), new Oid(CmsBuilder.DigestOid(hashAlgorithm)), hash,
-                RandomNumberGenerator.GetBytes(8), time);
+                Signatures.TestPki.NewSerialNumber(), time);
             var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
             var signer = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
             signer.SignedAttributes.Add(new AsnEncodedData(CmsBuilder.OidSigningCertificateV2, CmsBuilder.SigningCertificateV2(certificate)));

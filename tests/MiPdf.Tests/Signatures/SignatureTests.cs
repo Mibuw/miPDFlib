@@ -41,6 +41,15 @@ public sealed class TestPki : IDisposable
     public ECDsa EcKey { get; }
     public X509Certificate2 EcPublic { get; }
 
+    /// <summary>A random 8-byte serial number that is a valid DER integer: positive and without a redundant leading
+    /// byte (random bytes are not - a time-stamp token with a leading 0x00 or 0xFF byte cannot be encoded).</summary>
+    public static byte[] NewSerialNumber()
+    {
+        var serial = RandomNumberGenerator.GetBytes(8);
+        serial[0] = (byte)((serial[0] & 0x7F) | 0x01);
+        return serial;
+    }
+
     public void Dispose()
     {
         CaKey.Dispose();

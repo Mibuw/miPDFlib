@@ -35,8 +35,8 @@ public sealed class CertificateEncryptionTests : IDisposable
         using (var c = doc.AddPage().GetCanvas()) c.DrawText("Secret content", PdfStandardFont.Helvetica, 12, 72, 700);
         // the recipients' certificates without private keys, as they would come from a directory
         var options = new PdfEncryptionOptions { Algorithm = algorithm, Permissions = permissions, EncryptMetadata = encryptMetadata };
-        options.Recipients.Add(new X509Certificate2(_alice.RawData));
-        options.Recipients.Add(new X509Certificate2(_bob.RawData));
+        options.Recipients.Add(X509CertificateLoader.LoadCertificate(_alice.RawData));
+        options.Recipients.Add(X509CertificateLoader.LoadCertificate(_bob.RawData));
         doc.Encrypt(options);
         return doc.ToArray();
     }
@@ -71,7 +71,7 @@ public sealed class CertificateEncryptionTests : IDisposable
         Assert.Contains("certificate", withoutCertificate.Message);
         Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = _eve }));
         // a certificate without its private key cannot decrypt
-        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = new X509Certificate2(_alice.RawData) }));
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = X509CertificateLoader.LoadCertificate(_alice.RawData) }));
     }
 
     [Fact]
