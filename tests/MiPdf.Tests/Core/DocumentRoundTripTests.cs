@@ -219,7 +219,8 @@ public class DocumentRoundTripTests
         var original = CreateSample().ToArray();
         var doc = PdfDocument.Open(original);
         _ = doc.GetPage(2).GetContentBytes(); // loading objects is not a modification
-        var updated = doc.ToArray(new PdfSaveOptions { Incremental = true });
+        // The modification date stays as it is: saved in the next second, it would change the document information.
+        var updated = doc.ToArray(new PdfSaveOptions { Incremental = true, UpdateModificationDate = false });
         var appended = Encoding.Latin1.GetString(updated, original.Length, updated.Length - original.Length);
         Assert.DoesNotContain(" obj\n", appended);
     }
