@@ -4,6 +4,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # The library targets net8.0 and net10.0; version 11 of the package has no build for net8.0. Patches of
+      # version 10 are still proposed.
+      - dependency-name: System.Security.Cryptography.Pkcs
+        update-types: ["version-update:semver-major"]
   # The workflows pin actions by commit SHA with the version as a comment; Dependabot updates both.
   - package-ecosystem: github-actions
     directory: /
@@ -13,3 +18,10 @@ updates:
     directory: /samples/MiPdf.WebApi
     schedule:
       interval: monthly
+    ignore:
+      # The sample targets the .NET 10 LTS release; a new major version of the images needs its target framework
+      # changed too. New digests of the 10.0 images are still proposed.
+      - dependency-name: dotnet/sdk
+        update-types: ["version-update:semver-major"]
+      - dependency-name: dotnet/aspnet
+        update-types: ["version-update:semver-major"]
