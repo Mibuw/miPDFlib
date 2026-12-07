@@ -33,17 +33,26 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.7.2** (stable) – all planned feature areas are implemented and tested (813 unit tests, real-world
+> Status: **1.8.0** (stable) – all planned feature areas are implemented and tested (973 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+
+### New in 1.8
+
+- **Security audit completed** (1.7.1, 1.7.2, 1.8.0) – an audit against OWASP ASVS and the published attacks on PDF
+  processing and PDF signatures, with every finding and its status published in the
+  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md); all findings are fixed. 1.8.0
+  limits time and memory by default – rendering, text, path and image extraction and redaction give up a page after 60
+  seconds, and documents built to exhaust the memory are refused – removes active content from converted PostScript,
+  leaves out text a reader cannot see for language models (`TextExtractionOptions.VisibleTextOnly`), reports weak
+  signature algorithms and removes active content from untrusted documents on request (`RemoveActiveContent`).
+- Nightly fuzzing of the library with mutated documents, CodeQL and OpenSSF Scorecard.
 
 ### New in 1.7
 
-- **Security audit** (1.7.1, 1.7.2) – an audit against OWASP ASVS and the published attacks on PDF processing and PDF
-  signatures, with every finding and its status published in the
-  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md). 1.7.1 fixes three ways a
-  crafted document could end the process; 1.7.2 fixes excessive time and memory use, checks certificates at a time
-  proven by a trusted time-stamp, no longer lets the operating system fetch URLs from signatures, reports changes
-  after signing that cover the signed content, and redacts the logical structure, comments and form fields too.
+- **Security audit** (1.7.1, 1.7.2) – 1.7.1 fixes three ways a crafted document could end the process; 1.7.2 fixes
+  excessive time and memory use, checks certificates at a time proven by a trusted time-stamp, no longer lets the
+  operating system fetch URLs from signatures, reports changes after signing that cover the signed content, and
+  redacts the logical structure, comments and form fields too.
 - **Signatures as Adobe Acrobat expects them** (1.7.0) – a visible signature with an image no longer makes Acrobat
   report "Error during signature verification. Expected a dict object.": the appearance is built of the layers
   Acrobat uses for its own. A further signature in a tagged document changes nothing but what belongs to it, so that Acrobat

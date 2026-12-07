@@ -7,6 +7,8 @@ MiPdf.Rendering.PdfRenderOptions.Dpi.get -> double
 MiPdf.Rendering.PdfRenderOptions.Dpi.set -> void
 MiPdf.Rendering.PdfRenderOptions.ForPrinting.get -> bool
 MiPdf.Rendering.PdfRenderOptions.ForPrinting.set -> void
+MiPdf.Rendering.PdfRenderOptions.MemoryLimit.get -> long?
+MiPdf.Rendering.PdfRenderOptions.MemoryLimit.set -> void
 MiPdf.Rendering.PdfRenderOptions.PdfRenderOptions() -> void
 MiPdf.Rendering.PdfRenderOptions.RenderAnnotations.get -> bool
 MiPdf.Rendering.PdfRenderOptions.RenderAnnotations.set -> void

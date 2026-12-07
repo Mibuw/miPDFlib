@@ -69,24 +69,24 @@ random mutation finds.
 | F-06 | Medium (5.8) | Certificate chain building could make requests to URLs from a document | **Fixed in 1.7.2** |
 | F-07 | Medium (5.3) | Certificate validity was checked at a time the document claims | **Fixed in 1.7.2** |
 | F-08 | Medium (6.5) | Some changes after signing that overlay content were reported as permitted | **Fixed in 1.7.2** |
-| F-09 | Medium (5.9) | Rendering could allocate gigabytes for a small document | **Fixed** (next release) |
-| F-10 | Medium (5.3) | Rendering time grew exponentially with nested tiling patterns | **Fixed** (next release) |
+| F-09 | Medium (5.9) | Rendering could allocate gigabytes for a small document | **Fixed in 1.8.0** |
+| F-10 | Medium (5.3) | Rendering time grew exponentially with nested tiling patterns | **Fixed in 1.8.0** |
 | F-11 | High (7.5) | XML processing time grew with the square of its nesting depth | **Fixed in 1.7.2** |
-| F-12 | Medium (6.1) | PostScript conversion passed actions such as JavaScript into the PDF | **Fixed** (next release) |
-| F-13 | Medium | Invisible text was part of the extracted text and of the Markdown export | **Fixed** (next release) |
+| F-12 | Medium (6.1) | PostScript conversion passed actions such as JavaScript into the PDF | **Fixed in 1.8.0** |
+| F-13 | Medium | Invisible text was part of the extracted text and of the Markdown export | **Fixed in 1.8.0** |
 | F-14 | Medium (6.5) | Redaction left the redacted text in some places | **Fixed in 1.7.2** |
-| F-15 | Low (3.7) | Signatures with weak algorithms validated without a warning | **Fixed** (next release) |
-| F-16 | Low | No API removed active content from untrusted documents | **Fixed** (next release) |
-| F-17 | Low (3.1) | Diagnostic messages contained unescaped text from the document | **Fixed** (next release) |
-| F-18 | Low | The address check for network requests missed IPv6 transition addresses | **Fixed** (next release) |
-| F-19 | Info | Attachment file names were returned as the document states them | **Fixed** (next release) |
-| F-20 | Info | Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception | **Fixed** (next release) |
-| F-21 | High (7.5) | Reading the text of a page had no limit on time and memory (found by the fuzzer after the audit) | **Fixed** (next release) |
-| F-22 | High (7.5) | Extracting the paths and images of a page had no limit on time and memory | **Fixed** (next release) |
-| F-23 | High (7.5) | Graphics states and marked content nested without a limit could exhaust the memory | **Fixed** (next release) |
-| F-24 | High (7.5) | Rendering a single large path could exhaust the memory | **Fixed** (next release) |
-| F-25 | High (7.5) | An operation with millions of operands could exhaust the memory | **Fixed** (next release) |
-| F-26 | High (7.5) | Objects in object streams could exhaust the memory | **Fixed** (next release) |
+| F-15 | Low (3.7) | Signatures with weak algorithms validated without a warning | **Fixed in 1.8.0** |
+| F-16 | Low | No API removed active content from untrusted documents | **Fixed in 1.8.0** |
+| F-17 | Low (3.1) | Diagnostic messages contained unescaped text from the document | **Fixed in 1.8.0** |
+| F-18 | Low | The address check for network requests missed IPv6 transition addresses | **Fixed in 1.8.0** |
+| F-19 | Info | Attachment file names were returned as the document states them | **Fixed in 1.8.0** |
+| F-20 | Info | Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception | **Fixed in 1.8.0** |
+| F-21 | High (7.5) | Reading the text of a page had no limit on time and memory (found by the fuzzer after the audit) | **Fixed in 1.8.0** |
+| F-22 | High (7.5) | Extracting the paths and images of a page had no limit on time and memory | **Fixed in 1.8.0** |
+| F-23 | High (7.5) | Graphics states and marked content nested without a limit could exhaust the memory | **Fixed in 1.8.0** |
+| F-24 | High (7.5) | Rendering a single large path could exhaust the memory | **Fixed in 1.8.0** |
+| F-25 | High (7.5) | An operation with millions of operands could exhaust the memory | **Fixed in 1.8.0** |
+| F-26 | High (7.5) | Objects in object streams could exhaust the memory | **Fixed in 1.8.0** |
 
 ### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
@@ -190,7 +190,7 @@ Regression tests cover each of these attacks. Changes that remain permitted – 
 certification allows comments – can still change what a viewer shows: `HasDisallowedChanges = false` does not mean
 that the pages look as they did when they were signed.
 
-### F-09 · Rendering could allocate gigabytes for a small document (fixed, next release)
+### F-09 · Rendering could allocate gigabytes for a small document (fixed in 1.8.0)
 
 **CWE-770** · `PdfRenderer`
 
@@ -209,7 +209,7 @@ process whose heap is limited to 1.3 GB, in which the old code runs out of memor
 before, pixel for pixel. Regression tests render nested groups, clipping paths and soft masks within limits of 32 and
 64 MB and measure the memory allocated (before: three to seven times as much).
 
-### F-10 · Rendering time grew exponentially with nested tiling patterns (fixed, next release)
+### F-10 · Rendering time grew exponentially with nested tiling patterns (fixed in 1.8.0)
 
 **CWE-407** · `PdfRenderer`
 
@@ -239,7 +239,7 @@ application is first read with a streaming reader, which takes linear time, and 
 XMP; such an invoice or XFA form is reported as malformed XML, and `ImportXfdf` raises a `PdfException` after a few
 milliseconds. Regression tests use XMP, an invoice and XFDF 200,000 levels deep.
 
-### F-12 · PostScript conversion passed actions into the PDF (fixed, next release)
+### F-12 · PostScript conversion passed actions into the PDF (fixed in 1.8.0)
 
 **CWE-829** · `PostScriptConverter`
 
@@ -257,7 +257,7 @@ RichMedia and 3D annotations. Links and bookmarks stay, without the action. A di
 files that are trusted. Regression tests convert a print file with every kind of active content and search the saved
 PDF for what is left: the link within the document, the web link and the named action.
 
-### F-13 · Invisible text was part of the extracted text and of the Markdown export (fixed, next release)
+### F-13 · Invisible text was part of the extracted text and of the Markdown export (fixed in 1.8.0)
 
 **CWE-1427 / OWASP LLM01** · `ExtractText`, `PdfLayoutExport.ToMarkdown`
 
@@ -293,7 +293,7 @@ contains it; `RedactionResult.StructureTextsRemoved` counts the texts removed fr
 searches the whole file – every object and every decoded stream – for the redacted text. As documented, bookmarks,
 document information, XMP and attachments are not redacted.
 
-### F-15 · Signatures with weak algorithms validated without a warning (fixed, next release)
+### F-15 · Signatures with weak algorithms validated without a warning (fixed in 1.8.0)
 
 **CWE-327** · `PdfSignatureValidator`
 
@@ -307,7 +307,7 @@ the signed bytes are intact, so that documents signed years ago can still be che
 application decides whether its policy accepts them. Regression tests use SHA-1 and 1,024-bit keys in signatures, in
 their time-stamps and in document time-stamps.
 
-### F-16 · No API removed active content from untrusted documents (fixed, next release)
+### F-16 · No API removed active content from untrusted documents (fixed in 1.8.0)
 
 **CWE-829** · `PdfDocument`
 
@@ -323,7 +323,7 @@ so it also removes links to `file:` and other addresses, and named actions other
 completely afterwards: an incremental save keeps the removed content in the earlier revision. Regression tests remove
 every kind of active content, from a document and from imported pages, and leave a document without any unchanged.
 
-### F-17 · Diagnostic messages contained unescaped text from the document (fixed, next release)
+### F-17 · Diagnostic messages contained unescaped text from the document (fixed in 1.8.0)
 
 **CWE-117** · `PdfDiagnostic.Message`, `PdfException.Message`
 
@@ -337,7 +337,7 @@ result, a change after signing, an attachment, a Factur-X finding). Other text, 
 it is. Properties that return text of the document as data – such as `FieldName`, `SignerName` or extracted text – are
 unchanged: escape them where you log them. A regression test uses a font with a line break in its name.
 
-### F-18 · The address check missed IPv6 transition addresses (fixed, next release)
+### F-18 · The address check missed IPv6 transition addresses (fixed in 1.8.0)
 
 **CWE-918** · requests for certificates, CRLs and OCSP responses (`RevocationSource.AllowPrivateNetworks`)
 
@@ -348,7 +348,7 @@ metadata service for example. **Fix:** the IPv4 address is taken out of such an 
 and local-use NAT64 addresses (`64:ff9b:1::/48`), whose IPv4 address cannot be checked reliably, are blocked.
 Regression tests check each kind with private and with public IPv4 addresses.
 
-### F-19 · Attachment file names were returned as the document states them (fixed, next release)
+### F-19 · Attachment file names were returned as the document states them (fixed in 1.8.0)
 
 `PdfAttachment.FileName`
 
@@ -361,7 +361,7 @@ not allow replaced with `_`, no leading and trailing dots, no Windows device nam
 kept. `FileName` still returns the name as the document states it; its documentation and the attachments guide point
 to `SafeFileName`. Regression tests cover paths, device names, direction characters and long names.
 
-### F-20 · Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception (fixed, next release)
+### F-20 · Non-ASCII characters in link URIs were lost; a lone surrogate raised an exception (fixed in 1.8.0)
 
 `AddLink`, `Paragraph.AddLink`, `AddComboBox`, `AddListBox`
 
@@ -371,7 +371,7 @@ the option was selected. No security impact was found. **Fix:** `AddLink` percen
 ASCII as UTF-8 (`ä` becomes `%C3%A4`), as browsers do. Text with a lone surrogate is stored with U+FFFD in its place,
 and the option can be selected. Regression tests cover both.
 
-### F-21 · Reading the text of a page had no limit on time and memory (fixed, next release)
+### F-21 · Reading the text of a page had no limit on time and memory (fixed in 1.8.0)
 
 **CWE-400** · text extraction, lines, words, letters, search, layout analysis and its exports, free space, redaction
 
@@ -390,7 +390,7 @@ are painted and takes at most 100,000 rules, and the free-space search keeps 100
 rest as one occupied area. Regression tests give such pages up within seconds; on 173 corpus documents text, letters,
 Markdown, rules, free space and redaction give the same result as before.
 
-### F-22 · Extracting the paths and images of a page had no limit on time and memory (fixed, next release)
+### F-22 · Extracting the paths and images of a page had no limit on time and memory (fixed in 1.8.0)
 
 **CWE-400, CWE-770** · `ExtractPaths`, `ExtractRules`, `ExtractImages` (pages, annotations, form fields), the ink of
 Type 3 glyphs (`ExtractLetters`, `VisibleTextOnly`), signature validation of certified documents
@@ -420,7 +420,7 @@ within their limit. Letters and visible text of the Type 3 page take 58 MB, and 
 reports the annotation as not permitted. Regression tests give such pages up within seconds; on the 171 documents (1,430 pages)
 paths, rules, images, text, visible text, letters and rendering give the same result as before.
 
-### F-23 · Graphics states and marked content nested without a limit could exhaust the memory (fixed, next release)
+### F-23 · Graphics states and marked content nested without a limit could exhaust the memory (fixed in 1.8.0)
 
 **CWE-770** · text extraction and the operations built on it, redaction, free space, path and image extraction
 
@@ -438,7 +438,7 @@ could decide what is seen – `VisibleTextOnly`, `ExtractLetters` and redaction 
 memory held by every operation on two million states and a million sequences (at most 64 MB; without the limit 186
 to 786 MB).
 
-### F-24 · Rendering a single large path could exhaust the memory (fixed, next release)
+### F-24 · Rendering a single large path could exhaust the memory (fixed in 1.8.0)
 
 **CWE-770** · `PdfRenderer`
 
@@ -451,7 +451,7 @@ points once its curves are flattened and its dashes and strokes are made; the re
 `MemoryLimit` is reported. The largest path of the corpus has 20,000 segments. The pages are now rendered within
 three seconds with at most 470 MB, the largest one (200 MB of content) with 720 MB.
 
-### F-25 · An operation with millions of operands could exhaust the memory (fixed, next release)
+### F-25 · An operation with millions of operands could exhaust the memory (fixed in 1.8.0)
 
 **CWE-770** · every reader of content streams: text, rendering, paths, images, redaction
 
@@ -462,7 +462,7 @@ content – ran text extraction, rendering, path extraction and redaction out of
 content stream with an operation that has more is ignored with a warning `ContentDamaged`, as after a syntax error.
 These pages now take what their content takes (some 680 MB for 200 MB).
 
-### F-26 · Objects in object streams could exhaust the memory (fixed, next release)
+### F-26 · Objects in object streams could exhaust the memory (fixed in 1.8.0)
 
 **CWE-770** · `PdfDocument.Open` and every operation that reads the objects of a document
 
@@ -511,13 +511,13 @@ What changed:
   changes the bytes, streams and dictionary entries of synthetic seed documents – including images for every image
   codec, a TrueType font and PostScript programs – and runs about 40 operations on each result; every night it runs
   40,000 new mutants, and a crash, a hang or an exception other than `PdfException` fails the run. Its first runs
-  (120,000 mutants) found six problems, fixed for the next release: text search, line extraction and layout analysis
+  (120,000 mutants) found six problems, fixed in 1.8.0: text search, line extraction and layout analysis
   threw an `OverflowException` for text whose matrix overflows to infinity; the PostScript converter let an internal
   error type escape when an error occurred with a full operand stack; a JBIG2 image with a width close to the largest
   integer threw an `OverflowException`; a damaged object stream that declares billions of objects ran out of memory
   when the cross-reference table was rebuilt; `FacturX.GetProfile` threw for metadata that ends within the
   conformance level; and a PostScript arc of a huge angle never finished. A third run of 100,000 mutants failed
-  nothing but reported a slow operation: the check of what text can be seen (F-13, not released yet) compared every
+  nothing but reported a slow operation: the check of what text can be seen (F-13) compared every
   letter with every other one drawn at the same place or outside the page. It now looks only at the areas near a
   letter, in the order they are painted, and at most at 1,024 of them; on 451 pages of real documents every letter
   gets the same result as before. A fourth run found that redaction compared every glyph, path and image with every
@@ -544,23 +544,23 @@ public API, and private vulnerability reporting.
 | Deep and cyclic structures | Page tree, outlines, name and number trees, structure tree, field tree, reference chains and cycles, deeply nested content – no crash and no hang apart from the findings above |
 | Code | No unsafe code, no native interop, no deserialization of types, no process start; string hashing is randomized |
 
-## Protecting an application until all findings are fixed
+## Protecting an application
 
-- Process untrusted documents in a separate worker process with a **time limit** and a **memory limit**; until the
-  release that fixes F-09, F-10 and F-21 to F-26, rendering, text, path and image extraction and redaction need that
-  too.
-- Until then, set `PdfRenderOptions.Timeout` when rendering untrusted documents (F-10); from that release on, a page
-  may take 60 seconds and 1 GiB by default.
+- Update to 1.8.0, which fixes all findings of the audit.
+- Keep the limits that are on by default from 1.8.0 on – 60 seconds per page for rendering, text, path and image
+  extraction and redaction, 1 GiB for the pixels of a rendered page, and the limits of `PdfLimits` – and process
+  untrusted documents in a separate worker process with a **time limit** and a **memory limit** as well, for what the
+  limits of the library do not count.
 - Changes after signing that remain permitted – form filling, comments – can still change what a viewer shows;
   `HasDisallowedChanges = false` does not mean that the pages look unchanged.
-- Until the release that fixes F-12, remove actions from documents converted from PostScript before passing them on.
-- Extract text for language models with `TextExtractionOptions.VisibleTextOnly` (from the release that fixes F-13),
-  and treat it as untrusted input of the model even then: visible text can carry instructions too.
+- Leave `PostScriptOptions.AllowActiveContent` off for PostScript from untrusted sources (F-12).
+- Extract text for language models with `TextExtractionOptions.VisibleTextOnly` (F-13), and treat it as untrusted
+  input of the model even then: visible text can carry instructions too.
 - Remove the active content of documents from untrusted sources before you pass them on, and save them completely
-  (`RemoveActiveContent`, from the release that fixes F-16).
+  (`RemoveActiveContent`, F-16).
 - Decide with `SignatureValidationResult.HasWeakAlgorithm` whether your policy accepts signatures with weak algorithms
-  (from the release that fixes F-15).
-- Save attachments under `PdfAttachment.SafeFileName` (from the release that fixes F-19), never under `FileName`.
+  (F-15).
+- Save attachments under `PdfAttachment.SafeFileName` (F-19), never under `FileName`.
 
 ## Changes to this page
 
@@ -576,3 +576,4 @@ public API, and private vulnerability reporting.
 | 5 December 2026 | S-01 to S-05 fixed: actions pinned by SHA, read-only tokens, current test packages, CodeQL, Scorecard and nightly fuzzing, web API sample with API key and time limit; six problems found by the fuzzer, a slow check of visible text and slow redaction with many matches fixed for the next release |
 | 6 December 2026 | F-22 to F-25 fixed for the next release; path and image extraction have a time limit of 60 seconds and limits of 5,000,000 path segments and 100,000 images per page by default; every reader of content keeps at most 256 nested graphics states and marked-content sequences and 100,000 operands per operation; the renderer paints at most 1,000,000 segments of a path at once |
 | 7 December 2026 | F-26 fixed for the next release; an object read from a document has at most 1,000,000 elements, all objects of a document together at most that plus one per byte of the file, and a document keeps at most 64 MB of decoded object streams |
+| 7 December 2026 | 1.8.0 released with the fixes of F-09, F-10, F-12, F-13, F-15 to F-26 and of the problems found by the fuzzer; all findings of the audit are fixed in a released version |

@@ -10,11 +10,13 @@ abstract MiPdf.Fonts.PdfFont.Name.get -> string!
 abstract MiPdf.Objects.PdfObject.Clone() -> MiPdf.Objects.PdfObject!
 abstract MiPdf.Objects.PdfObject.ObjectType.get -> MiPdf.Objects.PdfObjectType
 const MiPdf.Invoicing.FacturX.NamespaceUri = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#" -> string!
+const MiPdf.PdfDiagnosticCode.ActiveContentRemoved = "ActiveContentRemoved" -> string!
 const MiPdf.PdfDiagnosticCode.ContentDamaged = "ContentDamaged" -> string!
 const MiPdf.PdfDiagnosticCode.FontDamaged = "FontDamaged" -> string!
 const MiPdf.PdfDiagnosticCode.FontMissing = "FontMissing" -> string!
 const MiPdf.PdfDiagnosticCode.FontSubstituted = "FontSubstituted" -> string!
 const MiPdf.PdfDiagnosticCode.ImageNotDecoded = "ImageNotDecoded" -> string!
+const MiPdf.PdfDiagnosticCode.MemoryLimit = "MemoryLimit" -> string!
 const MiPdf.PdfDiagnosticCode.NestingTooDeep = "NestingTooDeep" -> string!
 const MiPdf.PdfDiagnosticCode.ObjectUnreadable = "ObjectUnreadable" -> string!
 const MiPdf.PdfDiagnosticCode.PaintNotSupported = "PaintNotSupported" -> string!
@@ -205,7 +207,11 @@ MiPdf.Content.PathExtractionOptions.IncludeClippingPaths.get -> bool
 MiPdf.Content.PathExtractionOptions.IncludeClippingPaths.set -> void
 MiPdf.Content.PathExtractionOptions.IncludeHiddenLayers.get -> bool
 MiPdf.Content.PathExtractionOptions.IncludeHiddenLayers.set -> void
+MiPdf.Content.PathExtractionOptions.MaxSegments.get -> int?
+MiPdf.Content.PathExtractionOptions.MaxSegments.set -> void
 MiPdf.Content.PathExtractionOptions.PathExtractionOptions() -> void
+MiPdf.Content.PathExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Content.PathExtractionOptions.Timeout.set -> void
 MiPdf.Content.PdfFillRule
 MiPdf.Content.PdfFillRule.EvenOdd = 1 -> MiPdf.Content.PdfFillRule
 MiPdf.Content.PdfFillRule.NonZeroWinding = 0 -> MiPdf.Content.PdfFillRule
@@ -566,6 +572,12 @@ MiPdf.Graphics.TextRenderingMode.FillStrokeClip = 6 -> MiPdf.Graphics.TextRender
 MiPdf.Graphics.TextRenderingMode.Invisible = 3 -> MiPdf.Graphics.TextRenderingMode
 MiPdf.Graphics.TextRenderingMode.Stroke = 1 -> MiPdf.Graphics.TextRenderingMode
 MiPdf.Graphics.TextRenderingMode.StrokeClip = 5 -> MiPdf.Graphics.TextRenderingMode
+MiPdf.Images.ImageExtractionOptions
+MiPdf.Images.ImageExtractionOptions.ImageExtractionOptions() -> void
+MiPdf.Images.ImageExtractionOptions.MaxImages.get -> int?
+MiPdf.Images.ImageExtractionOptions.MaxImages.set -> void
+MiPdf.Images.ImageExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Images.ImageExtractionOptions.Timeout.set -> void
 MiPdf.Images.PdfExtractedImage
 MiPdf.Images.PdfExtractedImage.Bounds.get -> MiPdf.PdfRectangle
 MiPdf.Images.PdfExtractedImage.GetEncodedData() -> byte[]!
@@ -1062,6 +1074,7 @@ MiPdf.PdfAttachment.MimeType.get -> string?
 MiPdf.PdfAttachment.ModificationDate.get -> System.DateTimeOffset?
 MiPdf.PdfAttachment.Name.get -> string!
 MiPdf.PdfAttachment.Relationship.get -> MiPdf.AttachmentRelationship
+MiPdf.PdfAttachment.SafeFileName.get -> string!
 MiPdf.PdfAttachment.Size.get -> long?
 MiPdf.PdfDate
 MiPdf.PdfDiagnostic
@@ -1133,6 +1146,7 @@ MiPdf.PdfDocument.Pages.get -> System.Collections.Generic.IReadOnlyList<MiPdf.Pd
 MiPdf.PdfDocument.Permissions.get -> MiPdf.Security.PdfPermissions
 MiPdf.PdfDocument.RedactText(string! text, System.StringComparison comparison = System.StringComparison.Ordinal, MiPdf.Redaction.RedactionOptions? options = null) -> MiPdf.Redaction.RedactionResult!
 MiPdf.PdfDocument.RedactText(System.Text.RegularExpressions.Regex! pattern, MiPdf.Redaction.RedactionOptions? options = null) -> MiPdf.Redaction.RedactionResult!
+MiPdf.PdfDocument.RemoveActiveContent(bool removeEmbeddedFiles = false) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.RemoveAttachment(string! name) -> bool
 MiPdf.PdfDocument.RemoveEncryption() -> void
 MiPdf.PdfDocument.RemovePage(int index) -> void
@@ -1192,10 +1206,14 @@ MiPdf.PdfLimits.MaxCMapEntries.get -> long
 MiPdf.PdfLimits.MaxCMapEntries.init -> void
 MiPdf.PdfLimits.MaxDecodedStreamSize.get -> long
 MiPdf.PdfLimits.MaxDecodedStreamSize.init -> void
+MiPdf.PdfLimits.MaxDocumentElements.get -> long?
+MiPdf.PdfLimits.MaxDocumentElements.init -> void
 MiPdf.PdfLimits.MaxFiltersPerStream.get -> int
 MiPdf.PdfLimits.MaxFiltersPerStream.init -> void
 MiPdf.PdfLimits.MaxImagePixels.get -> long
 MiPdf.PdfLimits.MaxImagePixels.init -> void
+MiPdf.PdfLimits.MaxObjectElements.get -> long
+MiPdf.PdfLimits.MaxObjectElements.init -> void
 MiPdf.PdfLimits.PdfLimits() -> void
 MiPdf.PdfOpenOptions
 MiPdf.PdfOpenOptions.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2?
@@ -1252,6 +1270,7 @@ MiPdf.PdfPage.CropBox.set -> void
 MiPdf.PdfPage.Dictionary.get -> MiPdf.Objects.PdfDictionary!
 MiPdf.PdfPage.Document.get -> MiPdf.PdfDocument!
 MiPdf.PdfPage.ExtractImages() -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+MiPdf.PdfPage.ExtractImages(MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
 MiPdf.PdfPage.ExtractText(MiPdf.Text.TextExtractionOptions? options = null) -> string!
 MiPdf.PdfPage.FindFreeSpaces(double minWidth, double minHeight, bool includeAnnotations = true) -> System.Collections.Generic.IReadOnlyList<MiPdf.PdfRectangle>!
 MiPdf.PdfPage.FindText(string! text, System.StringComparison comparison = System.StringComparison.Ordinal) -> System.Collections.Generic.IReadOnlyList<MiPdf.PdfRectangle>!
@@ -1366,6 +1385,8 @@ MiPdf.Redaction.RedactionOptions.FillColor.get -> MiPdf.Graphics.PdfColor?
 MiPdf.Redaction.RedactionOptions.FillColor.set -> void
 MiPdf.Redaction.RedactionOptions.GlyphOverlapThreshold.get -> double
 MiPdf.Redaction.RedactionOptions.GlyphOverlapThreshold.set -> void
+MiPdf.Redaction.RedactionOptions.MaxGlyphs.get -> int?
+MiPdf.Redaction.RedactionOptions.MaxGlyphs.set -> void
 MiPdf.Redaction.RedactionOptions.OverlayFont.get -> MiPdf.Fonts.PdfFont!
 MiPdf.Redaction.RedactionOptions.OverlayFont.set -> void
 MiPdf.Redaction.RedactionOptions.OverlayText.get -> string?
@@ -1377,6 +1398,8 @@ MiPdf.Redaction.RedactionOptions.RemoveAnnotations.get -> bool
 MiPdf.Redaction.RedactionOptions.RemoveAnnotations.set -> void
 MiPdf.Redaction.RedactionOptions.RemoveVectorGraphics.get -> bool
 MiPdf.Redaction.RedactionOptions.RemoveVectorGraphics.set -> void
+MiPdf.Redaction.RedactionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Redaction.RedactionOptions.Timeout.set -> void
 MiPdf.Redaction.RedactionResult
 MiPdf.Redaction.RedactionResult.AnnotationsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.GlyphsRemoved.get -> int
@@ -1676,6 +1699,8 @@ MiPdf.Signatures.SignatureValidationResult.Cms.get -> byte[]?
 MiPdf.Signatures.SignatureValidationResult.Cms.init -> void
 MiPdf.Signatures.SignatureValidationResult.CoversWholeDocument.get -> bool
 MiPdf.Signatures.SignatureValidationResult.CoversWholeDocument.init -> void
+MiPdf.Signatures.SignatureValidationResult.DigestAlgorithm.get -> string?
+MiPdf.Signatures.SignatureValidationResult.DigestAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.Errors.get -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.Signatures.SignatureValidationResult.Errors.init -> void
 MiPdf.Signatures.SignatureValidationResult.FieldLock.get -> MiPdf.Signatures.PdfFieldLock?
@@ -1687,12 +1712,16 @@ MiPdf.Signatures.SignatureValidationResult.GetSignedAttribute(string! oid) -> by
 MiPdf.Signatures.SignatureValidationResult.GetUnsignedAttribute(string! oid) -> byte[]?
 MiPdf.Signatures.SignatureValidationResult.HasDisallowedChanges.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasTimestamp.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsDocumentTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsTimestampTrusted.get -> bool?
+MiPdf.Signatures.SignatureValidationResult.KeySize.get -> int?
+MiPdf.Signatures.SignatureValidationResult.KeySize.init -> void
 MiPdf.Signatures.SignatureValidationResult.Level.get -> MiPdf.Signatures.PadesLevel?
 MiPdf.Signatures.SignatureValidationResult.Location.get -> string?
 MiPdf.Signatures.SignatureValidationResult.Location.init -> void
@@ -1701,6 +1730,8 @@ MiPdf.Signatures.SignatureValidationResult.Reason.get -> string?
 MiPdf.Signatures.SignatureValidationResult.Reason.init -> void
 MiPdf.Signatures.SignatureValidationResult.Revocation.get -> MiPdf.Signatures.RevocationStatus?
 MiPdf.Signatures.SignatureValidationResult.RevocationDetails.get -> System.Collections.Generic.IReadOnlyList<MiPdf.Signatures.CertificateRevocation!>!
+MiPdf.Signatures.SignatureValidationResult.SignatureAlgorithm.get -> string?
+MiPdf.Signatures.SignatureValidationResult.SignatureAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.SignatureDictionary.get -> MiPdf.Objects.PdfDictionary?
 MiPdf.Signatures.SignatureValidationResult.SignatureDictionary.init -> void
 MiPdf.Signatures.SignatureValidationResult.SignatureValidationResult() -> void
@@ -1822,9 +1853,25 @@ MiPdf.Text.TextExtractionOptions.IncludeHiddenLayers.get -> bool
 MiPdf.Text.TextExtractionOptions.IncludeHiddenLayers.set -> void
 MiPdf.Text.TextExtractionOptions.IncludeXObjects.get -> bool
 MiPdf.Text.TextExtractionOptions.IncludeXObjects.set -> void
+MiPdf.Text.TextExtractionOptions.MaxGlyphs.get -> int?
+MiPdf.Text.TextExtractionOptions.MaxGlyphs.set -> void
 MiPdf.Text.TextExtractionOptions.SortByPosition.get -> bool
 MiPdf.Text.TextExtractionOptions.SortByPosition.set -> void
 MiPdf.Text.TextExtractionOptions.TextExtractionOptions() -> void
+MiPdf.Text.TextExtractionOptions.Timeout.get -> System.TimeSpan?
+MiPdf.Text.TextExtractionOptions.Timeout.set -> void
+MiPdf.Text.TextExtractionOptions.VisibleTextOnly.get -> bool
+MiPdf.Text.TextExtractionOptions.VisibleTextOnly.set -> void
+MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Clipped = 8 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Covered = 16 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.HiddenLayer = 2 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.InvisibleRenderingMode = 1 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.None = 0 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.OutsidePage = 4 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.SameColorAsBackground = 32 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.TooSmall = 128 -> MiPdf.Text.TextHiding
+MiPdf.Text.TextHiding.Transparent = 64 -> MiPdf.Text.TextHiding
 MiPdf.Text.TextLetter
 MiPdf.Text.TextLetter.<Clone>$() -> MiPdf.Text.TextLetter!
 MiPdf.Text.TextLetter.Angle.get -> double
@@ -1842,6 +1889,8 @@ MiPdf.Text.TextLetter.FontName.get -> string!
 MiPdf.Text.TextLetter.FontName.init -> void
 MiPdf.Text.TextLetter.FontSize.get -> double
 MiPdf.Text.TextLetter.FontSize.init -> void
+MiPdf.Text.TextLetter.HiddenBy.get -> MiPdf.Text.TextHiding
+MiPdf.Text.TextLetter.HiddenBy.init -> void
 MiPdf.Text.TextLetter.InkBounds.get -> MiPdf.PdfRectangle?
 MiPdf.Text.TextLetter.InkBounds.init -> void
 MiPdf.Text.TextLetter.IsBold.get -> bool
@@ -2061,7 +2110,9 @@ static MiPdf.Images.PdfImage.FromFile(string! path) -> MiPdf.Images.PdfImage!
 static MiPdf.Images.PdfImage.FromPixels(int width, int height, byte[]! pixels, int components, byte[]? alpha = null) -> MiPdf.Images.PdfImage!
 static MiPdf.Images.PdfImage.FromStream(System.IO.Stream! stream) -> MiPdf.Images.PdfImage!
 static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.Objects.PdfDictionary! annotation) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.Objects.PdfDictionary! annotation, MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
 static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.PdfPage! page) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
+static MiPdf.Images.PdfImageExtractor.Extract(MiPdf.PdfPage! page, MiPdf.Images.ImageExtractionOptions? options) -> System.Collections.Generic.IReadOnlyList<MiPdf.Images.PdfExtractedImage!>!
 static MiPdf.Images.PngEncoder.Encode(int width, int height, byte[]! rgb, byte[]? alpha = null) -> byte[]!
 static MiPdf.Invoicing.FacturX.Attach(MiPdf.PdfDocument! document, byte[]! xml, MiPdf.Invoicing.FacturXProfile profile, string? fileName = null) -> MiPdf.PdfAttachment!
 static MiPdf.Invoicing.FacturX.CheckConsistency(MiPdf.PdfDocument! document) -> System.Collections.Generic.IReadOnlyList<MiPdf.Invoicing.FacturXFinding!>!

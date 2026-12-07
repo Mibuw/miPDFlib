@@ -1,16 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.8.0
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript
 conversion (F-12), text for language models (F-13), F-15 to F-20, the supply chain (S-01 to S-05), F-21, found by the
-fuzzer after the audit, and F-22 to F-26 – all findings are fixed with this release. Rendering now has a time limit and
-a memory limit by default; a page that takes longer than 60 seconds raises a `PdfException`. Text extraction, search,
-layout analysis, free space and redaction have a time limit of 60 seconds and a limit of 1,000,000 glyphs per page by
-default, path extraction a time limit and a limit of 5,000,000 path segments, image extraction a time limit and a limit
-of 100,000 images. An object read from a document may have at most 1,000,000 elements, and all objects of a
-document together at most that plus one per byte of the file. Active content that a PostScript program creates with pdfmark is removed by default, signature
-validation reports weak algorithms, and messages escape control characters (see "Changed").
+fuzzer after the audit, and F-22 to F-26 – all findings are fixed with this release. All three packages (miPDFlib,
+miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.0. Update if your application processes documents from
+untrusted sources. The new limits are on by default and can be raised or switched off (see "Changed"): rendering now
+has a time limit and a memory limit; a page that takes longer than 60 seconds raises a `PdfException`. Text
+extraction, search, layout analysis, free space and redaction have a time limit of 60 seconds and a limit of 1,000,000
+glyphs per page by default, path extraction a time limit and a limit of 5,000,000 path segments, image extraction a
+time limit and a limit of 100,000 images. An object read from a document may have at most 1,000,000 elements, and all
+objects of a document together at most that plus one per byte of the file. Active content that a PostScript program
+creates with pdfmark is removed by default, signature validation reports weak algorithms, and messages escape control
+characters.
 
 ### Added
 

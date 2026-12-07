@@ -6,6 +6,8 @@ MiPdf.PostScript.PostScriptException.ErrorName.get -> string!
 MiPdf.PostScript.PostScriptException.OffendingCommand.get -> string!
 MiPdf.PostScript.PostScriptException.Output.get -> string!
 MiPdf.PostScript.PostScriptOptions
+MiPdf.PostScript.PostScriptOptions.AllowActiveContent.get -> bool
+MiPdf.PostScript.PostScriptOptions.AllowActiveContent.set -> void
 MiPdf.PostScript.PostScriptOptions.AutoRotatePages.get -> bool
 MiPdf.PostScript.PostScriptOptions.AutoRotatePages.set -> void
 MiPdf.PostScript.PostScriptOptions.IgnoreErrors.get -> bool
