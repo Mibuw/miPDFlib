@@ -104,8 +104,21 @@ y)"));
     [InlineData(1e-9, "0")]
     [InlineData(12345678.0, "12345678")]
     [InlineData(1.23456789, "1.234568")]
+    [InlineData(1.2345678901234568E+17, "123456789012345680")]
+    [InlineData(-1e23, "-99999999999999991611392")]
     public void FormatsRealsWithoutExponent(double value, string expected) =>
         Assert.Equal(expected, PdfNumber.FormatReal(value));
+
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(-double.MaxValue)]
+    [InlineData(4e300)]
+    public void LargeRealsAreReadBackUnchanged(double value)
+    {
+        // with 15 significant digits only, the largest ones were read back as infinity and then written as 0
+        var parsed = Assert.IsType<PdfNumber>(Parse(PdfNumber.FormatReal(value)));
+        Assert.Equal(value, parsed.Value);
+    }
 
     [Fact]
     public void PdfDateRoundTrip()

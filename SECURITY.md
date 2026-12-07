@@ -31,7 +31,7 @@ network services, or make an invalid signature appear valid.
 | Content streams built to exhaust memory (graphics states saved millions of times, operations with millions of operands, a single huge path) | every reader of content keeps at most 256 nested graphics states and marked-content sequences and reads operations of at most 100,000 operands; the renderer paints at most 1,000,000 segments of a path at once and reports a `MemoryLimit` diagnostic beyond |
 | Documents built to exhaust memory when their objects are read (arrays and dictionaries of millions of elements, compressed by a thousand to one in object streams) | `PdfLimits.MaxObjectElements` (default 1,000,000 elements per object, nested ones included) and `PdfLimits.MaxDocumentElements` (default: that plus one per byte of the file, for all objects of a document together), so that compressed objects take no more memory than uncompressed ones could; a document keeps at most 64 MB of decoded object streams and decodes them to at most 16 times `MaxDecodedStreamSize` in total |
 | Pages built to need gigabytes to render (nested transparency groups, soft masks and clipping paths) | `PdfRenderOptions.MemoryLimit` (default 1 GiB per page) bounds the pixels held at any time; beyond it the page is rendered simplified and a `MemoryLimit` diagnostic is reported |
-| Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression and fuzz tests |
+| Unexpected exceptions on malformed input | public entry points (`Open`, text extraction, rendering) raise `PdfException`; covered by regression, property-based and fuzz tests |
 | SSRF through certificate URLs (OCSP, CRL, CA issuers) when adding LTV data or validating signatures | `HttpRevocationSource` connects only to public internet addresses (checked per connection, so redirects and DNS rebinding are covered; the IPv4 address in NAT64, 6to4, IPv4-compatible and SIIT IPv6 addresses is checked too, Teredo is blocked), at most 3 redirects, size limits (CRL 5 MB, others 1 MB), bounded cache, `LtvOptions.MaxCertificates`; the signature validator never lets the operating system download certificates or revocation data, and checks revocation online only through such a source |
 | Oversized time-stamp responses | `HttpTimestampClient.MaxResponseSize` (1 MB) |
 | Signature wrapping / byte range manipulation | the validator requires the byte range to start at 0, to exclude exactly the `/Contents` string and reports whether a signature covers the whole file |
@@ -91,6 +91,10 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   every night – with images for every image codec, a TrueType font and PostScript programs – each run through about
   40 operations; a crash, a hang or an exception other than `PdfException` fails the run. Its log names no failing
   document.
+- Property-based tests with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)), with new
+  generated inputs on every test run: opening PDF-like documents built from random tokens and reading the text of
+  random content streams – also behind filters and predictors – raise no exception other than `PdfException`; objects,
+  strings, numbers and text strings are read back as written, and encrypted documents open with their passwords only.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - Supply chain: actions in the workflows pinned by commit SHA, tokens with read access unless a job needs more,
   NuGet lock files with content hashes restored in locked mode, CI builds that treat warnings as errors (also those

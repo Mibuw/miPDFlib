@@ -6,6 +6,12 @@
 
 - miPDFlib depends on System.Security.Cryptography.Pkcs 10.0.15 (before: 10.0.14).
 
+### Fixed
+
+- Real numbers of 10^15 and more are written with all the digits of their integer part. Before, they kept 15
+  significant digits, and the largest ones (near the end of the range of `double`) were read back as infinity and
+  written as 0 by the next save. Found by the new property-based tests.
+
 ## 1.8.0
 
 Security fixes of the audit of 1.7.0, continued: rendering (F-09 and F-10 in `docs/SECURITY-AUDIT.md`), PostScript

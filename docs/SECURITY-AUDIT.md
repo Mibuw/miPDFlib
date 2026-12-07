@@ -530,7 +530,9 @@ Already in place: NuGet Trusted Publishing (no stored API key), deterministic bu
 packages, Dependabot for NuGet and Actions, a single runtime dependency without known vulnerabilities, tracking of the
 public API, and private vulnerability reporting. Added after the audit: NuGet lock files with content hashes for
 every project, restored in locked mode by CI and the release build; CI builds that treat warnings as errors, also
-those of NuGet's audit of packages with known vulnerabilities; Dependabot security alerts and security updates.
+those of NuGet's audit of packages with known vulnerabilities; Dependabot security alerts and security updates;
+property-based tests with FsCheck that check, with new inputs on every test run, that reading generated documents and
+content streams raises no exception other than `PdfException`.
 
 ## Tested without findings
 
@@ -580,3 +582,4 @@ those of NuGet's audit of packages with known vulnerabilities; Dependabot securi
 | 7 December 2026 | F-26 fixed for the next release; an object read from a document has at most 1,000,000 elements, all objects of a document together at most that plus one per byte of the file, and a document keeps at most 64 MB of decoded object streams |
 | 7 December 2026 | 1.8.0 released with the fixes of F-09, F-10, F-12, F-13, F-15 to F-26 and of the problems found by the fuzzer; all findings of the audit are fixed in a released version |
 | 7 December 2026 | Private vulnerability reporting, listed above as in place, was switched off in the settings of the repository; it is switched on now, and SECURITY.md links to the form. NuGet lock files added, CI builds treat warnings as errors, Dependabot security alerts and security updates switched on |
+| 7 December 2026 | Property-based tests with FsCheck added; the tests run on .NET 8 and .NET 10 |
