@@ -189,7 +189,8 @@ public class AdditionalFeatureTests : IClassFixture<Signatures.TestPki>
             "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"1\" pdfaid:conformance=\"A\"/></rdf:RDF></x:xmpmeta>"));
         var attr = PdfDocument.Open(plain.ToArray()).GetPdfAIdentification()!;
         Assert.Equal(new PdfAIdentification(1, "A"), attr);
-        Assert.Null(attr.ToConformance());
+        Assert.Equal(PdfAConformance.PdfA1A, attr.ToConformance());
+        Assert.Null(new PdfAIdentification(2, "X").ToConformance());
     }
 
     [Fact]

@@ -1,17 +1,29 @@
 using MiPdf.IO;
 using MiPdf.Objects;
 using MiPdf.PdfA;
+using MiPdf.PdfX;
 
 namespace MiPdf;
 
 public sealed partial class PdfDocument
 {
+    private PdfAConformance? _conformance;
+
     /// <summary>
     /// PDF/A conformance to produce. When set, saving adds XMP metadata with PDF/A identification,
     /// an sRGB output intent and synchronizes the document information. Use <see cref="PdfAChecker"/>
-    /// to find content that violates the standard (e.g. non-embedded fonts).
+    /// to find content that violates the standard (e.g. non-embedded fonts). Level A (PDF/A-1a, -2a, -3a) enables
+    /// tagging, like <see cref="UAConformance"/>, and saving tags the annotations that are not in the structure tree.
     /// </summary>
-    public PdfAConformance? Conformance { get; set; }
+    public PdfAConformance? Conformance
+    {
+        get => _conformance;
+        set
+        {
+            _conformance = value;
+            if (value?.RequiresStructure() == true) EnableTagging();
+        }
+    }
 
     /// <summary>Custom XMP schemas written with the metadata when <see cref="Conformance"/> or PDF/UA is set (e.g. Factur-X).</summary>
     public IList<XmpExtensionSchema> XmpExtensions { get; } = new List<XmpExtensionSchema>();
@@ -55,10 +67,18 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>Checks the document against basic PDF/A rules (see <see cref="PdfAChecker"/>).</summary>
-    /// <remarks>If <see cref="Conformance"/> is set, the metadata and output intent written on saving are created first.</remarks>
+    /// <remarks>
+    /// If <see cref="Conformance"/> is set, the metadata and output intent written on saving are created first (and
+    /// for level A the tags of the annotations).
+    /// </remarks>
     public IReadOnlyList<string> CheckPdfA(PdfAConformance conformance)
     {
-        if (Conformance != null && !IsEncrypted) ApplyConformance(new PdfSaveOptions());
+        if (Conformance != null && !IsEncrypted)
+        {
+            var options = new PdfSaveOptions();
+            ApplyAccessibility(options);
+            ApplyConformance(options);
+        }
         return PdfAChecker.Check(this, conformance);
     }
 
@@ -76,8 +96,8 @@ public sealed partial class PdfDocument
             producerChanged = Info.Producer != producer;
         }
         if (options.UpdateModificationDate) Info.ModificationDate = DateTimeOffset.Now;
-        // with PDF/A, PDF/UA or XMP extensions the XMP metadata is rewritten from the document information anyway
-        if (Conformance != null || _uaConformance != null || XmpExtensions.Count > 0 || GetXmpMetadata() is not { } xmp) return;
+        // with PDF/A, PDF/UA, PDF/X or XMP extensions the XMP metadata is rewritten from the document information anyway
+        if (Conformance != null || _uaConformance != null || XmpExtensions.Count > 0 || XConformance != null || GetXmpMetadata() is not { } xmp) return;
         // opened PDF/A documents: PDF/A-1 to -3 require the same values in both, PDF/A-4 keeps them in the XMP metadata only
         bool allProperties = GetPdfAIdentification() != null;
         if ((options.UpdateModificationDate || producerChanged || allProperties)
@@ -87,7 +107,8 @@ public sealed partial class PdfDocument
 
     private void ApplyConformance(PdfSaveOptions options)
     {
-        if (Conformance == null && _uaConformance == null && XmpExtensions.Count == 0) return;
+        if (Conformance == null && _uaConformance == null && XmpExtensions.Count == 0 && XConformance == null) return;
+        if (XConformance is { } pdfx) CheckPdfXSettings(pdfx, options);
         if (Conformance is { } conformance)
         {
             if (IsEncrypted) throw new PdfException("PDF/A documents must not be encrypted.");
@@ -95,7 +116,7 @@ public sealed partial class PdfDocument
                 throw new PdfException(ua == PdfUAConformance.PdfUA2
                     ? "PDF/UA-2 is based on PDF 2.0 and can only be combined with PDF/A-4."
                     : "PDF/A-4 is based on PDF 2.0 and can only be combined with PDF/UA-2.");
-            if (conformance == PdfAConformance.PdfA1B)
+            if (conformance.Part() == 1)
             {
                 if (options.UseObjectStreams) throw new PdfException("PDF/A-1 does not allow object streams; set UseObjectStreams = false.");
                 Version = "1.4";
@@ -111,26 +132,24 @@ public sealed partial class PdfDocument
             if (string.CompareOrdinal(Version, "2.0") < 0 && !options.Incremental) Version = "2.0";
         }
         else if (string.CompareOrdinal(Version, "1.7") < 0 && !options.Incremental) Version = "1.7";
+        // PDF/X-1a and -3 are based on PDF 1.4, PDF/X-4 on PDF 1.6: also the highest version they allow in the header
+        if (XConformance is { } x && !options.Incremental && string.CompareOrdinal(Version, x.PdfVersion()) > 0) Version = x.PdfVersion();
 
         if (options.UpdateModificationDate || Info.ModificationDate == null) Info.ModificationDate = DateTimeOffset.Now;
         Info.CreationDate ??= Info.ModificationDate;
         Info.Producer ??= "miPDFlib";
-        Info.Remove(PdfName.Trapped);
-        SetXmpMetadata(XmpMetadata.Create(Info, Conformance, _uaConformance, Language, XmpExtensions));
-        if (Conformance == null) return;
-
-        var intents = Catalog.GetArray(PdfName.Get("OutputIntents"));
-        if (intents is not { Count: > 0 })
+        string? documentId = null;
+        if (XConformance is { } printing)
         {
-            var icc = new PdfStream(SrgbProfile.Bytes);
-            icc.Set(PdfName.N, 3);
-            var intent = new PdfDictionary(PdfName.Get("OutputIntent"));
-            intent[PdfName.S] = PdfName.Get("GTS_PDFA1");
-            intent.SetText(PdfName.Get("OutputConditionIdentifier"), "sRGB IEC61966-2.1");
-            intent.SetText(PdfName.Get("Info"), "sRGB IEC61966-2.1");
-            intent.SetText(PdfName.Get("RegistryName"), "http://www.color.org");
-            intent[PdfName.Get("DestOutputProfile")] = AddObject(icc);
-            Catalog[PdfName.Get("OutputIntents")] = new PdfArray(AddObject(intent));
+            Info.Set(PdfName.Get("GTS_PDFXVersion"), printing.VersionName());
+            Info.Trapped ??= false;
+            documentId = (GetXmpMetadata() is { } previous ? XmpMetadata.ReadDocumentId(previous) : null) ?? "uuid:" + Guid.NewGuid().ToString("D");
         }
+        // True or False is written as a name and repeated in the XMP metadata (PDF/A-1 requires both to agree);
+        // Unknown and other values are removed
+        if (Info.Trapped is { } trapped) Info.Trapped = trapped;
+        else Info.Remove(PdfName.Trapped);
+        SetXmpMetadata(XmpMetadata.Create(Info, Conformance, _uaConformance, Language, XmpExtensions, XConformance, documentId, trapped: true));
+        ApplyOutputIntents();
     }
 }

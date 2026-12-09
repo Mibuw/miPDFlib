@@ -129,10 +129,33 @@ public static class PdfUAChecker
                target.GetName(PdfName.Type)?.Value != "Page";
     }
 
-    private sealed class StructureContext(PdfDictionary? roleMap, bool ua2, List<string> issues)
+    /// <summary>
+    /// The logical structure rules of PDF/A level A: the document is marked as tagged, has a structure tree, all
+    /// page content is tagged or marked as artifact, and every structure type is standard or role-mapped to one.
+    /// </summary>
+    internal static void CheckLogicalStructure(PdfDocument document, List<string> issues)
+    {
+        if (!document.IsTagged) issues.Add("Document is not marked as tagged (/MarkInfo /Marked true).");
+        var treeRoot = document.Catalog.GetDictionary(PdfName.Get("StructTreeRoot"));
+        if (treeRoot == null) issues.Add("Structure tree (/StructTreeRoot) is missing.");
+        for (int i = 0; i < document.PageCount; i++)
+        {
+            var page = document.GetPage(i + 1);
+            int untagged = CountUntaggedContent(page.GetContentBytes(), out bool usesMcid);
+            if (untagged > 0) issues.Add($"page {i + 1}: {untagged} content operation(s) are neither tagged nor marked as artifact.");
+            if (usesMcid && !page.Dictionary.ContainsKey(PdfName.Get("StructParents")))
+                issues.Add($"page {i + 1}: marked content is used but the page has no /StructParents entry.");
+        }
+        if (treeRoot != null)
+            CheckStructure(treeRoot.Get(PdfName.K), new StructureContext(treeRoot.GetDictionary(PdfName.Get("RoleMap")), false, issues, accessibility: false), 0);
+    }
+
+    private sealed class StructureContext(PdfDictionary? roleMap, bool ua2, List<string> issues, bool accessibility = true)
     {
         public PdfDictionary? RoleMap { get; } = roleMap;
         public bool Ua2 { get; } = ua2;
+        /// <summary>PDF/UA rules (alternate text, heading order); false for the structure rules of PDF/A level A.</summary>
+        public bool Accessibility { get; } = accessibility;
         public List<string> Issues { get; } = issues;
         public HashSet<PdfDictionary> Visited { get; } = new(ReferenceEqualityComparer.Instance);
         public int LastHeading { get; set; }
@@ -253,12 +276,12 @@ public static class PdfUAChecker
         else if (context.Ua2 && type == StructureType.Note && NamespaceUri(element) == null)
             issues.Add("The Note structure type is not allowed in PDF/UA-2; use FENote.");
 
-        if (type is StructureType.Figure or StructureType.Formula &&
+        if (context.Accessibility && type is StructureType.Figure or StructureType.Formula &&
             string.IsNullOrWhiteSpace(element.GetText(PdfName.Get("Alt"))) && string.IsNullOrWhiteSpace(element.GetText(PdfName.ActualText)))
             issues.Add($"{type} element without alternate text (/Alt).");
 
         // PDF/UA-1 does not allow skipped heading levels; PDF/UA-2 drops this rule
-        if (!context.Ua2 && type.Length == 2 && type[0] == 'H' && char.IsAsciiDigit(type[1]))
+        if (context.Accessibility && !context.Ua2 && type.Length == 2 && type[0] == 'H' && char.IsAsciiDigit(type[1]))
         {
             int level = type[1] - '0';
             if (level > context.LastHeading + 1) issues.Add($"Heading level skipped: {type} follows {(context.LastHeading == 0 ? "no heading" : "H" + context.LastHeading)}.");

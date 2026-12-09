@@ -47,7 +47,7 @@ public class FacturXConsistencyTests
         </rsm:CrossIndustryInvoice>
         """;
 
-    private static byte[] Xml(string guideline = "urn:cen.eu:en16931:2017") => Encoding.UTF8.GetBytes(En16931.Replace("{0}", guideline));
+    internal static byte[] Xml(string guideline = "urn:cen.eu:en16931:2017") => Encoding.UTF8.GetBytes(En16931.Replace("{0}", guideline));
 
     /// <summary>A visible invoice with the given lines, the XML embedded, saved and reopened.</summary>
     private static PdfDocument Invoice(params string[] lines)

@@ -1,1 +1,32 @@
 #nullable enable
+MiPdf.Graphics.PdfOutputIntent
+MiPdf.Graphics.PdfOutputIntent.Components.get -> int
+MiPdf.Graphics.PdfOutputIntent.GetProfile() -> byte[]?
+MiPdf.Graphics.PdfOutputIntent.HasProfile.get -> bool
+MiPdf.Graphics.PdfOutputIntent.Info.get -> string?
+MiPdf.Graphics.PdfOutputIntent.Info.init -> void
+MiPdf.Graphics.PdfOutputIntent.OutputCondition.get -> string?
+MiPdf.Graphics.PdfOutputIntent.OutputCondition.init -> void
+MiPdf.Graphics.PdfOutputIntent.OutputConditionIdentifier.get -> string!
+MiPdf.Graphics.PdfOutputIntent.PdfOutputIntent(byte[]! profile, string! outputConditionIdentifier) -> void
+MiPdf.Graphics.PdfOutputIntent.RegistryName.get -> string?
+MiPdf.Graphics.PdfOutputIntent.RegistryName.init -> void
+MiPdf.PdfA.PdfAConformance.PdfA1A = 7 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA2A = 8 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA3A = 9 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA4E = 10 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfDocument.CheckPdfX(MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.PdfDocument.GetPdfXVersion() -> string?
+MiPdf.PdfDocument.OutputIntent.get -> MiPdf.Graphics.PdfOutputIntent?
+MiPdf.PdfDocument.OutputIntent.set -> void
+MiPdf.PdfDocument.XConformance.get -> MiPdf.PdfX.PdfXConformance?
+MiPdf.PdfDocument.XConformance.set -> void
+MiPdf.PdfDocumentInfo.Trapped.get -> bool?
+MiPdf.PdfDocumentInfo.Trapped.set -> void
+MiPdf.PdfX.PdfXChecker
+MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX1A = 0 -> MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX3 = 1 -> MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX4 = 2 -> MiPdf.PdfX.PdfXConformance
+static MiPdf.Graphics.PdfOutputIntent.Registered(string! outputConditionIdentifier, string? outputCondition = null) -> MiPdf.Graphics.PdfOutputIntent!
+static MiPdf.PdfX.PdfXChecker.Check(MiPdf.PdfDocument! document, MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!

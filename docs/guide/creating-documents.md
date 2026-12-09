@@ -216,7 +216,7 @@ RLE, bit fields with alpha) and GIF (first frame, transparency, interlacing).
 ```csharp
 var doc = PdfDocument.Create();
 doc.Info.Title = "Annual report 2026";
-doc.Conformance = PdfAConformance.PdfA2B;   // or PdfA1B, PdfA2U, PdfA3B, PdfA3U, PdfA4, PdfA4F
+doc.Conformance = PdfAConformance.PdfA2B;   // or PdfA1A/1B, PdfA2A/2U, PdfA3A/3B/3U, PdfA4, PdfA4E, PdfA4F
 // ... content with embedded fonts (PdfTrueTypeFont); the standard 14 fonts are not embedded
 var issues = doc.CheckPdfA(PdfAConformance.PdfA2B);   // basic checks; use veraPDF for a full validation
 doc.Save("report.pdf");
@@ -227,14 +227,72 @@ part requires:
 
 | Level | Based on | Notes |
 |---|---|---|
-| `PdfA1B` | PDF 1.4 | no transparency, no object streams |
-| `PdfA2B`, `PdfA2U` | PDF 1.7 | `U`: all text mappable to Unicode (always the case with `PdfTrueTypeFont`) |
-| `PdfA3B`, `PdfA3U` | PDF 1.7 | like PDF/A-2, arbitrary attachments allowed (ZUGFeRD / Factur-X) |
+| `PdfA1B`, `PdfA1A` | PDF 1.4 | no transparency, no object streams |
+| `PdfA2B`, `PdfA2U`, `PdfA2A` | PDF 1.7 | `U`: all text mappable to Unicode (always the case with `PdfTrueTypeFont`) |
+| `PdfA3B`, `PdfA3U`, `PdfA3A` | PDF 1.7 | like PDF/A-2, arbitrary attachments allowed (ZUGFeRD / Factur-X) |
 | `PdfA4` | PDF 2.0 | attachments must be PDF/A files |
 | `PdfA4F` | PDF 2.0 | arbitrary attachments, at least one required |
+| `PdfA4E` | PDF 2.0 | engineering: arbitrary attachments, 3D and RichMedia annotations allowed |
+
+Level A (`PdfA1A`, `PdfA2A`, `PdfA3A`) adds a complete logical structure to level U: setting it enables tagging, so
+the layout engine tags headings, paragraphs, tables, lists and images, page headers and footers become artifacts, and
+saving adds the annotations to the structure tree (see [accessibility](accessibility.md) for tagging your own drawing).
+`CheckPdfA` also reports content that is neither tagged nor an artifact – stricter than veraPDF, which does not check
+this for level A. Set `doc.Language` and alternate text for images as well: level A does not require them, PDF/UA
+does.
 
 PDF/A-4 does not allow the document information dictionary: miPDFlib writes title, author and dates only into the
 XMP metadata, and `doc.Info` of an opened PDF/A-4 (or other PDF 2.0) document reads them from there. Changes to
 `doc.Info` of an opened PDF/A document are written into its XMP metadata on saving, so the document stays conforming
 without setting `Conformance` again. PDF/A-4 can be combined with PDF/UA-2 (see [accessibility](accessibility.md)),
 PDF/A-1 to -3 with PDF/UA-1.
+
+To archive a document for print, give it the printing condition instead of the built-in sRGB output intent:
+`doc.OutputIntent = new PdfOutputIntent(iccProfile, "FOGRA39")` (see PDF/X below). RGB colors are then mapped to sRGB
+with a `DefaultRGB` color space, as PDF/A requires for a CMYK output intent.
+
+## PDF/X (print data exchange)
+
+```csharp
+using MiPdf.PdfX;                          // PdfXConformance; PdfOutputIntent is in MiPdf.Graphics
+
+var doc = PdfDocument.Create();
+doc.Info.Title = "Flyer";                  // required by PDF/X
+doc.XConformance = PdfXConformance.PdfX4;  // or PdfX1A, PdfX3
+doc.OutputIntent = new PdfOutputIntent(File.ReadAllBytes("ISOcoated_v2_eci.icc"), "FOGRA39")
+{
+    OutputCondition = "Coated FOGRA39 (ISO 12647-2:2004)",
+    RegistryName = "http://www.color.org",
+};
+// doc.Info.Trapped = true;                // if the document has been trapped; false otherwise
+// ... content with embedded fonts
+var issues = doc.CheckPdfX(PdfXConformance.PdfX4);   // basic checks; use a preflight tool for a full check
+doc.Save("flyer.pdf");
+```
+
+PDF/X needs the printing condition the document is prepared for – an ICC output profile (device class `prtr`) and its
+identifier, usually a name of the [ICC registry](https://www.color.org/registry/) such as `FOGRA39`, `FOGRA51` or
+`CGATS TR 006`. miPDFlib ships no printing profiles: use the one of your print shop or of the printing condition (e.g.
+the profiles of the ICC or the ECI). For PDF/X-1a, a registered CMYK condition can also be named without its profile:
+`PdfOutputIntent.Registered("FOGRA39")`.
+
+| Level | Based on | Notes |
+|---|---|---|
+| `PdfX1A` | PDF 1.4 | PDF/X-1a:2003: CMYK and spot colors only, CMYK printing condition, no transparency |
+| `PdfX3` | PDF 1.4 | PDF/X-3:2003: also color-managed colors (ICC-based, RGB through `DefaultRGB`), gray, RGB or CMYK printing condition, no transparency |
+| `PdfX4` | PDF 1.6 | PDF/X-4: color-managed colors, transparency, layers; the profile is required |
+
+Saving writes the identification (`GTS_PDFXVersion`; for PDF/X-4 also in the XMP metadata), the trapping state
+(`doc.Info.Trapped`, `False` unless set), the output intent and XMP metadata with a document ID, and sets the
+`TrimBox` of pages that have neither `TrimBox` nor `ArtBox` to the visible area (set `page.TrimBox` and
+`page.BleedBox` yourself for documents with bleed). Device colors that do not match the printing condition are
+mapped where the part allows it: RGB to sRGB with `DefaultRGB` for a gray or CMYK condition (PDF/X-3 and PDF/X-4),
+gray to a gray profile with the sRGB tone curve for an RGB condition. Everything else is reported by `CheckPdfX`,
+not converted: RGB colors and images in PDF/X-1a, CMYK colors for an RGB condition, transparency in PDF/X-1a and
+PDF/X-3, fonts that are not embedded, and annotations on the page – links, form fields and comments are not allowed
+inside the `BleedBox` (print marks only outside the `TrimBox`).
+
+PDF/X can be combined with PDF/A-1 to -3 (e.g. `PdfX4` with `PdfA2B`, `PdfX1A` with `PdfA1B`) and with PDF/UA-1; both
+output intents then share the profile, as PDF/A requires. PDF/X-1a and PDF/X-3 do not allow object streams. veraPDF
+validates the PDF/A part of such a document; check the PDF/X part with a preflight tool such as the one of Adobe
+Acrobat.

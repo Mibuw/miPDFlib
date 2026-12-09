@@ -5,28 +5,41 @@ namespace MiPdf.PdfA;
 
 /// <summary>
 /// Generates an ICC v2 display profile for sRGB (IEC 61966-2.1): D50-adapted primaries and the exact
-/// sRGB tone curve sampled with 1024 points. Used as PDF/A output intent.
+/// sRGB tone curve sampled with 1024 points. Used as PDF/A output intent. Also a gray profile with the same tone
+/// curve, used as DefaultGray of PDF/X documents for an RGB printing condition.
 /// </summary>
 internal static class SrgbProfile
 {
-    private static readonly Lazy<byte[]> Profile = new(Build);
+    private static readonly Lazy<byte[]> Profile = new(() => Build(gray: false));
+    private static readonly Lazy<byte[]> GrayProfile = new(() => Build(gray: true));
 
     public static byte[] Bytes => Profile.Value;
 
-    private static byte[] Build()
+    /// <summary>A gray display profile with the sRGB tone curve and the D50 white point.</summary>
+    public static byte[] GrayBytes => GrayProfile.Value;
+
+    private static byte[] Build(bool gray)
     {
-        var tags = new List<(string Signature, byte[] Data)>
-        {
-            ("desc", Description("sRGB IEC61966-2.1")),
-            ("cprt", Text("No copyright, use freely")),
-            ("wtpt", Xyz(0.9642, 1.0, 0.8249)),
-            ("rXYZ", Xyz(0.4361, 0.2225, 0.0139)),
-            ("gXYZ", Xyz(0.3851, 0.7169, 0.0971)),
-            ("bXYZ", Xyz(0.1431, 0.0606, 0.7141)),
-            ("rTRC", Curve()),
-        };
+        var tags = gray
+            ? new List<(string Signature, byte[] Data)>
+            {
+                ("desc", Description("Gray with sRGB tone curve")),
+                ("cprt", Text("No copyright, use freely")),
+                ("wtpt", Xyz(0.9642, 1.0, 0.8249)),
+                ("kTRC", Curve()),
+            }
+            : new List<(string Signature, byte[] Data)>
+            {
+                ("desc", Description("sRGB IEC61966-2.1")),
+                ("cprt", Text("No copyright, use freely")),
+                ("wtpt", Xyz(0.9642, 1.0, 0.8249)),
+                ("rXYZ", Xyz(0.4361, 0.2225, 0.0139)),
+                ("gXYZ", Xyz(0.3851, 0.7169, 0.0971)),
+                ("bXYZ", Xyz(0.1431, 0.0606, 0.7141)),
+                ("rTRC", Curve()),
+            };
         // gTRC and bTRC share the data of rTRC
-        int tagCount = tags.Count + 2;
+        int tagCount = tags.Count + (gray ? 0 : 2);
         int offset = 128 + 4 + 12 * tagCount;
         using var data = new MemoryStream();
         var table = new List<(string, int, int)>();
@@ -36,9 +49,12 @@ internal static class SrgbProfile
             data.Write(bytes);
             while (data.Length % 4 != 0) data.WriteByte(0);
         }
-        var trc = table.Single(t => t.Item1 == "rTRC");
-        table.Add(("gTRC", trc.Item2, trc.Item3));
-        table.Add(("bTRC", trc.Item2, trc.Item3));
+        if (!gray)
+        {
+            var trc = table.Single(t => t.Item1 == "rTRC");
+            table.Add(("gTRC", trc.Item2, trc.Item3));
+            table.Add(("bTRC", trc.Item2, trc.Item3));
+        }
 
         int size = offset + (int)data.Length;
         var profile = new byte[size];
@@ -46,7 +62,7 @@ internal static class SrgbProfile
         BinaryPrimitives.WriteUInt32BigEndian(span, (uint)size);
         BinaryPrimitives.WriteUInt32BigEndian(span[8..], 0x02100000);  // version 2.1
         Ascii("mntr").CopyTo(span[12..]);                               // display device
-        Ascii("RGB ").CopyTo(span[16..]);
+        Ascii(gray ? "GRAY" : "RGB ").CopyTo(span[16..]);
         Ascii("XYZ ").CopyTo(span[20..]);
         BinaryPrimitives.WriteUInt16BigEndian(span[24..], 2026);         // creation date
         BinaryPrimitives.WriteUInt16BigEndian(span[26..], 1);

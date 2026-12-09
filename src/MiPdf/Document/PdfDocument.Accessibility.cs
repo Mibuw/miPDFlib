@@ -1,5 +1,6 @@
 using MiPdf.IO;
 using MiPdf.Objects;
+using MiPdf.PdfA;
 using MiPdf.Tagging;
 
 namespace MiPdf;
@@ -76,9 +77,10 @@ public sealed partial class PdfDocument
 
     private void ApplyAccessibility(PdfSaveOptions options)
     {
-        if (_uaConformance == null) return;
+        // PDF/UA and PDF/A level A: annotations belong to the logical structure
+        if (_uaConformance == null && Conformance?.RequiresStructure() != true) return;
         var tree = EnableTagging();
-        ViewerPreferences.DisplayDocTitle = true;
+        if (_uaConformance != null) ViewerPreferences.DisplayDocTitle = true;
         foreach (var page in Pages)
         {
             var annotations = page.Annotations;

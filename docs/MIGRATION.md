@@ -148,6 +148,8 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 |---|---|---|---|
 | Create PDF/A | `new PdfADocument(writer, PdfAConformanceLevel.PDF_A_2B, outputIntent)` | `new PdfDocument(PdfConformanceLevel.Pdf_A2B)` | `doc.Conformance = PdfAConformance.PdfA2B` (embedded fonts required) |
 | Check | built-in checker (throws) | – | `doc.CheckPdfA(level)` (basic) + veraPDF for full validation |
+| Level A (tagged) | `PdfAConformanceLevel.PDF_A_2A` + `pdfDoc.SetTagged()` | `PdfConformanceLevel.Pdf_A2A` | `doc.Conformance = PdfAConformance.PdfA2A` (enables tagging) |
+| PDF/X | – (iText 5: `writer.setPDFXConformance(..)`, PDF/X-1a:2001 and X-3:2002) | `new PdfDocument(PdfConformanceLevel.Pdf_X1A2001)` | `doc.XConformance = PdfXConformance.PdfX4` + `doc.OutputIntent = new PdfOutputIntent(profile, "FOGRA39")`, check with `doc.CheckPdfX(..)` |
 
 ## Barcodes and long-term validation
 

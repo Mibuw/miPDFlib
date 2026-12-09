@@ -60,7 +60,7 @@ public static partial class FacturX
             throw new ArgumentException($"The XML declares the profile {ConformanceLevel(declared)} (guideline ID \"{guideline}\"), " +
                 $"not {ConformanceLevel(profile)}.", nameof(profile));
         fileName ??= profile == FacturXProfile.XRechnung ? "xrechnung.xml" : "factur-x.xml";
-        if (document.Conformance is not (PdfAConformance.PdfA3B or PdfAConformance.PdfA3U)) document.Conformance = PdfAConformance.PdfA3B;
+        if (document.Conformance?.Part() != 3) document.Conformance = PdfAConformance.PdfA3B;
 
         foreach (var known in KnownFileNames) document.RemoveAttachment(known);
         var relationship = profile is FacturXProfile.Minimum or FacturXProfile.BasicWL ? AttachmentRelationship.Data : AttachmentRelationship.Alternative;

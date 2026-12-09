@@ -259,7 +259,7 @@ public sealed class PdfTrueTypeFont : PdfFont
             }
             _toUnicode.SetBytes(ToUnicodeCMap.Build(_glyphToText, 2));
             // also a font that is added to a document of PDF/A-1 read from a file (the appearance of a signature)
-            bool pdfA1 = Document.Conformance == PdfA.PdfAConformance.PdfA1B
+            bool pdfA1 = Document.Conformance is PdfA.PdfAConformance.PdfA1B or PdfA.PdfAConformance.PdfA1A
                 || Document.Conformance == null && Document.IsOpenedFromFile && Document.GetPdfAIdentification()?.Part == 1;
             if (pdfA1 && !ttf.IsCff)
             {

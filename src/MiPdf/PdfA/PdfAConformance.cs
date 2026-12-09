@@ -31,23 +31,45 @@ public enum PdfAConformance
 
     /// <summary>PDF/A-4f: like PDF/A-4, arbitrary embedded files allowed (e.g. Factur-X/ZUGFeRD invoice data).</summary>
     PdfA4F,
+
+    /// <summary>
+    /// PDF/A-1a: like 1b, plus a complete logical structure (tagged PDF) and text mappable to Unicode. Setting it
+    /// enables tagging (see <see cref="PdfDocument.EnableTagging"/>).
+    /// </summary>
+    PdfA1A,
+
+    /// <summary>PDF/A-2a: like 2u, plus a complete logical structure (tagged PDF). Setting it enables tagging.</summary>
+    PdfA2A,
+
+    /// <summary>PDF/A-3a: like 3u, plus a complete logical structure (tagged PDF). Setting it enables tagging.</summary>
+    PdfA3A,
+
+    /// <summary>
+    /// PDF/A-4e (engineering): like PDF/A-4, arbitrary embedded files allowed (not required), and 3D and RichMedia
+    /// annotations (3D models in U3D or PRC).
+    /// </summary>
+    PdfA4E,
 }
 
 /// <summary>PDF/A identification read from a document (part 1-4, conformance level "A", "B", "U", "E", "F" or "").</summary>
 public sealed record PdfAIdentification(int Part, string Conformance)
 {
     /// <summary>
-    /// The matching output level of miPDFlib, or null if there is none (e.g. level A, which requires a complete
-    /// logical structure, or PDF/A-4e). Use it to keep the conformance when modifying a document.
+    /// The matching output level of miPDFlib, or null if there is none. Use it to keep the conformance when
+    /// modifying a document.
     /// </summary>
     public PdfAConformance? ToConformance() => (Part, Conformance) switch
     {
+        (1, "A") => PdfAConformance.PdfA1A,
         (1, "B") => PdfAConformance.PdfA1B,
+        (2, "A") => PdfAConformance.PdfA2A,
         (2, "B") => PdfAConformance.PdfA2B,
         (2, "U") => PdfAConformance.PdfA2U,
+        (3, "A") => PdfAConformance.PdfA3A,
         (3, "B") => PdfAConformance.PdfA3B,
         (3, "U") => PdfAConformance.PdfA3U,
         (4, "") => PdfAConformance.PdfA4,
+        (4, "E") => PdfAConformance.PdfA4E,
         (4, "F") => PdfAConformance.PdfA4F,
         _ => null,
     };
@@ -60,26 +82,32 @@ internal static class PdfAExtensions
 {
     public static int Part(this PdfAConformance c) => c switch
     {
-        PdfAConformance.PdfA1B => 1,
-        PdfAConformance.PdfA2B or PdfAConformance.PdfA2U => 2,
-        PdfAConformance.PdfA3B or PdfAConformance.PdfA3U => 3,
+        PdfAConformance.PdfA1A or PdfAConformance.PdfA1B => 1,
+        PdfAConformance.PdfA2A or PdfAConformance.PdfA2B or PdfAConformance.PdfA2U => 2,
+        PdfAConformance.PdfA3A or PdfAConformance.PdfA3B or PdfAConformance.PdfA3U => 3,
         _ => 4,
     };
 
     /// <summary>The pdfaid:conformance value; PDF/A-4 has none (or "F", "E").</summary>
     public static string Level(this PdfAConformance c) => c switch
     {
+        PdfAConformance.PdfA1A or PdfAConformance.PdfA2A or PdfAConformance.PdfA3A => "A",
         PdfAConformance.PdfA2U or PdfAConformance.PdfA3U => "U",
         PdfAConformance.PdfA4 => "",
+        PdfAConformance.PdfA4E => "E",
         PdfAConformance.PdfA4F => "F",
         _ => "B",
     };
 
-    /// <summary>True if the level requires all text to be mappable to Unicode (2u, 3u and PDF/A-4).</summary>
-    public static bool RequiresUnicode(this PdfAConformance c) => c.Level() == "U" || c.Part() == 4;
+    /// <summary>True if the level requires all text to be mappable to Unicode (levels A and U, and PDF/A-4).</summary>
+    public static bool RequiresUnicode(this PdfAConformance c) => c.Level() is "A" or "U" || c.Part() == 4;
 
-    /// <summary>True if arbitrary embedded files are allowed (PDF/A-3 and PDF/A-4f).</summary>
-    public static bool AllowsAnyAttachment(this PdfAConformance c) => c.Part() == 3 || c == PdfAConformance.PdfA4F;
+    /// <summary>True if the level requires a complete logical structure (level A).</summary>
+    public static bool RequiresStructure(this PdfAConformance c) => c.Level() == "A";
+
+    /// <summary>True if arbitrary embedded files are allowed (PDF/A-3, PDF/A-4f and PDF/A-4e).</summary>
+    public static bool AllowsAnyAttachment(this PdfAConformance c) =>
+        c.Part() == 3 || c is PdfAConformance.PdfA4F or PdfAConformance.PdfA4E;
 }
 
 /// <summary>A property of an <see cref="XmpExtensionSchema"/>.</summary>
@@ -108,6 +136,24 @@ public static class XmpMetadata
         return new("pdfuaid", "http://www.aiim.org/pdfua/ns/id/", "PDF/UA Universal Accessibility Schema", properties);
     }
 
+    /// <summary>The PDF/X identification schema of PDF/X-4 (declared as extension schema when combined with PDF/A-1 to -3).</summary>
+    private static readonly XmpExtensionSchema PdfXSchema = new("pdfxid", "http://www.npes.org/pdfx/ns/id/", "PDF/X ID Schema",
+        new[] { new XmpProperty("GTS_PDFXVersion", "PDF/X-4", "Text", "internal", "ID of PDF/X standard") });
+
+    /// <summary>The declaration of pdf:Trapped for PDF/A-1 to -3 (the property itself is in the main description).</summary>
+    private static readonly XmpExtensionSchema TrappedSchema = new("pdf", "http://ns.adobe.com/pdf/1.3/", "Adobe PDF Schema",
+        new[] { new XmpProperty("Trapped", "", "Text", "internal", "Indication if the document has been modified to include trapping information") });
+
+    /// <summary>Reads xmpMM:DocumentID from XMP metadata (kept when the metadata is written again), or null.</summary>
+    internal static string? ReadDocumentId(byte[] xmp)
+    {
+        if (Parse(xmp) is not { } document) return null;
+        XNamespace mm = "http://ns.adobe.com/xap/1.0/mm/";
+        var value = document.Descendants(Rdf + "Description").Attributes(mm + "DocumentID").FirstOrDefault()?.Value
+            ?? document.Descendants(mm + "DocumentID").FirstOrDefault()?.Value;
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     /// <summary>Builds an XMP packet with Dublin Core, XMP, PDF and (optionally) PDF/A identification properties.</summary>
     public static byte[] Create(PdfDocumentInfo info, PdfAConformance? conformance) => Create(info, conformance, null, null);
 
@@ -117,19 +163,30 @@ public static class XmpMetadata
 
     /// <summary>Builds an XMP packet including custom extension schemas.</summary>
     public static byte[] Create(PdfDocumentInfo info, PdfAConformance? conformance, PdfUAConformance? ua, string? language,
-        IEnumerable<XmpExtensionSchema> extensions)
+        IEnumerable<XmpExtensionSchema> extensions) => Create(info, conformance, ua, language, extensions, null, null, trapped: false);
+
+    /// <summary>
+    /// Builds an XMP packet; with <paramref name="pdfx"/> also the PDF/X identification (PDF/X-4 only, the earlier
+    /// parts identify themselves in the document information) and the media management properties that PDF/X-4
+    /// requires; with <paramref name="trapped"/> pdf:Trapped from the document information.
+    /// </summary>
+    internal static byte[] Create(PdfDocumentInfo info, PdfAConformance? conformance, PdfUAConformance? ua, string? language,
+        IEnumerable<XmpExtensionSchema> extensions, PdfX.PdfXConformance? pdfx, string? documentId, bool trapped)
     {
         // characters XML does not allow (a control character in a title) are replaced
         static string E(string s) => SecurityElement.Escape(Text.XmlText.Clean(s));
         static string D(DateTimeOffset d) => d.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
         var schemas = extensions.ToList();
+        if (pdfx == PdfX.PdfXConformance.PdfX4) schemas.Insert(0, PdfXSchema);
         if (ua is { } uaConformance) schemas.Insert(0, PdfUASchema(uaConformance));
 
         var sb = new StringBuilder();
         sb.Append("<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n");
         sb.Append("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n");
         sb.Append("<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" ")
-          .Append("xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\">\n");
+          .Append("xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"");
+        if (pdfx != null) sb.Append(" xmlns:xmpMM=\"http://ns.adobe.com/xap/1.0/mm/\"");
+        sb.Append(">\n");
         if (conformance is { } c)
         {
             sb.Append($"<pdfaid:part>{c.Part()}</pdfaid:part>\n");
@@ -147,6 +204,12 @@ public static class XmpMetadata
         if (info.CreationDate is { } created) sb.Append($"<xmp:CreateDate>{D(created)}</xmp:CreateDate>\n");
         if (info.ModificationDate is { } modified)
             sb.Append($"<xmp:ModifyDate>{D(modified)}</xmp:ModifyDate>\n<xmp:MetadataDate>{D(modified)}</xmp:MetadataDate>\n");
+        if (trapped && info.Trapped is { } isTrapped) sb.Append($"<pdf:Trapped>{(isTrapped ? "True" : "False")}</pdf:Trapped>\n");
+        if (pdfx != null)
+        {
+            sb.Append($"<xmpMM:DocumentID>{E(documentId ?? "uuid:" + Guid.NewGuid().ToString("D"))}</xmpMM:DocumentID>\n")
+              .Append("<xmpMM:VersionID>1</xmpMM:VersionID>\n<xmpMM:RenditionClass>default</xmpMM:RenditionClass>\n");
+        }
         sb.Append("</rdf:Description>\n");
 
         foreach (var schema in schemas)
@@ -156,13 +219,16 @@ public static class XmpMetadata
             sb.Append("</rdf:Description>\n");
         }
 
-        if (conformance is { } described && described.Part() < 4 && schemas.Count > 0)
+        // pdf:Trapped is not one of the predefined properties of PDF/A-1 to -3: it is declared like an extension
+        var declared = new List<XmpExtensionSchema>(schemas);
+        if (trapped && info.Trapped != null) declared.Add(TrappedSchema);
+        if (conformance is { } described && described.Part() < 4 && declared.Count > 0)
         {
             // PDF/A-1 to -3 require a schema description for properties outside their predefined schemas
             sb.Append("<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" ")
               .Append("xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\">\n")
               .Append("<pdfaExtension:schemas><rdf:Bag>\n");
-            foreach (var schema in schemas)
+            foreach (var schema in declared)
             {
                 sb.Append("<rdf:li rdf:parseType=\"Resource\">\n")
                   .Append($"<pdfaSchema:schema>{E(schema.SchemaName)}</pdfaSchema:schema>\n")
@@ -242,6 +308,7 @@ public static class XmpMetadata
         Text(PdfName.Producer, Value(Pdf, "Producer"));
         Date(PdfName.CreationDate, Value(Xmp, "CreateDate"));
         Date(PdfName.ModDate, Value(Xmp, "ModifyDate"));
+        if (Value(Pdf, "Trapped") is { } trapped && trapped is "True" or "False") info[PdfName.Trapped] = PdfName.Get(trapped);
         return info.Count > 0 ? info : null;
     }
 
@@ -362,7 +429,7 @@ public static class PdfAChecker
             var page = document.GetPage(i + 1);
             string where = $"page {i + 1}";
             if (page.GetInheritable(PdfName.Resources) is PdfDictionary res)
-                CheckResources(res, where, conformance, issues, visitedFonts, visitedResources);
+                CheckResources(res, where, conformance, cmykIntent, issues, visitedFonts, visitedResources);
             CheckContent(page.GetContentBytes(), where, cmykIntent, issues);
             foreach (var annot in page.Annotations)
             {
@@ -375,11 +442,15 @@ public static class PdfAChecker
                 if (subtype != "Popup" && (flags & 4) == 0) issues.Add($"{where}: {subtype} annotation without print flag.");
                 if ((flags & (1 | 2 | 32)) != 0) issues.Add($"{where}: {subtype} annotation is invisible, hidden or noview.");
                 if (subtype == "FileAttachment" && !conformance.AllowsAnyAttachment())
-                    issues.Add($"{where}: file attachment annotations require PDF/A-3 or PDF/A-4f.");
+                    issues.Add($"{where}: file attachment annotations require PDF/A-3, PDF/A-4f or PDF/A-4e.");
+                if (subtype is "Sound" or "Movie" or "Screen")
+                    issues.Add($"{where}: {subtype} annotations are not allowed.");
+                if (subtype is "3D" or "RichMedia" && conformance != PdfAConformance.PdfA4E)
+                    issues.Add($"{where}: {subtype} annotations require PDF/A-4e.");
                 if (annot.Dictionary.GetDictionary(PdfName.Get("A"))?.GetName(PdfName.S)?.Value is "JavaScript" or "Launch")
                     issues.Add($"{where}: forbidden action in annotation.");
                 if (annot.Dictionary.GetDictionary(PdfName.AP)?.Get(PdfName.N) is PdfStream ap && ap.GetDictionary(PdfName.Resources) is { } apRes)
-                    CheckResources(apRes, where + " annotation", conformance, issues, visitedFonts, visitedResources);
+                    CheckResources(apRes, where + " annotation", conformance, cmykIntent, issues, visitedFonts, visitedResources);
             }
         }
         if (document.Catalog.GetDictionary(PdfName.Get("OCProperties")) is { } optionalContent)
@@ -414,6 +485,7 @@ public static class PdfAChecker
         }
         if (document.Catalog.GetStream(PdfName.Metadata) == null) issues.Add("XMP metadata is missing.");
         if (document.Catalog.GetArray(PdfName.Get("OutputIntents")) is not { Count: > 0 }) issues.Add("Output intent is missing.");
+        if (conformance.RequiresStructure()) Tagging.PdfUAChecker.CheckLogicalStructure(document, issues);
         return issues;
     }
 
@@ -421,15 +493,15 @@ public static class PdfAChecker
     /// Checks the resources and those of the form XObjects they use, however deeply nested (walked with a stack of
     /// their own, not by recursion).
     /// </summary>
-    private static void CheckResources(PdfDictionary resources, string where, PdfAConformance conformance, List<string> issues,
+    private static void CheckResources(PdfDictionary resources, string where, PdfAConformance conformance, bool cmykIntent, List<string> issues,
         HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited)
     {
         var pending = new Stack<PdfDictionary>();
         pending.Push(resources);
-        while (pending.Count > 0) CheckResourcesOf(pending.Pop(), where, conformance, issues, fonts, visited, pending);
+        while (pending.Count > 0) CheckResourcesOf(pending.Pop(), where, conformance, cmykIntent, issues, fonts, visited, pending);
     }
 
-    private static void CheckResourcesOf(PdfDictionary resources, string where, PdfAConformance conformance, List<string> issues,
+    private static void CheckResourcesOf(PdfDictionary resources, string where, PdfAConformance conformance, bool cmykIntent, List<string> issues,
         HashSet<PdfDictionary> fonts, HashSet<PdfDictionary> visited, Stack<PdfDictionary> pending)
     {
         if (!visited.Add(resources)) return;
@@ -462,13 +534,16 @@ public static class PdfAChecker
                 if (x.GetName(PdfName.Subtype) == PdfName.Image)
                 {
                     if (conformance.Part() == 1 && x.ContainsKey(PdfName.SMask)) issues.Add($"{where}: image soft masks are not allowed in PDF/A-1.");
-                    if (x.GetName(PdfName.ColorSpace) == PdfName.DeviceCMYK) issues.Add($"{where}: DeviceCMYK image requires a CMYK output intent or DefaultCMYK.");
+                    if (!cmykIntent && x.GetName(PdfName.ColorSpace) == PdfName.DeviceCMYK && !DeviceColorsDefault(resources)) issues.Add($"{where}: DeviceCMYK image requires a CMYK output intent or DefaultCMYK.");
                 }
                 else if (x.GetDictionary(PdfName.Resources) is { } inner)
                     pending.Push(inner);
             }
         }
     }
+
+    private static bool DeviceColorsDefault(PdfDictionary resources) =>
+        resources.GetDictionary(PdfName.ColorSpace)?.ContainsKey(PdfName.Get("DefaultCMYK")) == true;
 
     internal static bool IsEmbedded(PdfDictionary font)
     {

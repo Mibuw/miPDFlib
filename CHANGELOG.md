@@ -2,7 +2,29 @@
 
 ## Unreleased
 
+### Added
+
+- **PDF/A level A** (`PdfAConformance.PdfA1A`, `PdfA2A`, `PdfA3A`): a complete logical structure on top of level U.
+  Setting it enables tagging like `UAConformance`, saving adds the annotations to the structure tree, and
+  `CheckPdfA` reports content that is neither tagged nor an artifact. Validated with veraPDF.
+- **PDF/A-4e** (`PdfAConformance.PdfA4E`, engineering): arbitrary attachments, 3D and RichMedia annotations.
+  `CheckPdfA` now also reports Sound, Movie and Screen annotations, and 3D and RichMedia annotations outside PDF/A-4e.
+- **PDF/X** (`PdfDocument.XConformance`: `PdfXConformance.PdfX1A` for PDF/X-1a:2003, `PdfX3` for PDF/X-3:2003,
+  `PdfX4` for PDF/X-4) with the printing condition as `PdfDocument.OutputIntent` (`PdfOutputIntent`: an ICC output
+  profile and its identifier, or for PDF/X-1a a registered condition without profile). Saving writes the
+  identification, the trapping state, the output intent, XMP metadata and a `TrimBox`, and maps RGB colors to sRGB
+  with `DefaultRGB` for a CMYK printing condition. `CheckPdfX` and `PdfXChecker` report what the part does not allow
+  (RGB in PDF/X-1a, transparency in PDF/X-1a and -3, fonts not embedded, annotations on the page, ...). PDF/X can be
+  combined with PDF/A-1 to -3 and PDF/UA-1; the output intents then share one profile.
+- `PdfDocument.OutputIntent` also replaces the sRGB output intent of PDF/A documents, e.g. to archive a document for
+  print with a CMYK printing condition.
+- `PdfDocumentInfo.Trapped` (true, false or null for unknown) and `PdfDocument.GetPdfXVersion()`.
+
 ### Changed
+
+- The trapping state of the document information (`/Trapped` `True` or `False`) is kept when saving PDF/A and PDF/UA
+  documents and repeated in the XMP metadata (`pdf:Trapped`, declared as extension for PDF/A-1 to -3); before, it was
+  removed. `/Unknown` is still removed.
 
 - An incremental save without changes appends nothing: the file stays as it is, byte for byte. The modification date
   and the producer note ("; modified with miPDFlib") are set only if an incremental save appends changes. Before, such

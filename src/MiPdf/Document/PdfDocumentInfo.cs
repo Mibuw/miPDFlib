@@ -77,6 +77,27 @@ public sealed class PdfDocumentInfo
         set => Set(PdfName.ModDate, value is { } d ? PdfDate.Format(d) : null);
     }
 
+    /// <summary>
+    /// Whether the document has been trapped for printing (/Trapped): true, false, or null if this is unknown or not
+    /// stated; <c>null</c> removes the entry. PDF/X requires true or false: saving a PDF/X document sets false if it
+    /// is null.
+    /// </summary>
+    public bool? Trapped
+    {
+        get => (Dictionary ?? FromXmp())?.Get(PdfName.Trapped)?.Resolve() switch
+        {
+            PdfName { Value: "True" } => true,
+            PdfName { Value: "False" } => false,
+            PdfBoolean boolean => boolean.Value, // a boolean instead of a name, as some applications write it
+            _ => null,
+        };
+        set
+        {
+            if (value == null) Remove(PdfName.Trapped);
+            else GetOrCreate()[PdfName.Trapped] = PdfName.Get(value.Value ? "True" : "False");
+        }
+    }
+
     /// <summary>Reads a custom entry.</summary>
     public string? Get(PdfName key) => (Dictionary ?? FromXmp())?.GetText(key);
 

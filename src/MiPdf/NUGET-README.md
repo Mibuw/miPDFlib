@@ -22,7 +22,7 @@ which is deprecated; switch the package reference to `miPDFlib`, no code changes
 - **Apache-2.0:** free in closed commercial products - no AGPL obligations, no revenue limits, no licence key.
 - **eIDAS-ready signatures:** PAdES B-B to B-LTA, HSM/cloud signers and two-step signing, built on .NET cryptography
   without BouncyCastle.
-- **Archiving and e-invoices:** PDF/A, PDF/UA and ZUGFeRD / Factur-X / XRechnung hybrid invoices.
+- **Archiving, print and e-invoices:** PDF/A, PDF/UA, PDF/X and ZUGFeRD / Factur-X / XRechnung hybrid invoices.
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md)
   (also with PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
@@ -44,7 +44,8 @@ which is deprecated; switch the package reference to `miPDFlib`, no code changes
 | **Forms** | read/fill/create AcroForm fields (text, check box, radio, combo, list, push button, signature) with appearance generation, flattening, merging; FDF/XFDF import and export; XFA data |
 | **Encryption** | open and create encrypted PDFs: AES-256, AES-128, RC4; passwords and permissions, or encryption for the certificates of recipients |
 | **Signatures** | PAdES B-B/B-T/**B-LT/B-LTA**, RFC 3161 and document time-stamps, visible signatures, certification (DocMDP), field locks (FieldMDP), **HSM/cloud signers**, deferred two-step signing, multiple signatures, verification (certificate trust at a time proven by trusted time-stamps, changes after signing, weak algorithms) |
-| **PDF/A** | PDF/A-1b/2b/2u/3b/3u/4/4f output (XMP, sRGB output intent) and a basic conformance checker |
+| **PDF/A** | PDF/A-1a/1b, 2a/2b/2u, 3a/3b/3u, 4/4e/4f output (XMP, sRGB or print output intent) and a basic conformance checker |
+| **PDF/X** | PDF/X-1a:2003, PDF/X-3:2003 and PDF/X-4 output with an ICC printing condition, `TrimBox` and RGB mapped to sRGB, also combined with PDF/A; checker for what the part does not allow |
 | **Accessibility** | tagged PDF, **PDF/UA-1** and **PDF/UA-2**: automatic tagging by the layout engine, manual tagging API, PDF/UA checker |
 | **Attachments / e-invoices** | embedded files with PDF/A-3 associated files, ZUGFeRD 2.x / Factur-X / XRechnung hybrid invoices, consistency check of the visible invoice against the XML |
 | **Hardening** | resource limits against decompression bombs, huge objects and CPU exhaustion, time and memory limits for rendering, time and glyph limits for text extraction and redaction, time and size limits for path and image extraction, SSRF-safe revocation fetching, hidden text left out for language models, parser, decoders and renderer fuzz-tested every night |

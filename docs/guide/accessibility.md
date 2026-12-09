@@ -13,7 +13,7 @@ var doc = PdfDocument.Create();
 doc.Info.Title = "Invoice 2026-0042";                     // required, shown in the window title
 doc.Language = "en-US";                                    // required
 doc.UAConformance = PdfUAConformance.PdfUA1;               // enables tagging
-// doc.Conformance = PdfAConformance.PdfA2U;               // can be combined with PDF/A
+// doc.Conformance = PdfAConformance.PdfA2A;               // can be combined with PDF/A (level A: tagged)
 
 using (var layout = new LayoutDocument(doc))
 {
@@ -51,6 +51,20 @@ When saving with `UAConformance` set, miPDFlib also writes the XMP identificatio
 schema when combined with PDF/A), sets `DisplayDocTitle`, sets `/Tabs /S` on pages with annotations and adds link,
 form field and other annotations to the structure tree (`Link`/`Form`/`Annot` with object references). Links without
 description get their URI as `/Contents`; form fields should get a description via `field.ToolTip`.
+
+## PDF/A level A
+
+PDF/A level A (`PdfAConformance.PdfA1A`, `PdfA2A`, `PdfA3A`) requires the logical structure of tagged PDF, but not the
+rest of PDF/UA: setting it enables tagging like `UAConformance`, and saving adds the annotations to the structure tree
+and sets `/Tabs /S`. `CheckPdfA` reports content that is neither tagged nor marked as an artifact, structure types
+that are neither standard nor mapped in the role map, and pages with tagged content but without `/StructParents` –
+veraPDF does not look for untagged content, so `CheckPdfA` is stricter there. For a document that is accessible as
+well, combine the two:
+
+```csharp
+doc.UAConformance = PdfUAConformance.PdfUA1;   // alternate texts, headings, document title, language
+doc.Conformance = PdfAConformance.PdfA2A;      // archivable, with the structure tree required by level A
+```
 
 ## PDF/UA-2 (PDF 2.0)
 
@@ -110,10 +124,10 @@ documents can be extended: `EnableTagging()` continues the existing structure tr
 It covers the machine-checkable part of the Matterhorn protocol. Reading order and the quality of alternate texts
 need human review; use veraPDF (PDF/UA profile) or PAC for formal validation.
 
-Validated with veraPDF 1.30 (`--flavour ua1` and `--flavour 2u`): layout documents with headings, tables across pages,
+Validated with veraPDF 1.30 (`--flavour ua1`, `2u` and `2a`): layout documents with headings, tables across pages,
 figures, barcodes, links, text fields and check boxes pass PDF/UA-1 and PDF/A-2u – also after signing with a visible
-signature and extending to PAdES B-LTA. The same documents pass PDF/UA-2 and PDF/A-4 / PDF/A-4f (`--flavour ua2`,
-`4`, `4f`), also after signing.
+signature and extending to PAdES B-LTA – and PDF/A-2a, also after signing. The same documents pass PDF/UA-2 and
+PDF/A-4 / PDF/A-4f (`--flavour ua2`, `4`, `4f`), also after signing.
 
 ## Forms and signatures in tagged documents
 

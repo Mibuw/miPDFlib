@@ -11,6 +11,7 @@ using MiPdf.Graphics;
 using MiPdf.Invoicing;
 using MiPdf.IO;
 using MiPdf.Layout;
+using MiPdf.PdfX;
 using MiPdf.Redaction;
 using MiPdf.Security;
 using MiPdf.Signatures;
@@ -30,6 +31,7 @@ Accessible(Out("07-accessible.pdf"));
 ZugferdInvoice(Out("08-zugferd-invoice.pdf"));
 Redact(Out("01-invoice.pdf"), Out("09-redacted.pdf"));
 SplitAndExtract(Out("02-merged-stamped.pdf"), output);
+PrintReady(Out("11-print-ready.pdf"));
 Console.WriteLine($"Samples written to {Path.GetFullPath(output)}");
 
 // 1. Generate a multi-page invoice with the flow layout
@@ -166,7 +168,7 @@ static void Sign(string source, string path)
             $"{result.DigestAlgorithm} with {result.SignatureAlgorithm} {result.KeySize} bits, weak={result.HasWeakAlgorithm}");
 }
 
-// 7. Accessible (tagged) document conforming to PDF/UA-1 and PDF/A-2u
+// 7. Accessible (tagged) document conforming to PDF/UA-1 and PDF/A-2a (level A: tagged as well)
 static void Accessible(string path)
 {
     string? fontFile = new[] { @"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" }.FirstOrDefault(File.Exists);
@@ -176,7 +178,7 @@ static void Accessible(string path)
     pdf.Info.Title = "Accessible document";
     pdf.Language = "en-US";
     pdf.UAConformance = PdfUAConformance.PdfUA1;
-    pdf.Conformance = MiPdf.PdfA.PdfAConformance.PdfA2U;
+    pdf.Conformance = MiPdf.PdfA.PdfAConformance.PdfA2A;
     using (var layout = new LayoutDocument(pdf))
     {
         layout.Footer = ctx => ctx.Canvas.DrawText($"Page {ctx.PageNumber} of {ctx.TotalPages}", font, 8,
@@ -261,4 +263,36 @@ static void SplitAndExtract(string source, string output)
     using var lastPages = doc.ExtractPages(new[] { doc.PageCount - 1, doc.PageCount }.Where(p => p >= 1).Distinct());
     lastPages.Save(Path.Combine(output, "10-last-pages.pdf"));
     Console.WriteLine($"Split: {n} single-page documents, extracted {lastPages.PageCount} pages");
+}
+
+// 11. Print-ready flyer for a printer: PDF/X-1a (CMYK only, fonts embedded, no transparency) in A5 with 3 mm bleed.
+//     A registered printing condition needs no ICC profile; for PDF/X-3 and PDF/X-4 pass the printer's profile with
+//     new PdfOutputIntent(File.ReadAllBytes("ISOcoated_v2_eci.icc"), "FOGRA39").
+static void PrintReady(string path)
+{
+    string? fontFile = new[] { @"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" }.FirstOrDefault(File.Exists);
+    if (fontFile == null) return; // PDF/X requires embedded fonts
+    var font = PdfTrueTypeFont.FromFile(fontFile);
+    const double mm = 72 / 25.4, bleed = 3 * mm, width = 148 * mm, height = 210 * mm;
+    using var pdf = PdfDocument.Create();
+    pdf.Info.Title = "Open day flyer";
+    pdf.Info.Trapped = false;               // trapping is left to the printer (the default for PDF/X)
+    pdf.XConformance = PdfXConformance.PdfX1A;
+    pdf.OutputIntent = PdfOutputIntent.Registered("FOGRA39", "Coated FOGRA39 (ISO 12647-2:2004)");
+    var page = pdf.AddPage(new PdfRectangle(0, 0, width + 2 * bleed, height + 2 * bleed));
+    page.TrimBox = new PdfRectangle(bleed, bleed, bleed + width, bleed + height);    // the final size
+    page.BleedBox = page.MediaBox;                                                     // the background runs into the bleed
+    var blue = PdfColor.Cmyk(1, 0.6, 0, 0.1);
+    using (var c = page.GetCanvas())
+    {
+        c.DrawRectangle(0, 0, width + 2 * bleed, 80 * mm + bleed, fill: blue);
+        c.DrawText("Open day", font, 36, bleed + 15 * mm, bleed + height - 40 * mm, PdfColor.Cmyk(0, 0, 0, 1));
+        c.DrawText("Saturday, 10 am to 4 pm", font, 16, bleed + 15 * mm, bleed + height - 52 * mm, PdfColor.Cmyk(0, 0.5, 1, 0));
+        c.DrawText("Example Street 1, 10115 Berlin", font, 12, bleed + 15 * mm, bleed + 40 * mm, PdfColor.Cmyk(0, 0, 0, 0));
+    }
+    pdf.Save(path);
+
+    using var check = PdfDocument.Open(path);
+    var issues = check.CheckPdfX(PdfXConformance.PdfX1A);
+    Console.WriteLine($"PDF/X: {check.GetPdfXVersion()}, {(issues.Count == 0 ? "no issues" : string.Join("; ", issues))}");
 }
