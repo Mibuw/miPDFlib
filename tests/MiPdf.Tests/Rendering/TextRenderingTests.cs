@@ -209,6 +209,44 @@ public class TextRenderingTests
         Assert.Equal(White, Pixel(page, 55, 100 - 25));                          // gap (glyphs are 40 pt wide)
     }
 
+    /// <summary>
+    /// System fonts substitute fonts that are not embedded and are shared by all pages rendered in parallel: their
+    /// first glyph lookups run at the same time. Before, one rendering could use the glyph locations (and the glyph
+    /// names) while another was still reading them, find no outline and draw no text.
+    /// </summary>
+    [Fact]
+    public void GlyphsOfASharedFontAreFoundByParallelRenderings()
+    {
+        string? path = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"),
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        }.FirstOrDefault(File.Exists);
+        if (path == null) return;
+        var data = File.ReadAllBytes(path);
+        var reference = new SfntFont(data);
+        int[] glyphs = "AHelo.".Select(c => reference.MapCode(3, 1, c)).ToArray();
+        Assert.All(glyphs, g => Assert.True(g > 0));
+        string[] names = ["A", "H", "e", "l", "o", "period"]; // -1 for fonts without glyph names (post format 3)
+        var expected = glyphs.Select(g => reference.GetOutline(g)!.Segments.Count).Concat(names.Select(reference.GlyphByName)).ToArray();
+        const int Threads = 4;
+        for (int round = 0; round < 100; round++)
+        {
+            var shared = new SfntFont(data);
+            using var start = new Barrier(Threads);
+            var found = new int[Threads][];
+            var threads = Enumerable.Range(0, Threads).Select(t => new Thread(() =>
+            {
+                start.SignalAndWait();
+                found[t] = glyphs.Select(g => shared.GetOutline(g)?.Segments.Count ?? 0).Concat(names.Select(shared.GlyphByName)).ToArray();
+            })).ToList();
+            threads.ForEach(t => t.Start());
+            threads.ForEach(t => t.Join());
+            Assert.All(found, f => Assert.Equal(expected, f));
+        }
+    }
+
     [Fact]
     public void StandardFontsAreSubstitutedWhenAvailable()
     {

@@ -76,7 +76,8 @@ byte[] signed = PdfSigner.Sign(pdf, new MyHsmSigner(...), options);
 ```
 
 Signers that do not implement the padding overload are rejected with `NotSupportedException` when PSS is
-requested; they are not asked to sign.
+requested; they are not asked to sign. For a certificate with an ML-DSA key, miPDFlib calls `SignData` instead, with
+the signed attributes rather than a hash (see [signing with ML-DSA](#signing-with-ml-dsa-experimental)).
 
 ## Deferred (two-step) signing with a signing service
 
@@ -107,6 +108,11 @@ byte[] cms = CmsUtil.AssembleSignedData(attributes, signatureValue, signerCertif
 cms = CmsUtil.AddSignatureTimestamp(cms, tsa);           // optional: B-T
 byte[] signed = PdfSigner.CompleteExternalSignature(prepared, cms);
 ```
+
+With an ML-DSA key the service signs `attributes` itself, not their hash, and the document digest is SHA-512: set
+`options.DigestAlgorithm = HashAlgorithmName.SHA512` before preparing; `AssembleSignedData` uses SHA-512 for ML-DSA
+certificates (experimental, see [signing with ML-DSA](#signing-with-ml-dsa-experimental)). ML-DSA certificates and
+signatures take several kilobytes each: reserve 32768 bytes or more instead of the default 16384.
 
 `CmsUtil.AddSignatureTimestamp` also works for containers created by other software (remote signing services,
 smart card middleware, ...): the signed parts are copied byte by byte. `CmsUtil.GetSignedAttribute`/`GetUnsignedAttribute`
@@ -323,12 +329,34 @@ Signatures with **ML-DSA** (FIPS 204; ML-DSA-44, -65 and -87 as specified for CM
 system supports ML-DSA: Windows with post-quantum cryptography in CNG, Linux with OpenSSL 3.5 or later (not macOS).
 Elsewhere, and with the .NET 8 build, `Errors` says that the signature cannot be verified on this platform.
 SLH-DSA (FIPS 205) is recognized and reported as post-quantum, but not verified yet. Signatures made with ML-DSA by
-.NET and by OpenSSL 3.5 are checked in the tests.
+miPDFlib, by .NET and by OpenSSL 3.5 are checked in the tests.
 
 A document time-stamp from an authority that signs with ML-DSA – `PdfSigner.AddDocumentTimestamp(pdf, tsa)` with
-its `HttpTimestampClient` – protects the existing signatures of a document already. miPDFlib does not sign with ML-DSA
-yet: the PDF Association agreed in 2025 to add ML-DSA and SLH-DSA to the PDF specification, and Adobe Acrobat and
-most validators do not verify such signatures so far.
+its `HttpTimestampClient` – protects the existing signatures of a document already.
+
+#### Signing with ML-DSA (experimental)
+
+The .NET 10 build signs with ML-DSA-44, -65 and -87 on the same platforms: pass the certificate and its ML-DSA key
+to `CertificateSigner`. The result is a PAdES signature (`ETSI.CAdES.detached`) whose CMS follows RFC 9882 – pure
+ML-DSA over the signed attributes, SHA-512 as digest algorithm whatever `DigestAlgorithm` says. Time-stamps,
+validation data and document time-stamps (B-T to B-LTA) are added as for RSA and ECDSA signatures, so a document can
+be signed and archived with post-quantum algorithms only.
+
+```csharp
+#pragma warning disable MIPDF001, SYSLIB5006 // experimental: ML-DSA signing in miPDFlib, PKCS#8 import in .NET 10
+using MLDsa key = MLDsa.ImportPkcs8PrivateKey(File.ReadAllBytes("signer-mldsa.p8"));
+var signer = new CertificateSigner(certificate, key, chain);
+var signed = PdfSigner.Sign(pdf, signer, new PdfSignatureOptions { TimestampClient = tsa });
+```
+
+The constructor is marked experimental (diagnostic `MIPDF001`): the PDF specification does not include ML-DSA yet –
+the PDF Association agreed in 2025 to add ML-DSA and SLH-DSA – and Adobe Acrobat and most validators, the EU DSS
+among them, do not verify such signatures so far; details may change when PDF specifies them. Use them for tests and
+pilots, or in addition to a signature that recipients can verify today (a document can carry several signatures).
+OpenSSL 3.5 and 4.0 verify the signatures miPDFlib makes. In .NET 10, importing ML-DSA keys from PKCS#8 and getting
+them from a certificate (`GetMLDsaPrivateKey`) are experimental themselves (`SYSLIB5006`); both are stable from
+.NET 11. An `IExternalSigner` for an HSM or a signing service implements `SignData`, which receives the signed
+attributes instead of a hash; such signers make ML-DSA signatures with the .NET 8 build too.
 
 ### Time of validation
 

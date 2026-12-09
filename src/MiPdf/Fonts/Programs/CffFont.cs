@@ -80,24 +80,29 @@ internal sealed class CffFont
 
     public int GlyphByName(string name)
     {
-        if (_byName == null)
+        // published only when complete: installed fonts are shared by pages rendered in parallel
+        var byName = Volatile.Read(ref _byName);
+        if (byName == null)
         {
-            _byName = new Dictionary<string, int>(StringComparer.Ordinal);
+            byName = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int glyph = 0; glyph < _charset.Length; glyph++)
-                if (StringFor(_charset[glyph]) is { } glyphName) _byName.TryAdd(glyphName, glyph);
+                if (StringFor(_charset[glyph]) is { } glyphName) byName.TryAdd(glyphName, glyph);
+            Volatile.Write(ref _byName, byName);
         }
-        return _byName.TryGetValue(name, out int g) ? g : -1;
+        return byName.TryGetValue(name, out int g) ? g : -1;
     }
 
     public int GlyphByCid(int cid)
     {
         if (!IsCidKeyed) return cid < _charStrings.Count ? cid : -1;
-        if (_byCid == null)
+        var byCid = Volatile.Read(ref _byCid); // published only when complete, as the glyph names
+        if (byCid == null)
         {
-            _byCid = new Dictionary<int, int>();
-            for (int glyph = 0; glyph < _charset.Length; glyph++) _byCid.TryAdd(_charset[glyph], glyph);
+            byCid = new Dictionary<int, int>();
+            for (int glyph = 0; glyph < _charset.Length; glyph++) byCid.TryAdd(_charset[glyph], glyph);
+            Volatile.Write(ref _byCid, byCid);
         }
-        return _byCid.TryGetValue(cid, out int g) ? g : -1;
+        return byCid.TryGetValue(cid, out int g) ? g : -1;
     }
 
     private string? StringFor(int sid) =>

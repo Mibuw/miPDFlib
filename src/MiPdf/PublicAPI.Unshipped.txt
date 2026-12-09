@@ -29,6 +29,8 @@ MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX1A = 0 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX3 = 1 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX4 = 2 -> MiPdf.PdfX.PdfXConformance
+MiPdf.Signatures.CertificateSigner.SignData(byte[]! data) -> byte[]!
+MiPdf.Signatures.IExternalSigner.SignData(byte[]! data) -> byte[]!
 MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsProtectedByQuantumSafeTimestamp.get -> bool

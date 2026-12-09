@@ -41,11 +41,21 @@ internal static class CmsBuilder
         var digest = options.DigestAlgorithm;
         DigestOid(digest); // rejects unsupported algorithms before anything is signed
         var attributes = CmsUtil.CreateSignedAttributes(documentDigest, certificate, options.Format, signingTime, options.AdditionalSignedAttributes);
-        var hash = Hash(digest, attributes);
-        bool isRsa;
-        using (var rsa = certificate.GetRSAPublicKey()) isRsa = rsa != null;
-        var signature = isRsa ? signer.SignHash(hash, digest, options.RsaPadding) : signer.SignHash(hash, digest);
-        var cms = CmsUtil.AssembleSignedData(attributes, signature, certificate, signer.CertificateChain, digest, isRsa ? options.RsaPadding : null);
+        byte[] cms;
+        if (SignatureAlgorithms.MLDsaOid(certificate) != null)
+        {
+            // pure ML-DSA signs the DER signed attributes themselves (RFC 9882)
+            if (digest != HashAlgorithmName.SHA512) throw new PdfException("ML-DSA signatures use SHA-512.");
+            cms = CmsUtil.AssembleSignedData(attributes, signer.SignData(attributes), certificate, signer.CertificateChain, digest);
+        }
+        else
+        {
+            var hash = Hash(digest, attributes);
+            bool isRsa;
+            using (var rsa = certificate.GetRSAPublicKey()) isRsa = rsa != null;
+            var signature = isRsa ? signer.SignHash(hash, digest, options.RsaPadding) : signer.SignHash(hash, digest);
+            cms = CmsUtil.AssembleSignedData(attributes, signature, certificate, signer.CertificateChain, digest, isRsa ? options.RsaPadding : null);
+        }
         foreach (var attribute in options.AdditionalUnsignedAttributes)
             cms = CmsUtil.AddUnsignedAttribute(cms, attribute.Oid!.Value!, attribute.RawData);
 

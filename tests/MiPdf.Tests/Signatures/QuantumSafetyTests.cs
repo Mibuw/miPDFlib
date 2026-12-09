@@ -128,6 +128,56 @@ public sealed class QuantumSafetyTests : IDisposable
         Assert.Empty(doc.CheckQuantumSafety());
     }
 
+    /// <summary>
+    /// An external signer (e.g. an HSM) signs with ML-DSA on every platform: it gets the DER signed attributes, and the
+    /// CMS names ML-DSA-65 and SHA-512 (RFC 9882). The signature value here is a dummy of the right size.
+    /// </summary>
+    [Fact]
+    public void ExternalSignersSignWithMLDsaOnEveryPlatform()
+    {
+        var certificate = Assert.Single(PdfSignatureValidator.Validate(Fixture("mldsa65-signed"))).SignerCertificate!;
+        var signer = new DummyMLDsaSigner(certificate, 3309);
+        var options = new PdfSignatureOptions();
+        var result = PdfSigner.SignDetailed(SimplePdf(), signer, options);
+        Assert.Equal(HashAlgorithmName.SHA256, options.DigestAlgorithm); // the options of the caller stay as they are
+
+        Assert.Equal(0x31, signer.SignedData![0]); // SET OF Attribute
+        var cms = new SignedCms();
+        cms.Decode(result.Cms);
+        Assert.Equal("2.16.840.1.101.3.4.3.18", cms.SignerInfos[0].SignatureAlgorithm.Value);
+        Assert.Equal(CmsBuilder.DigestOid(HashAlgorithmName.SHA512), cms.SignerInfos[0].DigestAlgorithm.Value);
+        Assert.Equal(new byte[3309], cms.SignerInfos[0].GetSignature());
+
+        var validation = Assert.Single(PdfSignatureValidator.Validate(result.Pdf));
+        Assert.Equal("ML-DSA-65", validation.SignatureAlgorithm);
+        Assert.Equal("SHA-512", validation.DigestAlgorithm);
+        Assert.False(validation.IsIntegrityValid); // the dummy is no signature
+
+        // a signature of the wrong size, and a signer that only signs hashes
+        Assert.Contains("3309 bytes, not 10", Assert.Throws<PdfException>(() => PdfSigner.Sign(SimplePdf(), new DummyMLDsaSigner(certificate, 10))).Message);
+        Assert.Contains("implement SignData", Assert.Throws<NotSupportedException>(() => PdfSigner.Sign(SimplePdf(), new HashOnlySigner(certificate))).Message);
+    }
+
+    private sealed class DummyMLDsaSigner(X509Certificate2 certificate, int size) : IExternalSigner
+    {
+        public byte[]? SignedData { get; private set; }
+        public X509Certificate2 Certificate => certificate;
+        public IReadOnlyList<X509Certificate2> CertificateChain => [];
+        public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => throw new InvalidOperationException("ML-DSA signs data, not a hash.");
+        public byte[] SignData(byte[] data)
+        {
+            SignedData = data;
+            return new byte[size];
+        }
+    }
+
+    private sealed class HashOnlySigner(X509Certificate2 certificate) : IExternalSigner
+    {
+        public X509Certificate2 Certificate => certificate;
+        public IReadOnlyList<X509Certificate2> CertificateChain => [];
+        public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => new byte[64];
+    }
+
     internal static byte[] Fixture(string name) =>
         File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Resources", "pqc-fixtures.txt"))
             .Where(l => !l.StartsWith('#') && l.Contains('\t')).Select(l => l.Split('\t'))
@@ -155,6 +205,7 @@ public sealed partial class MLDsaTests
 
 #if NET10_0_OR_GREATER
 #pragma warning disable SYSLIB5006 // ML-DSA certificates and CMS signers are experimental in .NET 10
+#pragma warning disable MIPDF001 // signing with ML-DSA is experimental in miPDFlib
 
 /// <summary>A root CA, a signer and a time-stamping authority, all with ML-DSA keys.</summary>
 internal sealed class MLDsaPki : IDisposable
@@ -340,6 +391,149 @@ public sealed partial class MLDsaTests : IDisposable
         Assert.True(CertificateSignature.VerifySigned(crl, _pki.Root));
         Assert.False(CertificateSignature.VerifySigned(crl, _pki.Tsa));
         Assert.NotNull(EmbeddedRevocation.ParseCrl(crl));
+    }
+
+    [MLDsaFact]
+    public void MiPdfSignsWithMLDsa()
+    {
+        var options = new PdfSignatureOptions { Reason = "Post-quantum" }; // SHA-256 by default: ML-DSA uses SHA-512
+        var result = PdfSigner.SignDetailed(QuantumSafetyTests.SimplePdf(), new CertificateSigner(_pki.Signer, _pki.SignerKey, [_pki.Root]), options);
+        Assert.Equal(PadesLevel.BB, result.Level);
+        Assert.Equal(HashAlgorithmName.SHA256, options.DigestAlgorithm);
+
+        var validation = Assert.Single(PdfSignatureValidator.Validate(result.Pdf, Trusting(_pki.Root)));
+        Assert.True(validation.IsIntegrityValid, string.Join("; ", validation.Errors));
+        Assert.True(validation.IsCertificateTrusted, string.Join("; ", validation.Errors));
+        Assert.Equal("ML-DSA-65", validation.SignatureAlgorithm);
+        Assert.Equal("SHA-512", validation.DigestAlgorithm);
+        Assert.False(validation.HasQuantumVulnerableAlgorithm);
+        Assert.Empty(validation.Errors);
+
+        // .NET verifies the CMS too; the algorithm identifier has no parameters (RFC 9881)
+        var cms = new SignedCms(new ContentInfo(SignedBytes(result.Pdf)), detached: true);
+        cms.Decode(result.Cms);
+        cms.CheckSignature(verifySignatureOnly: true);
+        Assert.True(result.Cms.AsSpan().IndexOf(new byte[] { 0x30, 0x0B, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12 }) > 0);
+        Assert.Equal(2, cms.Certificates.Count); // signer and the given chain
+    }
+
+    /// <summary>The bytes a signature covers: the document without the /Contents value.</summary>
+    private static byte[] SignedBytes(byte[] pdf)
+    {
+        using var doc = PdfDocument.Open(pdf);
+        var range = doc.GetForm()!.Fields.OfType<MiPdf.Forms.PdfSignatureField>().Single().SignatureDictionary!.GetArray(MiPdf.Objects.PdfName.ByteRange)!
+            .Select(o => (int)((MiPdf.Objects.PdfNumber)o.Resolve()).LongValue).ToArray();
+        return [.. pdf.AsSpan(range[0], range[1]), .. pdf.AsSpan(range[2], range[3])];
+    }
+
+    /// <summary>A signing service that returns the raw ML-DSA signature over the signed attributes.</summary>
+    [MLDsaFact]
+    public void DeferredSigningWithARawMLDsaSignature()
+    {
+        var options = new PdfSignatureOptions { DigestAlgorithm = HashAlgorithmName.SHA512 };
+        var prepared = PdfSigner.PrepareExternalSignature(QuantumSafetyTests.SimplePdf(), options, _pki.Signer, containerSize: 32768);
+        var attributes = CmsUtil.CreateSignedAttributes(prepared.GetDocumentDigest(), _pki.Signer);
+        var cms = CmsUtil.AssembleSignedData(attributes, _pki.SignerKey.SignData(attributes), _pki.Signer, [_pki.Root]);
+        var signed = PdfSigner.CompleteExternalSignature(prepared, cms);
+        var validation = Assert.Single(PdfSignatureValidator.Validate(signed, Trusting(_pki.Root)));
+        Assert.True(validation.IsIntegrityValid, string.Join("; ", validation.Errors));
+        Assert.True(validation.IsCertificateTrusted, string.Join("; ", validation.Errors));
+        Assert.Equal("SHA-512", validation.DigestAlgorithm);
+    }
+
+    [MLDsaFact]
+    public void EveryMLDsaParameterSetSigns()
+    {
+        foreach (var algorithm in new[] { MLDsaAlgorithm.MLDsa44, MLDsaAlgorithm.MLDsa65, MLDsaAlgorithm.MLDsa87 })
+        {
+            using var key = MLDsa.GenerateKey(algorithm);
+            var request = new CertificateRequest("CN=" + algorithm.Name, key);
+            var now = DateTimeOffset.UtcNow;
+            using var certificate = request.Create(_pki.Root.SubjectName, X509SignatureGenerator.CreateForMLDsa(_pki.RootKey), now.AddDays(-1),
+                now.AddYears(1), TestPki.NewSerialNumber());
+            var signed = PdfSigner.Sign(QuantumSafetyTests.SimplePdf(), new CertificateSigner(certificate, key));
+            var validation = Assert.Single(PdfSignatureValidator.Validate(signed, Trusting(_pki.Root)));
+            Assert.True(validation.IsIntegrityValid, algorithm.Name + ": " + string.Join("; ", validation.Errors));
+            Assert.True(validation.IsCertificateTrusted, algorithm.Name + ": " + string.Join("; ", validation.Errors));
+            Assert.Equal(algorithm.Name, validation.SignatureAlgorithm);
+        }
+    }
+
+    [MLDsaFact]
+    public void FilesAreSignedWithMLDsa()
+    {
+        var input = Path.GetTempFileName();
+        var output = input + ".signed.pdf";
+        try
+        {
+            File.WriteAllBytes(input, QuantumSafetyTests.SimplePdf());
+            PdfSigner.SignFile(input, output, new CertificateSigner(_pki.Signer, _pki.SignerKey));
+            var validation = Assert.Single(PdfSignatureValidator.Validate(File.ReadAllBytes(output)));
+            Assert.True(validation.IsIntegrityValid, string.Join("; ", validation.Errors));
+            Assert.Equal("SHA-512", validation.DigestAlgorithm);
+        }
+        finally
+        {
+            File.Delete(input);
+            File.Delete(output);
+        }
+    }
+
+    /// <summary>PAdES B-LTA with post-quantum algorithms only: signature, time-stamps, certificates and CRL.</summary>
+    [MLDsaFact]
+    public void ADocumentSignedAndArchivedWithMLDsaIsQuantumSafe()
+    {
+        var tsa = new MLDsaTsa(_pki.Tsa, _pki.TsaKey);
+        var signed = PdfSigner.SignDetailed(QuantumSafetyTests.SimplePdf(), new CertificateSigner(_pki.Signer, _pki.SignerKey),
+            new PdfSignatureOptions { TimestampClient = tsa });
+        Assert.Equal(PadesLevel.BT, signed.Level);
+
+        var lta = PdfLtv.MakeLta(signed.Pdf, tsa, new LtvOptions { RevocationSource = new MLDsaRevocationSource(_pki) });
+        Assert.Equal(PadesLevel.BLTA, lta.Level);
+        Assert.True(lta.IsComplete, string.Join("; ", lta.Warnings));
+
+        var results = PdfSignatureValidator.Validate(lta.Pdf, Trusting(_pki.Root));
+        Assert.Equal(2, results.Count);
+        Assert.All(results, r =>
+        {
+            Assert.True(r.IsIntegrityValid, string.Join("; ", r.Errors));
+            Assert.True(r.IsCertificateTrusted, string.Join("; ", r.Errors));
+            Assert.StartsWith("ML-DSA-", r.SignatureAlgorithm, StringComparison.Ordinal);
+            Assert.False(r.HasQuantumVulnerableAlgorithm);
+        });
+        var signature = results.Single(r => !r.IsDocumentTimestamp);
+        Assert.Equal(PadesLevel.BLTA, signature.Level);
+        Assert.True(signature.IsTimestampTrusted);
+        using var doc = PdfDocument.Open(lta.Pdf);
+        Assert.Empty(doc.CheckQuantumSafety(Trusting(_pki.Root)));
+    }
+
+    /// <summary>The root as issuer of every certificate and an empty CRL of the root, signed with ML-DSA-87.</summary>
+    private sealed class MLDsaRevocationSource(MLDsaPki pki) : IRevocationSource
+    {
+        public IReadOnlyList<X509Certificate2> GetIssuers(X509Certificate2 certificate) =>
+            certificate.Thumbprint == pki.Root.Thumbprint ? [] : [pki.Root];
+
+        public byte[]? GetOcspResponse(X509Certificate2 certificate, X509Certificate2 issuer) => null;
+
+        public IReadOnlyList<byte[]> GetCrls(X509Certificate2 certificate) =>
+        [
+            new CertificateRevocationListBuilder().Build(pki.Root.SubjectName, X509SignatureGenerator.CreateForMLDsa(pki.RootKey), 1,
+                DateTimeOffset.UtcNow.AddDays(7), HashAlgorithmName.SHA512, X509AuthorityKeyIdentifierExtension.CreateFromCertificate(pki.Root, false, true)),
+        ];
+    }
+
+    [MLDsaFact]
+    public void TheMLDsaKeyMustBeTheOneOfTheCertificate()
+    {
+        Assert.Throws<ArgumentException>(() => new CertificateSigner(_pki.Signer, _pki.TsaKey));  // same parameter set, other key
+        Assert.Throws<ArgumentException>(() => new CertificateSigner(_pki.Signer, _pki.RootKey)); // other parameter set
+        Assert.Throws<ArgumentException>(() => new CertificateSigner(_classic.Rsa, _pki.SignerKey));
+
+        // a certificate with its ML-DSA key needs the key as MLDsa object
+        using var withKey = _pki.Signer.CopyWithPrivateKey(_pki.SignerKey);
+        var error = Assert.Throws<PdfException>(() => PdfSigner.Sign(QuantumSafetyTests.SimplePdf(), withKey));
+        Assert.Contains("Pass the ML-DSA private key", error.Message);
     }
 }
 #endif

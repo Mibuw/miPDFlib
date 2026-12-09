@@ -113,7 +113,7 @@ public static class PdfSigner
     /// <summary>Signs like <see cref="Sign(byte[], IExternalSigner, PdfSignatureOptions?)"/> and reports the reached level and the CMS.</summary>
     public static PdfSigningResult SignDetailed(byte[] pdf, IExternalSigner signer, PdfSignatureOptions? options = null)
     {
-        options ??= new PdfSignatureOptions();
+        options = (options ?? new PdfSignatureOptions()).ForKeyOf(signer.Certificate);
         var signingTime = options.SigningTime ?? DateTimeOffset.Now;
         int size = options.SignatureSize > 0 ? options.SignatureSize : EstimateSize(signer, options);
         for (int attempt = 0; attempt < 3; attempt++)
@@ -153,7 +153,7 @@ public static class PdfSigner
     {
         ArgumentNullException.ThrowIfNull(inputPath);
         ArgumentNullException.ThrowIfNull(outputPath);
-        options ??= new PdfSignatureOptions();
+        options = (options ?? new PdfSignatureOptions()).ForKeyOf(signer.Certificate);
         var signingTime = options.SigningTime ?? DateTimeOffset.Now;
         int size = options.SignatureSize > 0 ? options.SignatureSize : EstimateSize(signer, options);
         var subFilter = options.Format == PdfSignatureFormat.PAdES ? "ETSI.CAdES.detached" : "adbe.pkcs7.detached";
@@ -265,6 +265,7 @@ public static class PdfSigner
     private static int EstimateSize(IExternalSigner signer, PdfSignatureOptions options)
     {
         int size = signer.Certificate.RawData.Length + signer.CertificateChain.Sum(c => c.RawData.Length) + 2048;
+        size += SignatureAlgorithms.MLDsaSignatureSize(SignatureAlgorithms.MLDsaOid(signer.Certificate));
         size += options.AdditionalSignedAttributes.Concat(options.AdditionalUnsignedAttributes).Sum(a => a.RawData.Length + a.Oid!.Value!.Length + 16);
         if (options.TimestampClient != null) size += 10000;
         return size;

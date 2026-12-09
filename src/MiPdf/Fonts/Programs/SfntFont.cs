@@ -147,9 +147,10 @@ internal sealed class SfntFont
 
     public int GlyphByName(string name)
     {
-        if (_postNames == null)
+        var names = Volatile.Read(ref _postNames); // published only when complete, as the glyph locations
+        if (names == null)
         {
-            _postNames = new Dictionary<string, int>(StringComparer.Ordinal);
+            names = new Dictionary<string, int>(StringComparer.Ordinal);
             if (_tables.TryGetValue("post", out var post) && U32(post.Offset) == 0x00020000)
             {
                 int count = U16(post.Offset + 32);
@@ -166,11 +167,12 @@ internal sealed class SfntFont
                 {
                     int index = U16(post.Offset + 34 + 2 * gid);
                     string? glyphName = index < 258 ? MacGlyphNames.Get(index) : index - 258 < custom.Count ? custom[index - 258] : null;
-                    if (glyphName != null) _postNames.TryAdd(glyphName, gid);
+                    if (glyphName != null) names.TryAdd(glyphName, gid);
                 }
             }
+            Volatile.Write(ref _postNames, names);
         }
-        return _postNames.TryGetValue(name, out int glyph) ? glyph : -1;
+        return names.TryGetValue(name, out int glyph) ? glyph : -1;
     }
 
     // ------------------------------------------------------------------ outlines
@@ -199,16 +201,19 @@ internal sealed class SfntFont
     {
         start = end = 0;
         if (!_tables.TryGetValue("glyf", out var glyf) || !_tables.TryGetValue("loca", out var loca)) return false;
-        if (_loca == null)
+        // published only when complete: installed fonts are shared by pages rendered in parallel
+        var locations = Volatile.Read(ref _loca);
+        if (locations == null)
         {
             int count = GlyphCount > 0 ? GlyphCount : (LongLoca ? loca.Length / 4 : loca.Length / 2) - 1;
-            _loca = new int[Math.Max(0, count) + 1];
-            for (int i = 0; i < _loca.Length; i++)
-                _loca[i] = LongLoca ? (int)U32(loca.Offset + 4 * i) : U16(loca.Offset + 2 * i) * 2;
+            locations = new int[Math.Max(0, count) + 1];
+            for (int i = 0; i < locations.Length; i++)
+                locations[i] = LongLoca ? (int)U32(loca.Offset + 4 * i) : U16(loca.Offset + 2 * i) * 2;
+            Volatile.Write(ref _loca, locations);
         }
-        if (glyph < 0 || glyph + 1 >= _loca.Length) return false;
-        start = glyf.Offset + _loca[glyph];
-        end = glyf.Offset + _loca[glyph + 1];
+        if (glyph < 0 || glyph + 1 >= locations.Length) return false;
+        start = glyf.Offset + locations[glyph];
+        end = glyf.Offset + locations[glyph + 1];
         return end > start && end <= glyf.Offset + glyf.Length;
     }
 

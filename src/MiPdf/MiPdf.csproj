@@ -40,4 +40,10 @@
     <InternalsVisibleTo Include="MiPdf.PostScript" />
   </ItemGroup>
 
+  <!-- public API of one target framework only (e.g. ML-DSA, which needs .NET 10) -->
+  <ItemGroup Condition="Exists('PublicAPI\$(TargetFramework)')">
+    <AdditionalFiles Include="PublicAPI\$(TargetFramework)\PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI\$(TargetFramework)\PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
 </Project>

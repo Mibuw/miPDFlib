@@ -132,7 +132,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 |---|---|---|---|
 | Sign | `PdfSigner.SignDetached(digest, pks, chain, crl, ocsp, tsa, size, CryptoStandard.CADES)` | `new PdfSignature(doc, page, cert, "Sig")` | `PdfSigner.Sign(pdf, signer, options)` |
 | Key from PFX | `Pkcs12Store` (BouncyCastle) | `new PdfCertificate(path, pw)` | `CertificateSigner.FromPfx(path, pw)` or `X509Certificate2` |
-| HSM / external | `IExternalSignature` | `signature.ComputeHash += ..` / `IPdfExternalSigner` | `IExternalSigner.SignHash(hash, alg)` |
+| HSM / external | `IExternalSignature` | `signature.ComputeHash += ..` / `IPdfExternalSigner` | `IExternalSigner.SignHash(hash, alg)` (ML-DSA keys: `SignData(data)`) |
 | Deferred signing | `IExternalSignatureContainer` + `SignDeferred` | `PdfSignature.ReplaceEmptySignature` | `PrepareExternalSignature` + `CompleteExternalSignature` |
 | CAdES/PAdES | `CryptoStandard.CADES` | `CryptographicStandard.CADES` | `Format = PdfSignatureFormat.PAdES` (default) |
 | Time-stamp | `new TSAClientBouncyCastle(url)` | `signature.TimeStampServer = new TimeStampServer(uri)` | `TimestampClient = new HttpTimestampClient(url)` |

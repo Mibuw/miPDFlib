@@ -29,6 +29,13 @@
   signature and document time-stamps, certificate chains, OCSP responses and CRLs. Elsewhere `Errors` says that the
   signature cannot be verified on this platform. SLH-DSA is recognized but not verified yet. Signatures made by .NET
   and by OpenSSL 3.5 are tested; OpenSSL 3.5 and 4.0 verify those made with .NET.
+- **Signing with ML-DSA**, experimental (diagnostic `MIPDF001`): with the .NET 10 build,
+  `new CertificateSigner(certificate, mlDsaKey, chain)` makes PAdES signatures with ML-DSA-44, -65 or -87 – a CMS as
+  RFC 9882 specifies, pure ML-DSA over the signed attributes with SHA-512 – also with time-stamps, validation data and
+  document time-stamps up to B-LTA. `IExternalSigner.SignData` lets HSMs and signing services sign with ML-DSA, also
+  with the .NET 8 build, and `CmsUtil.AssembleSignedData` accepts raw ML-DSA signature values. Experimental because
+  the PDF specification does not include ML-DSA yet and Adobe Acrobat and most validators do not verify it; OpenSSL
+  3.5 and 4.0 verify the signatures.
 
 ### Changed
 
@@ -47,6 +54,9 @@
 
 - `UpdateModificationDate = false` is respected for documents with `Conformance`, `UAConformance` or `XmpExtensions`;
   their modification date was set to the current time on every save.
+- Pages rendered in parallel no longer lose text in fonts that are not embedded. The installed fonts that stand in
+  for them are shared, and one rendering could read their glyph locations and names while another was still filling
+  them in, find no outline and leave the text out. A rendering test that failed once now and then led to this.
 
 ## 1.8.1
 

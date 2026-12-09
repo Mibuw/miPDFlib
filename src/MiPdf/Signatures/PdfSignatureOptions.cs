@@ -168,7 +168,7 @@ public sealed class PdfSignatureOptions
     /// <summary>Format of the signature container (default <see cref="PdfSignatureFormat.PAdES"/>).</summary>
     public PdfSignatureFormat Format { get; set; } = PdfSignatureFormat.PAdES;
 
-    /// <summary>Hash algorithm for the document digest and the signature (default SHA-256).</summary>
+    /// <summary>Hash algorithm for the document digest and the signature (default SHA-256). ML-DSA keys always use SHA-512.</summary>
     public HashAlgorithmName DigestAlgorithm { get; set; } = HashAlgorithmName.SHA256;
 
     /// <summary>
@@ -237,4 +237,13 @@ public sealed class PdfSignatureOptions
     /// <see cref="SignatureTagging.Automatic"/>: the first signature is, further ones leave the structure as it is).
     /// </summary>
     public SignatureTagging Tagging { get; set; }
+
+    /// <summary>These options with the digest algorithm the key of <paramref name="certificate"/> needs: SHA-512 for ML-DSA (RFC 9882).</summary>
+    internal PdfSignatureOptions ForKeyOf(System.Security.Cryptography.X509Certificates.X509Certificate2 certificate)
+    {
+        if (SignatureAlgorithms.MLDsaOid(certificate) == null || DigestAlgorithm == HashAlgorithmName.SHA512) return this;
+        var copy = (PdfSignatureOptions)MemberwiseClone();
+        copy.DigestAlgorithm = HashAlgorithmName.SHA512;
+        return copy;
+    }
 }

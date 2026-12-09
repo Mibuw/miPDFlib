@@ -125,5 +125,7 @@ For a full assessment against the EU trusted lists use a validation service base
 
 - Certification (DocMDP) and field locks (FieldMDP), custom signed attributes, deferred signing with a raw
   signature value: [Signatures guide](../guide/signatures.md)
+- Post-quantum signatures: which signatures of a document a quantum computer could forge, ML-DSA verification and
+  experimental ML-DSA signing with .NET 10 – [Post-quantum cryptography](../guide/signatures.md#post-quantum-cryptography)
 - Coming from iText or Syncfusion: [comparison](../COMPARISON.md) and [migration guide](../MIGRATION.md)
 - Background on the levels: [PAdES B-T, LT and LTA explained](https://www.mitterbucher.com/en/articles/pades-b-t-lt-lta/)

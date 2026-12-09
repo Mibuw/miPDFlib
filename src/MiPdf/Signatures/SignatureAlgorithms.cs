@@ -100,6 +100,23 @@ internal static class SignatureAlgorithms
 #endif
     }
 
+    /// <summary>The diagnostic ID of the experimental API for signing with ML-DSA.</summary>
+    public const string ExperimentalMLDsa = "MIPDF001";
+
+    /// <summary>The OID of the ML-DSA key of a certificate (RFC 9881: the OID of the signature algorithm), null for other keys.</summary>
+    public static string? MLDsaOid(X509Certificate2 certificate) =>
+        certificate.PublicKey.Oid.Value is "2.16.840.1.101.3.4.3.17" or "2.16.840.1.101.3.4.3.18" or "2.16.840.1.101.3.4.3.19"
+            ? certificate.PublicKey.Oid.Value : null;
+
+    /// <summary>The size of an ML-DSA signature in bytes (FIPS 204), 0 for other algorithms.</summary>
+    public static int MLDsaSignatureSize(string? oid) => oid switch
+    {
+        "2.16.840.1.101.3.4.3.17" => 2420,
+        "2.16.840.1.101.3.4.3.18" => 3309,
+        "2.16.840.1.101.3.4.3.19" => 4627,
+        _ => 0,
+    };
+
 #if NET10_0_OR_GREATER
     /// <summary>The ML-DSA parameter set of a pure ML-DSA signature algorithm, null for other algorithms.</summary>
     private static MLDsaAlgorithm? MLDsaParameters(string? oid) => oid switch
@@ -109,6 +126,13 @@ internal static class SignatureAlgorithms
         "2.16.840.1.101.3.4.3.19" => MLDsaAlgorithm.MLDsa87,
         _ => null,
     };
+
+    /// <summary>The OID of an ML-DSA parameter set (RFC 9881), null for unknown ones.</summary>
+    public static string? MLDsaOid(MLDsaAlgorithm algorithm) =>
+        algorithm.Name == MLDsaAlgorithm.MLDsa44.Name ? "2.16.840.1.101.3.4.3.17"
+        : algorithm.Name == MLDsaAlgorithm.MLDsa65.Name ? "2.16.840.1.101.3.4.3.18"
+        : algorithm.Name == MLDsaAlgorithm.MLDsa87.Name ? "2.16.840.1.101.3.4.3.19"
+        : null;
 #endif
 
     /// <summary>

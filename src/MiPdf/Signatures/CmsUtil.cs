@@ -147,7 +147,8 @@ public static class CmsUtil
     /// <summary>
     /// Builds the DER-encoded signed attributes (SET OF Attribute) for a PAdES/CAdES signature over a document digest.
     /// Hash these bytes and have the hash signed (e.g. by a remote service); then call <see cref="AssembleSignedData"/>
-    /// with the same attributes and the signature value. Store the returned bytes between the two steps.
+    /// with the same attributes and the signature value. Store the returned bytes between the two steps. ML-DSA keys
+    /// sign these bytes themselves, not their hash, and use SHA-512 for the document digest (RFC 9882; experimental).
     /// </summary>
     /// <param name="documentDigest">Digest of the signed byte ranges (<see cref="PreparedSignature.GetDocumentDigest"/>).</param>
     /// <param name="signerCertificate">Signer certificate (for the signing-certificate-v2 attribute).</param>
@@ -176,10 +177,15 @@ public static class CmsUtil
     /// and the signature value over them.
     /// </summary>
     /// <param name="signedAttributes">DER SET OF Attribute that was hashed and signed.</param>
-    /// <param name="signatureValue">RSA: PKCS#1 v1.5 or PSS signature. ECDSA: IEEE P1363 (r || s) or DER-encoded.</param>
+    /// <param name="signatureValue">
+    /// RSA: PKCS#1 v1.5 or PSS signature. ECDSA: IEEE P1363 (r || s) or DER-encoded. ML-DSA: the signature over the
+    /// signed attributes themselves (FIPS 204, empty context).
+    /// </param>
     /// <param name="signerCertificate">Signer certificate.</param>
     /// <param name="chain">Further certificates to embed (intermediates).</param>
-    /// <param name="digestAlgorithm">Digest algorithm used for the document digest and the attributes.</param>
+    /// <param name="digestAlgorithm">
+    /// Digest algorithm used for the document digest and the attributes; default SHA-256, for ML-DSA certificates SHA-512.
+    /// </param>
     /// <param name="rsaPadding">
     /// RSA only: <see cref="RSASignaturePadding.Pkcs1"/> (default) or <see cref="RSASignaturePadding.Pss"/> when the
     /// signature value is RSASSA-PSS (MGF1 with <paramref name="digestAlgorithm"/>, salt as long as the digest).
@@ -187,7 +193,7 @@ public static class CmsUtil
     public static byte[] AssembleSignedData(byte[] signedAttributes, byte[] signatureValue, X509Certificate2 signerCertificate,
         IEnumerable<X509Certificate2>? chain = null, HashAlgorithmName? digestAlgorithm = null, RSASignaturePadding? rsaPadding = null)
     {
-        var digest = digestAlgorithm ?? HashAlgorithmName.SHA256;
+        var digest = digestAlgorithm ?? (SignatureAlgorithms.MLDsaOid(signerCertificate) != null ? HashAlgorithmName.SHA512 : HashAlgorithmName.SHA256);
         string digestOid = CmsBuilder.DigestOid(digest);
         Action<AsnWriter> writeSignatureAlgorithm;
         using var rsaKey = signerCertificate.GetRSAPublicKey();
@@ -211,7 +217,13 @@ public static class CmsUtil
             int fieldBytes = (ecKey.KeySize + 7) / 8;
             if (signatureValue.Length == 2 * fieldBytes && !IsDerEcdsaSignature(signatureValue)) signatureValue = P1363ToDer(signatureValue);
         }
-        else throw new PdfException("Unsupported key type (supported: RSA, ECDSA).");
+        else if (SignatureAlgorithms.MLDsaOid(signerCertificate) is { } mlDsaOid)
+        {
+            if (signatureValue.Length != SignatureAlgorithms.MLDsaSignatureSize(mlDsaOid))
+                throw new PdfException($"An {SignatureAlgorithms.SignatureName(mlDsaOid).Name} signature has {SignatureAlgorithms.MLDsaSignatureSize(mlDsaOid)} bytes, not {signatureValue.Length}.");
+            writeSignatureAlgorithm = w => WriteAlgorithm(w, mlDsaOid, withNull: false); // parameters absent (RFC 9881)
+        }
+        else throw new PdfException("Unsupported key type (supported: RSA, ECDSA, ML-DSA).");
 
         var attributesReader = new AsnReader(signedAttributes, AsnEncodingRules.DER);
         var attributeSet = attributesReader.ReadSetOf(skipSortOrderValidation: true);
