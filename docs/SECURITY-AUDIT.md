@@ -5,7 +5,7 @@ print jobs. In December 2026 we audited the library the way an external attacker
 criteria, and we publish every finding here together with its status. This page is updated as findings are fixed.
 
 **Audited version:** 1.7.0 (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) · **Date of the audit:** 4 December 2026 ·
-**Last update:** 7 December 2026
+**Last update:** 9 December 2026
 
 Found a problem yourself? Please report it privately, as described in [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md).
 
@@ -587,3 +587,4 @@ level 2 of the OpenSSF Baseline.
 | 7 December 2026 | Private vulnerability reporting, listed above as in place, was switched off in the settings of the repository; it is switched on now, and SECURITY.md links to the form. NuGet lock files added, CI builds treat warnings as errors, Dependabot security alerts and security updates switched on |
 | 7 December 2026 | Property-based tests with FsCheck added; the tests run on .NET 8 and .NET 10 |
 | 7 December 2026 | OpenSSF Best Practices badge (passing) and OpenSSF Baseline level 2; secret scanning with push protection switched on; release packages get build provenance attestations; SECURITY.md gives response times, CONTRIBUTING.md the maintainers and their roles |
+| 9 December 2026 | 1.8.1 released, the first release whose packages have build provenance attestations |

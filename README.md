@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.0** (stable) – all planned feature areas are implemented and tested (988 unit tests, real-world
+> Status: **1.8.1** (stable) – all planned feature areas are implemented and tested (988 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, PDF/A and PDF/UA output validated with veraPDF). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.8
@@ -48,6 +48,9 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
   leaves out text a reader cannot see for language models (`TextExtractionOptions.VisibleTextOnly`), reports weak
   signature algorithms and removes active content from untrusted documents on request (`RemoveActiveContent`).
 - Nightly fuzzing of the library with mutated documents, CodeQL and OpenSSF Scorecard.
+- **Verifiable packages** (1.8.1) – every package of a release has a build provenance attestation of the release
+  workflow (`gh attestation verify`). Property-based tests with FsCheck found one bug, fixed in 1.8.1: real numbers
+  of 10^15 and more lost digits when written.
 
 ### New in 1.7
 
@@ -210,7 +213,7 @@ The namespace is `MiPdf` (`using MiPdf;`). Versions up to 0.2.3-alpha were publi
 which is deprecated; switch the package reference to `miPDFlib`, no code changes are needed.
 
 Every release is also available as a [GitHub release](https://github.com/Mibuw/miPDFlib/releases) with the
-`.nupkg` and symbol package attached. From the release after 1.8.0 on, every package has a build provenance
+`.nupkg` and symbol package attached. From 1.8.1 on, every package has a build provenance
 attestation of the release workflow: `gh attestation verify miPDFlib.<version>.nupkg --repo Mibuw/miPDFlib` checks
 that it was built from this repository.
 

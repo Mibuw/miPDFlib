@@ -1,6 +1,6 @@
 # Progress and roadmap
 
-Last update: 2026-12-07
+Last update: 2026-12-09
 
 ## Phase status (see [PLAN.md](PLAN.md))
 
@@ -118,7 +118,7 @@ Markdown export, renders two to five times as fast and is hardened by a stress t
 and 67 above). 1.6.0 adds the time limit and the cancellation of rendering (row 68). 1.7.0 builds the signature appearance
 of the layers of Acrobat and leaves tagged documents unchanged beyond a further signature (rows 69 and 70). 1.7.1 fixes
 the three process crashes found by the security audit, 1.7.2 seven further findings of it, 1.8.0 all others (row 71).
-Since 1.8.0 (rows 72 to 74, not yet released): the supply chain and the security process of the repository (lock
+1.8.1 releases rows 72 to 74: the supply chain and the security process of the repository (lock
 files, warnings as errors, secret scanning, build provenance attestations of the release packages, response times
 for vulnerability reports, OpenSSF Best Practices badge and OpenSSF Baseline level 2), tests on .NET 10 and
 property-based tests, and one fix found by them (large real numbers are written with all digits). Next steps:

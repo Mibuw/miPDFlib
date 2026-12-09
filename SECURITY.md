@@ -109,7 +109,7 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   of NuGet's audit of packages with known vulnerabilities), Dependabot for NuGet packages, actions and the sample's
   Docker images with security alerts and security updates, GitHub secret scanning with push protection, packages
   published to nuget.org with Trusted Publishing (no stored API key) and with a SLSA build provenance attestation of
-  the release workflow (`gh attestation verify <package> --repo Mibuw/miPDFlib`; from the release after 1.8.0 on).
+  the release workflow (`gh attestation verify <package> --repo Mibuw/miPDFlib`; from 1.8.1 on).
 - Additional local fuzzing: about 170,000 mutated documents (bytes, stream contents and dictionary entries changed;
   about 35 operations on each, from opening to rendering, signature validation, saving and redacting). What they
   found is fixed in 1.5.3; the last 30,000 of them ran without crashes, hangs or exceptions other than

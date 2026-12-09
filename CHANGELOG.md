@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.8.1
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.1. A maintenance release:
+very large real numbers are written correctly again, miPDFlib uses the current version of
+System.Security.Cryptography.Pkcs, and the packages are the first with a build provenance attestation. The public API
+is unchanged.
 
 ### Added
 
