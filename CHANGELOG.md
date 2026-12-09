@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.8.2
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.2. It adds PDF/A level A,
+PDF/A-4e and PDF/X, a check of what a quantum computer could break in a document, the validation of ML-DSA
+post-quantum signatures and, as an experimental feature, signing with ML-DSA. An incremental save without changes
+appends nothing, and pages rendered in parallel no longer lose text. The public API is extended, nothing is removed;
+existing code compiles as before, except `new CertificateSigner(certificate, null)` with the .NET 10 build, which is
+now ambiguous – write `new CertificateSigner(certificate)`.
 
 ### Added
 

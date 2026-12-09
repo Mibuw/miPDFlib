@@ -1,2 +1,1 @@
 #nullable enable
-[MIPDF001]MiPdf.Signatures.CertificateSigner.CertificateSigner(System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, System.Security.Cryptography.MLDsa! privateKey, System.Collections.Generic.IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2!>? chain = null) -> void

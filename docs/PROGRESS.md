@@ -125,9 +125,9 @@ the three process crashes found by the security audit, 1.7.2 seven further findi
 1.8.1 releases rows 72 to 74: the supply chain and the security process of the repository (lock
 files, warnings as errors, secret scanning, build provenance attestations of the release packages, response times
 for vulnerability reports, OpenSSF Best Practices badge and OpenSSF Baseline level 2), tests on .NET 10 and
-property-based tests, and one fix found by them (large real numbers are written with all digits). Not released yet:
-rows 75 to 78 (an incremental save without changes appends nothing; PDF/A level A, PDF/A-4e and PDF/X;
-post-quantum inventory, ML-DSA verification and experimental ML-DSA signing).
+property-based tests, and one fix found by them (large real numbers are written with all digits). 1.8.2
+releases rows 75 to 78: an incremental save without changes appends nothing; PDF/A level A, PDF/A-4e and PDF/X;
+post-quantum inventory, ML-DSA verification and experimental ML-DSA signing.
 Next steps:
 
 1. **Rendering** (pages to images, e.g. for previews and printing) as a separate package `miPDFlib.Rendering` in

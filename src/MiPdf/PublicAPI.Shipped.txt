@@ -558,6 +558,18 @@ MiPdf.Graphics.PdfFormXObject.Reference.get -> MiPdf.Objects.PdfReference!
 MiPdf.Graphics.PdfFormXObject.Resources.get -> MiPdf.Objects.PdfDictionary!
 MiPdf.Graphics.PdfFormXObject.Stream.get -> MiPdf.Objects.PdfStream!
 MiPdf.Graphics.PdfFormXObject.Width.get -> double
+MiPdf.Graphics.PdfOutputIntent
+MiPdf.Graphics.PdfOutputIntent.Components.get -> int
+MiPdf.Graphics.PdfOutputIntent.GetProfile() -> byte[]?
+MiPdf.Graphics.PdfOutputIntent.HasProfile.get -> bool
+MiPdf.Graphics.PdfOutputIntent.Info.get -> string?
+MiPdf.Graphics.PdfOutputIntent.Info.init -> void
+MiPdf.Graphics.PdfOutputIntent.OutputCondition.get -> string?
+MiPdf.Graphics.PdfOutputIntent.OutputCondition.init -> void
+MiPdf.Graphics.PdfOutputIntent.OutputConditionIdentifier.get -> string!
+MiPdf.Graphics.PdfOutputIntent.PdfOutputIntent(byte[]! profile, string! outputConditionIdentifier) -> void
+MiPdf.Graphics.PdfOutputIntent.RegistryName.get -> string?
+MiPdf.Graphics.PdfOutputIntent.RegistryName.init -> void
 MiPdf.Graphics.TextAlignment
 MiPdf.Graphics.TextAlignment.Center = 1 -> MiPdf.Graphics.TextAlignment
 MiPdf.Graphics.TextAlignment.Justify = 3 -> MiPdf.Graphics.TextAlignment
@@ -1001,12 +1013,16 @@ MiPdf.Objects.PdfString.Text.get -> string!
 MiPdf.PageSize
 MiPdf.PdfA.PdfAChecker
 MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA1A = 7 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA1B = 0 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA2A = 8 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA2B = 1 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA2U = 2 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA3A = 9 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA3B = 3 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA3U = 4 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA4 = 5 -> MiPdf.PdfA.PdfAConformance
+MiPdf.PdfA.PdfAConformance.PdfA4E = 10 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA4F = 6 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAIdentification
 MiPdf.PdfA.PdfAIdentification.<Clone>$() -> MiPdf.PdfA.PdfAIdentification!
@@ -1097,6 +1113,8 @@ MiPdf.PdfDocument.Attachments.get -> System.Collections.Generic.IReadOnlyList<Mi
 MiPdf.PdfDocument.Catalog.get -> MiPdf.Objects.PdfDictionary!
 MiPdf.PdfDocument.CheckPdfA(MiPdf.PdfA.PdfAConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.CheckPdfUA() -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.PdfDocument.CheckPdfX(MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.PdfDocument.CheckQuantumSafety(MiPdf.Signatures.SignatureValidationOptions? options = null) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.Conformance.get -> MiPdf.PdfA.PdfAConformance?
 MiPdf.PdfDocument.Conformance.set -> void
 MiPdf.PdfDocument.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<MiPdf.PdfDiagnostic!>!
@@ -1115,6 +1133,7 @@ MiPdf.PdfDocument.GetOrCreateForm() -> MiPdf.Forms.PdfAcroForm!
 MiPdf.PdfDocument.GetPage(int pageNumber) -> MiPdf.PdfPage!
 MiPdf.PdfDocument.GetPageLabel(int pageNumber) -> string!
 MiPdf.PdfDocument.GetPdfAIdentification() -> MiPdf.PdfA.PdfAIdentification?
+MiPdf.PdfDocument.GetPdfXVersion() -> string?
 MiPdf.PdfDocument.GetReference(MiPdf.Objects.PdfObject! obj) -> MiPdf.Objects.PdfReference?
 MiPdf.PdfDocument.GetXmpMetadata() -> byte[]?
 MiPdf.PdfDocument.HasOutlines.get -> bool
@@ -1136,6 +1155,8 @@ MiPdf.PdfDocument.Language.set -> void
 MiPdf.PdfDocument.Layers.get -> System.Collections.Generic.IReadOnlyList<MiPdf.PdfLayer!>!
 MiPdf.PdfDocument.MovePage(int fromIndex, int toIndex) -> void
 MiPdf.PdfDocument.Outlines.get -> MiPdf.PdfOutline!
+MiPdf.PdfDocument.OutputIntent.get -> MiPdf.Graphics.PdfOutputIntent?
+MiPdf.PdfDocument.OutputIntent.set -> void
 MiPdf.PdfDocument.PageCount.get -> int
 MiPdf.PdfDocument.PageLabels.get -> MiPdf.PdfPageLabels!
 MiPdf.PdfDocument.PageLayout.get -> MiPdf.PdfPageLayout
@@ -1165,6 +1186,8 @@ MiPdf.PdfDocument.Version.get -> string!
 MiPdf.PdfDocument.Version.set -> void
 MiPdf.PdfDocument.ViewerPreferences.get -> MiPdf.PdfViewerPreferences!
 MiPdf.PdfDocument.WasRepaired.get -> bool
+MiPdf.PdfDocument.XConformance.get -> MiPdf.PdfX.PdfXConformance?
+MiPdf.PdfDocument.XConformance.set -> void
 MiPdf.PdfDocument.XmpExtensions.get -> System.Collections.Generic.IList<MiPdf.PdfA.XmpExtensionSchema!>!
 MiPdf.PdfDocumentInfo
 MiPdf.PdfDocumentInfo.Author.get -> string?
@@ -1187,6 +1210,8 @@ MiPdf.PdfDocumentInfo.Subject.get -> string?
 MiPdf.PdfDocumentInfo.Subject.set -> void
 MiPdf.PdfDocumentInfo.Title.get -> string?
 MiPdf.PdfDocumentInfo.Title.set -> void
+MiPdf.PdfDocumentInfo.Trapped.get -> bool?
+MiPdf.PdfDocumentInfo.Trapped.set -> void
 MiPdf.PdfException
 MiPdf.PdfException.PdfException(string! message) -> void
 MiPdf.PdfException.PdfException(string! message, System.Exception! inner) -> void
@@ -1379,6 +1404,11 @@ MiPdf.PdfViewerPreferences.HideToolbar.get -> bool
 MiPdf.PdfViewerPreferences.HideToolbar.set -> void
 MiPdf.PdfViewerPreferences.HideWindowUI.get -> bool
 MiPdf.PdfViewerPreferences.HideWindowUI.set -> void
+MiPdf.PdfX.PdfXChecker
+MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX1A = 0 -> MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX3 = 1 -> MiPdf.PdfX.PdfXConformance
+MiPdf.PdfX.PdfXConformance.PdfX4 = 2 -> MiPdf.PdfX.PdfXConformance
 MiPdf.Redaction.PdfRedactor
 MiPdf.Redaction.RedactionOptions
 MiPdf.Redaction.RedactionOptions.FillColor.get -> MiPdf.Graphics.PdfColor?
@@ -1458,6 +1488,7 @@ MiPdf.Signatures.CertificateSigner
 MiPdf.Signatures.CertificateSigner.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
 MiPdf.Signatures.CertificateSigner.CertificateChain.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
 MiPdf.Signatures.CertificateSigner.CertificateSigner(System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, System.Collections.Generic.IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2!>? chain = null) -> void
+MiPdf.Signatures.CertificateSigner.SignData(byte[]! data) -> byte[]!
 MiPdf.Signatures.CertificateSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> byte[]!
 MiPdf.Signatures.CertificateSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Security.Cryptography.RSASignaturePadding! padding) -> byte[]!
 MiPdf.Signatures.CertificationLevel
@@ -1517,6 +1548,7 @@ MiPdf.Signatures.HttpTimestampClient.UserName.get -> string?
 MiPdf.Signatures.IExternalSigner
 MiPdf.Signatures.IExternalSigner.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
 MiPdf.Signatures.IExternalSigner.CertificateChain.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
+MiPdf.Signatures.IExternalSigner.SignData(byte[]! data) -> byte[]!
 MiPdf.Signatures.IExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> byte[]!
 MiPdf.Signatures.IExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Security.Cryptography.RSASignaturePadding! padding) -> byte[]!
 MiPdf.Signatures.InkPoint
@@ -1711,6 +1743,8 @@ MiPdf.Signatures.SignatureValidationResult.GetSignatureDictionaryText(string! ke
 MiPdf.Signatures.SignatureValidationResult.GetSignedAttribute(string! oid) -> byte[]?
 MiPdf.Signatures.SignatureValidationResult.GetUnsignedAttribute(string! oid) -> byte[]?
 MiPdf.Signatures.SignatureValidationResult.HasDisallowedChanges.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.HasTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.init -> void
@@ -1719,6 +1753,7 @@ MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsDocumentTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.init -> void
+MiPdf.Signatures.SignatureValidationResult.IsProtectedByQuantumSafeTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsTimestampTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.KeySize.get -> int?
 MiPdf.Signatures.SignatureValidationResult.KeySize.init -> void
@@ -2105,6 +2140,7 @@ static MiPdf.Graphics.PdfColor.Gray(double gray) -> MiPdf.Graphics.PdfColor
 static MiPdf.Graphics.PdfColor.operator !=(MiPdf.Graphics.PdfColor left, MiPdf.Graphics.PdfColor right) -> bool
 static MiPdf.Graphics.PdfColor.operator ==(MiPdf.Graphics.PdfColor left, MiPdf.Graphics.PdfColor right) -> bool
 static MiPdf.Graphics.PdfColor.Rgb(double r, double g, double b) -> MiPdf.Graphics.PdfColor
+static MiPdf.Graphics.PdfOutputIntent.Registered(string! outputConditionIdentifier, string? outputCondition = null) -> MiPdf.Graphics.PdfOutputIntent!
 static MiPdf.Images.PdfImage.FromBytes(byte[]! data) -> MiPdf.Images.PdfImage!
 static MiPdf.Images.PdfImage.FromFile(string! path) -> MiPdf.Images.PdfImage!
 static MiPdf.Images.PdfImage.FromPixels(int width, int height, byte[]! pixels, int components, byte[]? alpha = null) -> MiPdf.Images.PdfImage!
@@ -2178,6 +2214,7 @@ static MiPdf.PdfRectangle.FromCorners(double x1, double y1, double x2, double y2
 static MiPdf.PdfRectangle.FromSize(double x, double y, double width, double height) -> MiPdf.PdfRectangle
 static MiPdf.PdfRectangle.operator !=(MiPdf.PdfRectangle left, MiPdf.PdfRectangle right) -> bool
 static MiPdf.PdfRectangle.operator ==(MiPdf.PdfRectangle left, MiPdf.PdfRectangle right) -> bool
+static MiPdf.PdfX.PdfXChecker.Check(MiPdf.PdfDocument! document, MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!
 static MiPdf.Redaction.PdfRedactor.ApplyRedactions(MiPdf.PdfDocument! document, MiPdf.Redaction.RedactionOptions? options = null) -> MiPdf.Redaction.RedactionResult!
 static MiPdf.Redaction.PdfRedactor.MarkForRedaction(MiPdf.PdfPage! page, MiPdf.PdfRectangle area, string? overlayText = null) -> MiPdf.PdfAnnotation!
 static MiPdf.Redaction.PdfRedactor.Redact(MiPdf.PdfPage! page, System.Collections.Generic.IEnumerable<MiPdf.PdfRectangle>! areas, MiPdf.Redaction.RedactionOptions? options = null) -> MiPdf.Redaction.RedactionResult!
