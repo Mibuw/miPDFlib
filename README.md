@@ -244,7 +244,8 @@ Questions and ideas are welcome in [Discussions](https://github.com/Mibuw/miPDFl
 [good first issue](https://github.com/Mibuw/miPDFlib/labels/good%20first%20issue) are a good start for a first pull
 request – see [CONTRIBUTING.md](https://github.com/Mibuw/miPDFlib/blob/main/CONTRIBUTING.md). Pull requests require
 a one-time [Contributor License Agreement](https://github.com/Mibuw/miPDFlib/blob/main/CLA.md) (accepted by a comment on the pull request). Security problems
-are reported privately as described in [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md).
+are reported privately as described in [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md). Everyone
+taking part follows the [Code of Conduct](https://github.com/Mibuw/miPDFlib/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 

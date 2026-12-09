@@ -3,6 +3,9 @@
 Thank you for helping to improve miPDFlib! Bug reports with a reproducible example are the most valuable
 contribution – a PDF library gets robust through the unusual files of its users.
 
+Everyone taking part in issues, discussions and pull requests is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Reporting bugs and requesting features
 
 - Use the issue templates (*Issues → New issue*). Please state the miPDFlib version, the .NET version and the
