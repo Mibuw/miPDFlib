@@ -175,7 +175,8 @@ Known gaps: see the roadmap above; in addition, hyphenation patterns are not bun
 ## Verification tools
 
 - PDF/A and PDF/UA: [veraPDF](https://verapdf.org) (`--flavour 1a|1b|2a|2b|2u|3a|3u|4|4e|4f|ua1|ua2`).
-  PDF/A-1a/1b/2a/2b/2u/3a/3u/4/4e/4f, PDF/UA-1 and PDF/UA-2 pass, also signed and with form fields.
+  PDF/A-1a/1b/2a/2b/2u/3a/3u/4/4e/4f, PDF/UA-1 and PDF/UA-2 pass, also signed and with form fields. CI validates a
+  document of every level on every push (`tests/MiPdf.Conformance`, veraPDF 1.30.4).
 - ML-DSA: OpenSSL 3.5.6 and 4.0 (`cms -verify`) verify the signature containers made by miPDFlib and by .NET, with
   their chain to an ML-DSA-87 root; a container made by OpenSSL 3.5.6 (`cms -sign -md sha512`) is verified by
   miPDFlib. The EU DSS (miPDFvalidator) does not support ML-DSA yet.

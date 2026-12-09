@@ -76,3 +76,36 @@ jobs:
           V="$RUNNER_TEMP/validators"
           printf '' | java -jar "$V/kosit.jar" -s "$V/config/scenarios.xml" -r "$V/config" -o kosit samples/MiPdf.Samples/factur-x.xml
           grep -q '<rep:accept>' kosit/factur-x-report.xml
+
+  # A document for every PDF/A and PDF/UA level miPDFlib creates (tests/MiPdf.Conformance: PDF/A-1a to 4f, PDF/UA-1
+  # and -2, alone, combined and signed) validated with veraPDF. The image is pinned by its digest.
+  conformance:
+    runs-on: ubuntu-latest
+    env:
+      VERAPDF_IMAGE: verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Fonts for PDF/A
+        run: test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || (sudo apt-get update && sudo apt-get install -y fonts-dejavu-core)
+      - name: Create the documents
+        run: |
+          dotnet run --project tests/MiPdf.Conformance -c Release -- conformance-output
+          test -s conformance-output/manifest.txt
+      - name: veraPDF (PDF/A and PDF/UA)
+        run: |
+          docker pull --quiet "$VERAPDF_IMAGE"
+          status=0
+          while read -r file flavours; do
+            for flavour in $flavours; do
+              docker run --rm -v "$PWD/conformance-output:/data:ro" "$VERAPDF_IMAGE" \
+                --flavour "$flavour" --format text --verbose "/data/$file" < /dev/null || status=1
+            done
+          done < conformance-output/manifest.txt
+          exit $status

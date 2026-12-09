@@ -241,6 +241,9 @@ saving adds the annotations to the structure tree (see [accessibility](accessibi
 this for level A. Set `doc.Language` and alternate text for images as well: level A does not require them, PDF/UA
 does.
 
+CI validates a document of every level with veraPDF on every push – with text, a link, a list, a table, an image,
+form fields and attachments, also signed ([`tests/MiPdf.Conformance`](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance)).
+
 PDF/A-4 does not allow the document information dictionary: miPDFlib writes title, author and dates only into the
 XMP metadata, and `doc.Info` of an opened PDF/A-4 (or other PDF 2.0) document reads them from there. Changes to
 `doc.Info` of an opened PDF/A document are written into its XMP metadata on saving, so the document stays conforming

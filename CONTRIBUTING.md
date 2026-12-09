@@ -30,7 +30,9 @@ Looking for a place to start? Issues labelled
 2. Fork the repository and create a branch from `main`.
 3. Make your change, add tests and update the documentation (see below).
 4. Run `dotnet build -c Release` and `dotnet test -c Release` – both must pass without errors and without warnings
-   (CI treats warnings as errors).
+   (CI treats warnings as errors). CI also validates the documents of `tests/MiPdf.Conformance` with veraPDF; after
+   changes to PDF/A, PDF/UA or tagging, run `dotnet run --project tests/MiPdf.Conformance -- <directory>` and check
+   the files with the flavours in `manifest.txt`.
 5. Open the pull request and fill in the checklist.
 6. On your first pull request the CLA bot asks you to accept the [Contributor License Agreement](CLA.md) by
    posting a comment. This is needed once.

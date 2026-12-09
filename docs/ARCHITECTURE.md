@@ -2,16 +2,32 @@
 
 This document describes the internal structure of miPDFlib for contributors.
 
+## Packages
+
+miPDFlib is managed code only: no native libraries, no P/Invoke. Every package is built for .NET 8 and .NET 10.
+
+| Package | Project | Contents | Depends on |
+|---|---|---|---|
+| miPDFlib | `src/MiPdf` | everything except rendering and PostScript | System.Security.Cryptography.Pkcs |
+| miPDFlib.Rendering | `src/MiPdf.Rendering` | `PdfRenderer`: pages to pixels and PNG, with its own rasterizer | miPDFlib |
+| miPDFlib.PostScript | `src/MiPdf.PostScript` | `PostScriptConverter`: PostScript and EPS to PDF, with its own interpreter | miPDFlib |
+
 ## Layers
 
 ```
- High-level API     PdfDocument · PdfPage · PdfCanvas · Forms · Signatures · TextExtractor
- ───────────────────────────────────────────────────────────────────────────────────────
- Object model       PdfObject and subclasses (MiPdf.Objects)
- ───────────────────────────────────────────────────────────────────────────────────────
- File I/O           PdfLexer · PdfObjectParser · PdfObjectStore · PdfFileWriter (MiPdf.IO)
-                    Stream filters (MiPdf.Filters) · Security handlers (MiPdf.Security)
+ Features        Layout · Forms · Signatures · Redaction · Tagging · PdfA · PdfX · Invoicing · Barcodes
+                 Text (extraction, layout analysis, shaping) · Content · Images · Fonts · Graphics (PdfCanvas)
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────
+ Document        PdfDocument · PdfPage · outlines, attachments, layers, metadata, page import (MiPdf.Document)
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────
+ Object model    PdfObject and subclasses (MiPdf.Objects)
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────
+ File I/O        PdfFileData · PdfLexer · PdfObjectParser · PdfObjectStore · PdfFileWriter (MiPdf.IO)
+                 Stream filters (MiPdf.Filters) · Security handlers (MiPdf.Security)
 ```
+
+`MiPdf.Rendering` and `MiPdf.PostScript` sit on top of the feature layer. The limits against hostile documents
+(`PdfLimits`, `WorkLimit`, see [Limits](#limits)) apply in every layer.
 
 ## Object model (`MiPdf.Objects`)
 
@@ -31,7 +47,10 @@ indirect; the writer automatically allocates object numbers for streams that wer
 
 ## Reading (`PdfObjectStore`)
 
-1. The whole file is held in memory (`byte[]`).
+1. The bytes of the file (`PdfFileData`) are an array in memory, or – with `PdfOpenOptions.ReadFromFile`, and always
+   for files larger than 2 GB – read from the file when needed, with 64-bit offsets (`RandomAccess`); the file then
+   stays open until the document is disposed. The lexer reads through windows of the data (`FileWindow`), so parsing
+   is the same for both. A 2.5 GB file is opened with about 35 MB (see `benchmarks/`).
 2. `startxref` is located at the end of the file; xref sections are read following `/Prev`.
    Supported: classic xref tables, xref streams (PDF 1.5), hybrid files (`/XRefStm`), object streams.
 3. Objects are loaded **lazily** on first access and cached.
@@ -46,9 +65,10 @@ indirect; the writer automatically allocates object numbers for streams that wer
 - **Full save**: objects reachable from the trailer (`/Root`, `/Info`, `/Encrypt`) are collected
   breadth-first and renumbered compactly. Unreachable objects are dropped (garbage collection).
   Options: classic xref table, or object streams + xref stream (`PdfSaveOptions.UseObjectStreams`).
+  Streams that were not changed are copied with their encoded bytes, without decoding them.
 - **Incremental save** (`PdfSaveOptions.Incremental`): the original bytes are copied unchanged and
   only modified/new objects are appended with a new xref section pointing to the previous one.
-  This is required to keep existing digital signatures valid.
+  This is required to keep existing digital signatures valid. An incremental save without changes appends nothing.
 
 ### Change detection for incremental updates
 
@@ -61,11 +81,72 @@ modified. This makes change tracking reliable even when users manipulate diction
 The page tree is flattened into a list on first access. Inheritable attributes (`/Resources`,
 `/MediaBox`, `/CropBox`, `/Rotate`) are resolved through the `/Parent` chain. When pages are
 added, removed or reordered, the tree is rewritten as a single flat `/Pages` node before saving
-and inherited attributes are copied into the page dictionaries.
+and inherited attributes are copied into the page dictionaries. Pages imported from another document are deep-copied
+by `ObjectImporter`, together with their structure elements.
+
+## Content streams
+
+- `ContentParser` (`MiPdf.Content`) splits a content stream into operators with their operands; `GraphicsWalker`
+  follows the transformation matrix through it and into form XObjects to find images and painted paths.
+- Text extraction (`MiPdf.Text`) runs the text operators with the fonts' decoders (encodings, CMaps, `ToUnicode`) and
+  produces glyphs with their positions. Words, lines, reading order, columns and tables (`PdfLayoutAnalyzer`), the
+  search and the visibility of text (`TextVisibility`) build on these glyphs.
+- Redaction (`MiPdf.Redaction`) uses the same glyph positions and rewrites the content streams without the glyphs,
+  image pixels and paths inside the areas, then removes the matching annotations, form fields and structure texts.
+- Rendering (`MiPdf.Rendering`) interprets all operators – paths, text in all modes, colors and color spaces,
+  patterns, shadings, transparency groups, soft masks, blend modes, images, optional content – and paints them with
+  its own anti-aliasing rasterizer and stroker.
+
+## Creating content
+
+- `PdfCanvas` (`MiPdf.Graphics`) writes the operators of a page or form XObject: paths, text, images, colors,
+  transparency, and marked content for tagging.
+- `PdfTrueTypeFont` embeds TrueType and OpenType fonts as composite fonts (Type0, Identity-H): TrueType outlines are
+  subset to the used glyphs, a `ToUnicode` map is always written. The shaper (`MiPdf.Text`) applies the OpenType
+  GSUB and GPOS tables, Arabic joining, the Unicode bidi algorithm (UAX #9) and the Indic syllable rules.
+- The layout engine (`MiPdf.Layout`) places paragraphs, lists, tables, images and barcodes on pages, breaks pages,
+  draws headers and footers and, when tagging is on, writes the structure tree (`MiPdf.Tagging`).
+- Saving a document with `Conformance` (PDF/A), `UAConformance` (PDF/UA) or `XConformance` (PDF/X) set writes the
+  XMP identification, output intent and PDF version the standard requires; `CheckPdfA`, `CheckPdfUA` and
+  `CheckPdfX` report what does not conform.
+
+## Signatures (`MiPdf.Signatures`)
+
+- **Signing** is an incremental update: `PdfSigner` writes the signature dictionary with a fixed `/ByteRange` and a
+  placeholder for `/Contents`, computes the digest of the byte ranges in blocks (without copying them), builds the
+  CMS container (`CmsBuilder`; the key signs through `IExternalSigner`, so HSMs and remote services work the same as
+  local certificates) and writes it into the placeholder. Deferred signing stops after the placeholder
+  (`PreparedSignature`) and is completed later with the container. `PdfLtv` adds validation data and document
+  time-stamps for PAdES B-LT and B-LTA.
+- **Validation** (`PdfSignatureValidator`) checks the message digest and the signature value itself (`CmsVerifier`),
+  builds the certificate chain with certificate downloads switched off and fetches issuers, OCSP responses and CRLs
+  through an `IRevocationSource`, whose HTTP client refuses private networks (`SafeHttp`). The claimed signing time
+  is never trusted; only a trusted time-stamp moves the validation time. `ChangeAnalyzer` compares the signed
+  revision with every later one and classifies each change as permitted or not (DocMDP, FieldMDP, content that could
+  hide the signed content).
+
+## Limits
+
+Documents may come from untrusted sources, so the work they can cause is bounded:
+
+- `PdfLimits` (global or for a scope): decoded stream size, image pixels, CMap entries, filters per stream, elements
+  per object and per document. Exceeding a limit raises a `PdfException`.
+- `WorkLimit`: time limits and cancellation for rendering, text extraction, redaction and the extraction of paths and
+  images; the loops report their progress cheaply, so a limit is checked without reading the clock every time.
+- `MemoryBudget` (rendering): the pixels a page may hold at once, including transparency groups, masks and decoded
+  images.
+
+The [threat model](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md#threat-model) describes what the library
+does and what is left to the application.
 
 ## Validation
 
-- Unit tests: `tests/MiPdf.Tests`.
+- Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10.
+- External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
+  combined and signed), which veraPDF validates on every push; the ZUGFeRD sample is validated with Mustang and the
+  KoSIT validator.
+- Fuzzing: `tests/MiPdf.Fuzz` mutates seed documents and runs about 40 operations on each result; the fuzz workflow
+  runs it every night.
 - Real-world corpus: during development, a corpus of third-party PDFs is opened, every stream is
   decoded and the file is re-written in all three modes (full, object streams, incremental); the
-  results are re-opened and checked with Ghostscript.
+  results are re-opened and checked with Ghostscript. The corpus is not part of the repository.

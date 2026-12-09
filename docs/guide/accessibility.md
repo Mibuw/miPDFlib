@@ -127,7 +127,8 @@ need human review; use veraPDF (PDF/UA profile) or PAC for formal validation.
 Validated with veraPDF 1.30 (`--flavour ua1`, `2u` and `2a`): layout documents with headings, tables across pages,
 figures, barcodes, links, text fields and check boxes pass PDF/UA-1 and PDF/A-2u – also after signing with a visible
 signature and extending to PAdES B-LTA – and PDF/A-2a, also after signing. The same documents pass PDF/UA-2 and
-PDF/A-4 / PDF/A-4f (`--flavour ua2`, `4`, `4f`), also after signing.
+PDF/A-4 / PDF/A-4f (`--flavour ua2`, `4`, `4f`), also after signing. CI validates such documents with veraPDF on every
+push ([`tests/MiPdf.Conformance`](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance)).
 
 ## Forms and signatures in tagged documents
 

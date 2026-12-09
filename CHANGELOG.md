@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Project
+
+- CI validates a document of every PDF/A and PDF/UA level miPDFlib creates with veraPDF on every push: PDF/A-1a to
+  4f, PDF/UA-1 and PDF/UA-2, alone, combined and signed, with text, a link, a list, a table, an image, form fields and
+  attachments (`tests/MiPdf.Conformance`).
+
 ## 1.8.2
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.2. It adds PDF/A level A,
