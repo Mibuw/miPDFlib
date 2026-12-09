@@ -338,6 +338,9 @@ internal static class CertificateSignature
             var algorithm = cert.ReadSequence();
             string oid = algorithm.ReadObjectIdentifier();
             var signature = cert.ReadBitString(out _);
+            // ML-DSA (RFC 9881): the signature is over the tbs structure itself
+            if (SignatureAlgorithms.IsPostQuantum(SignatureAlgorithms.SignatureName(oid).Name))
+                return SignatureAlgorithms.PostQuantumUnsupported(oid) == null ? SignatureAlgorithms.VerifyPostQuantum(issuer, oid, tbs.Span, signature) : null;
             if (oid == CmsUtil.OidRsaPss)
             {
                 if (!algorithm.HasData || PssHash(algorithm.ReadSequence()) is not { } pssHash) return null;

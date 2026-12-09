@@ -112,11 +112,33 @@ public sealed class SignatureValidationResult
     /// </summary>
     public string? DigestAlgorithm { get; init; }
 
-    /// <summary>The signature algorithm: "RSA", "RSASSA-PSS", "ECDSA", "DSA", ...; null if the signature could not be read.</summary>
+    /// <summary>
+    /// The signature algorithm: "RSA", "RSASSA-PSS", "ECDSA", "DSA", "Ed25519", the post-quantum "ML-DSA-44", "ML-DSA-65",
+    /// "ML-DSA-87" or an SLH-DSA parameter set such as "SLH-DSA-SHA2-128s", ...; null if the signature could not be read.
+    /// </summary>
     public string? SignatureAlgorithm { get; init; }
 
-    /// <summary>The size in bits of the public key of the <see cref="SignerCertificate"/>; null if unknown.</summary>
+    /// <summary>
+    /// The size in bits of the public key of the <see cref="SignerCertificate"/>; null if unknown and for ML-DSA and
+    /// SLH-DSA, whose parameter set is part of <see cref="SignatureAlgorithm"/>.
+    /// </summary>
     public int? KeySize { get; init; }
+
+    /// <summary>
+    /// True if the signature or its time-stamp uses RSA, DSA, ECDSA or EdDSA: a cryptographically relevant quantum
+    /// computer could break these algorithms (Shor's algorithm), and then forge such a signature. The signature keeps
+    /// its value if a document time-stamp with a post-quantum algorithm covers it before
+    /// (<see cref="IsProtectedByQuantumSafeTimestamp"/>). False for ML-DSA and SLH-DSA (FIPS 204 and 205).
+    /// </summary>
+    public bool HasQuantumVulnerableAlgorithm { get; init; }
+
+    /// <summary>
+    /// True if a later, intact document time-stamp with a post-quantum algorithm (ML-DSA or SLH-DSA) covers this
+    /// signature – with <see cref="SignatureValidationOptions.CheckCertificateChain"/>, only one of a trusted authority.
+    /// It proves that the signature existed before quantum computers could forge it, like the archive time-stamps of
+    /// PAdES B-LTA preserve signatures whose algorithms become weak.
+    /// </summary>
+    public bool IsProtectedByQuantumSafeTimestamp { get; internal set; }
 
     /// <summary>
     /// True if the signature or its time-stamp uses an algorithm that is no longer secure for signatures: the digest
@@ -317,6 +339,9 @@ public static class PdfSignatureValidator
                 : OwnTimestamp(result, options) != null || laterTimestamp ? PadesLevel.BT
                 : PadesLevel.BB;
         }
+        foreach (var result in results)
+            result.IsProtectedByQuantumSafeTimestamp = LaterTimestamps(results, result, options)
+                .Any(r => SignatureAlgorithms.IsPostQuantum(r.SignatureAlgorithm) && !r.HasQuantumVulnerableAlgorithm);
         EvaluateRevocation(dss, dssCerts, results, options);
         return results;
     }
@@ -409,7 +434,7 @@ public static class PdfSignatureValidator
             errors.Add("The byte range does not exclude exactly the signature contents.");
         bool coversWhole = br[2] + br[3] == file.Length || IsOnlyTrailingWhitespace(file, br[2] + br[3]);
 
-        bool integrity = false;
+        bool integrity = false, quantumVulnerable = false;
         var weak = new List<string>();
         string? digestName = null, signatureName = null;
         (string Kind, int Bits)? key = null;
@@ -428,6 +453,8 @@ public static class PdfSignatureValidator
                 key = SignatureAlgorithms.Key(tokenSigner?.Certificate);
                 weak.AddRange(SignatureAlgorithms.Weaknesses("The document time-stamp", "time-stamping authority",
                     tokenSigner == null ? [digestName] : [digestName, .. SignatureAlgorithms.Digests(tokenSigner)], key));
+                quantumVulnerable = SignatureAlgorithms.IsQuantumVulnerable(signatureName);
+                if (SignatureAlgorithms.PostQuantumUnsupported(tokenSigner?.SignatureAlgorithm.Value) is { } reason) throw new CryptographicException(reason);
                 var hashAlgorithm = CmsVerifier.DigestName(token.TokenInfo.HashAlgorithmId.Value)
                     ?? throw new CryptographicException($"Unsupported digest algorithm {token.TokenInfo.HashAlgorithmId.Value}.");
                 integrity = token.VerifySignatureForHash(Digest(hashAlgorithm), token.TokenInfo.HashAlgorithmId, out signer);
@@ -447,6 +474,7 @@ public static class PdfSignatureValidator
                 signatureName = SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithm.Value).Name;
                 key = SignatureAlgorithms.Key(signer);
                 weak.AddRange(SignatureAlgorithms.Weaknesses("The signature", "signer", [digestName, .. SignatureAlgorithms.Digests(signerInfo)], key));
+                quantumVulnerable = SignatureAlgorithms.IsQuantumVulnerable(signatureName);
                 if (subFilter == "adbe.pkcs7.sha1")
                 {
                     // the SHA-1 digest of the document is the signed content
@@ -462,6 +490,12 @@ public static class PdfSignatureValidator
                 foreach (var attr in signerInfo.UnsignedAttributes)
                 {
                     if (attr.Oid.Value != CmsBuilder.OidTimestampToken || attr.Values.Count == 0) continue;
+                    if (Rfc3161TimestampToken.TryDecode(attr.Values[0].RawData, out var decoded, out _) && decoded.AsSignedCms().SignerInfos.Count > 0
+                        && SignatureAlgorithms.PostQuantumUnsupported(decoded.AsSignedCms().SignerInfos[0].SignatureAlgorithm.Value) is { } reason)
+                    {
+                        errors.Add("The signature time-stamp cannot be verified: " + reason);
+                        continue;
+                    }
                     if (Rfc3161TimestampToken.TryDecode(attr.Values[0].RawData, out var token, out _) &&
                         token.VerifySignatureForSignerInfo(signerInfo, out var authority))
                     {
@@ -480,6 +514,7 @@ public static class PdfSignatureValidator
                     weak.AddRange(SignatureAlgorithms.Weaknesses("The signature time-stamp", "time-stamping authority",
                         [SignatureAlgorithms.DigestName(stamp.TokenInfo.HashAlgorithmId.Value), .. SignatureAlgorithms.Digests(stampSigner)],
                         SignatureAlgorithms.Key(timestampSigner)));
+                    quantumVulnerable |= SignatureAlgorithms.IsQuantumVulnerable(SignatureAlgorithms.SignatureName(stampSigner.SignatureAlgorithm.Value).Name);
                 }
             }
         }
@@ -511,6 +546,7 @@ public static class PdfSignatureValidator
             SignatureAlgorithm = signatureName,
             KeySize = key?.Bits,
             HasWeakAlgorithm = weak.Count > 0,
+            HasQuantumVulnerableAlgorithm = quantumVulnerable,
             Cms = contents,
             Certificates = embedded,
             SignatureDictionary = sig,

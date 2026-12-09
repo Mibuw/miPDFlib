@@ -71,6 +71,10 @@ Console.WriteLine($"{opened.IsCertificateEncrypted}, permissions: {opened.Permis
   streams.
 - Signatures of a document encrypted for certificates are validated with `PdfSignatureValidator.Validate(document)`
   on the opened document.
+- RSA key transport can be broken by a quantum computer: whoever keeps a copy of the file could decrypt it once one
+  exists ("harvest now, decrypt later"). For confidentiality over decades, encrypt with a password and AES-256, which
+  is not affected. `doc.CheckQuantumSafety()` reports such encryption – see
+  [post-quantum cryptography](signatures.md#post-quantum-cryptography).
 
 ## Changing or removing encryption
 

@@ -261,12 +261,13 @@ files of any size.
 
 | Property | Meaning |
 |---|---|
-| `IsIntegrityValid` | signed bytes unchanged, message digest and signature value correct (RSA PKCS#1 v1.5 and PSS, ECDSA), byte range excludes exactly the container |
+| `IsIntegrityValid` | signed bytes unchanged, message digest and signature value correct (RSA PKCS#1 v1.5 and PSS, ECDSA, ML-DSA with .NET 10), byte range excludes exactly the container |
 | `CoversWholeDocument` | no incremental updates after this signature; otherwise `GetSignedRevision` returns the signed version |
 | `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
 | `TimestampTime`, `IsTimestampTrusted` | verified signature time-stamp or document time-stamp; whether its authority is trusted (when `CheckCertificateChain` is set) |
 | `IsCertificateTrusted`, `ValidationTime` | chain built against the system store or `TrustedRoots` at `ValidationTime` (when `CheckCertificateChain` is set, see [time of validation](#time-of-validation)); chain problems are listed in `Errors` but do not change `IsIntegrityValid` |
-| `DigestAlgorithm`, `SignatureAlgorithm`, `KeySize`, `HasWeakAlgorithm` | the algorithms of the signature ("SHA-256", "RSA", 2048), and whether it or its time-stamp uses one that is no longer secure (see [weak algorithms](#weak-algorithms)) |
+| `DigestAlgorithm`, `SignatureAlgorithm`, `KeySize`, `HasWeakAlgorithm` | the algorithms of the signature ("SHA-256", "RSA", 2048 or "SHA-512", "ML-DSA-65"), and whether it or its time-stamp uses one that is no longer secure (see [weak algorithms](#weak-algorithms)) |
+| `HasQuantumVulnerableAlgorithm`, `IsProtectedByQuantumSafeTimestamp` | whether the signature or its time-stamp uses an algorithm a quantum computer could break, and whether a later post-quantum document time-stamp covers it (see [post-quantum cryptography](#post-quantum-cryptography)) |
 | `CertificationLevel` | DocMDP level of a certification signature |
 | `FieldLock`, `ModifiedLockedFields` | FieldMDP lock of the signature and the locked fields whose value was changed or that were removed after signing |
 | `ChangesAfterSigning`, `HasDisallowedChanges` | what was changed in later revisions and whether it is permitted (see [changes after signing](#changes-after-signing)) |
@@ -294,6 +295,40 @@ foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")
 `Errors` and `ToString()` write control characters and the characters that change the direction of text as
 `\uXXXX`, so they can be logged as they are. `FieldName`, `SignerName`, `Reason` and `Location` are returned as the
 document states them: escape them where you log them.
+
+### Post-quantum cryptography
+
+A cryptographically relevant quantum computer could break RSA, DSA, ECDSA and EdDSA (Shor's algorithm) and then forge
+signatures made with them. Signatures keep their value if a document time-stamp with a post-quantum algorithm covers
+them before that – the same way archive time-stamps (PAdES B-LTA) preserve signatures whose algorithms become weak.
+For every signature and document time-stamp the validator reports whether it or its time-stamp uses such an algorithm
+(`HasQuantumVulnerableAlgorithm`) and whether a later, intact document time-stamp with ML-DSA or SLH-DSA covers it
+(`IsProtectedByQuantumSafeTimestamp`; with `CheckCertificateChain`, only one of a trusted authority).
+
+`CheckQuantumSafety` lists what a quantum computer could break in a document – the inventory that migration plans to
+post-quantum cryptography start with: signatures and time-stamps that are vulnerable and not protected, encryption for
+certificates (RSA key transport or ECDH: a copy of the file could be decrypted later, "harvest now, decrypt later"),
+and password encryption with AES-128 or RC4. Password encryption with AES-256 is not affected.
+
+```csharp
+using var doc = PdfDocument.Open("archive/contract.pdf");
+foreach (var finding in doc.CheckQuantumSafety())
+    Console.WriteLine(finding);
+// Signature 'Signature1' uses RSA, which a quantum computer could break to forge it; a later document time-stamp
+// with ML-DSA or SLH-DSA preserves it (as PAdES B-LTA does).
+```
+
+Signatures with **ML-DSA** (FIPS 204; ML-DSA-44, -65 and -87 as specified for CMS in RFC 9882) are verified by the
+.NET 10 build of miPDFlib, with their certificate chains, time-stamps, OCSP responses and CRLs, where the operating
+system supports ML-DSA: Windows with post-quantum cryptography in CNG, Linux with OpenSSL 3.5 or later (not macOS).
+Elsewhere, and with the .NET 8 build, `Errors` says that the signature cannot be verified on this platform.
+SLH-DSA (FIPS 205) is recognized and reported as post-quantum, but not verified yet. Signatures made with ML-DSA by
+.NET and by OpenSSL 3.5 are checked in the tests.
+
+A document time-stamp from an authority that signs with ML-DSA – `PdfSigner.AddDocumentTimestamp(pdf, tsa)` with
+its `HttpTimestampClient` – protects the existing signatures of a document already. miPDFlib does not sign with ML-DSA
+yet: the PDF Association agreed in 2025 to add ML-DSA and SLH-DSA to the PDF specification, and Adobe Acrobat and
+most validators do not verify such signatures so far.
 
 ### Time of validation
 

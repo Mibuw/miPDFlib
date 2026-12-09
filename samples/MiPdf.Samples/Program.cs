@@ -165,7 +165,12 @@ static void Sign(string source, string path)
     var options = new SignatureValidationOptions { CheckCertificateChain = true, TrustedRoots = { certificate } };
     foreach (var result in PdfSignatureValidator.Validate(signed, options))
         Console.WriteLine($"{result}, trusted={result.IsCertificateTrusted} (checked at {result.ValidationTime:u}), " +
-            $"{result.DigestAlgorithm} with {result.SignatureAlgorithm} {result.KeySize} bits, weak={result.HasWeakAlgorithm}");
+            $"{result.DigestAlgorithm} with {result.SignatureAlgorithm} {result.KeySize} bits, weak={result.HasWeakAlgorithm}, " +
+            $"quantum-vulnerable={result.HasQuantumVulnerableAlgorithm}");
+
+    // Inventory for the move to post-quantum cryptography: what a quantum computer could break in this document
+    using var document = PdfDocument.Open(signed);
+    foreach (var finding in document.CheckQuantumSafety()) Console.WriteLine("Quantum safety: " + finding);
 }
 
 // 7. Accessible (tagged) document conforming to PDF/UA-1 and PDF/A-2a (level A: tagged as well)

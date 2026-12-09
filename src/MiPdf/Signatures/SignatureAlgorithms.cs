@@ -7,7 +7,8 @@ namespace MiPdf.Signatures;
 /// <summary>
 /// The names of digest and signature algorithms, the key size of a certificate, and whether they are too weak for
 /// signatures: SHA-1 and MD5, RSA and DSA keys under 2048 bits, elliptic curve keys under 256 bits – below what ETSI
-/// TS 119 312 and BSI TR-02102-1 still accept.
+/// TS 119 312 and BSI TR-02102-1 still accept. Also which algorithms a quantum computer can break, and the
+/// verification of post-quantum signatures (ML-DSA, with .NET 10 on platforms that support it).
 /// </summary>
 internal static class SignatureAlgorithms
 {
@@ -51,8 +52,84 @@ internal static class SignatureAlgorithms
         "2.16.840.1.101.3.4.3.2" => ("DSA", "SHA-256"),
         "1.3.101.112" => ("Ed25519", null),
         "1.3.101.113" => ("Ed448", null),
+        // FIPS 204 and 205 (RFC 9881, RFC 9882, RFC 9814)
+        "2.16.840.1.101.3.4.3.17" => ("ML-DSA-44", null),
+        "2.16.840.1.101.3.4.3.18" => ("ML-DSA-65", null),
+        "2.16.840.1.101.3.4.3.19" => ("ML-DSA-87", null),
+        "2.16.840.1.101.3.4.3.32" => ("HashML-DSA-44", "SHA-512"),
+        "2.16.840.1.101.3.4.3.33" => ("HashML-DSA-65", "SHA-512"),
+        "2.16.840.1.101.3.4.3.34" => ("HashML-DSA-87", "SHA-512"),
+        "2.16.840.1.101.3.4.3.20" => ("SLH-DSA-SHA2-128s", null),
+        "2.16.840.1.101.3.4.3.21" => ("SLH-DSA-SHA2-128f", null),
+        "2.16.840.1.101.3.4.3.22" => ("SLH-DSA-SHA2-192s", null),
+        "2.16.840.1.101.3.4.3.23" => ("SLH-DSA-SHA2-192f", null),
+        "2.16.840.1.101.3.4.3.24" => ("SLH-DSA-SHA2-256s", null),
+        "2.16.840.1.101.3.4.3.25" => ("SLH-DSA-SHA2-256f", null),
+        "2.16.840.1.101.3.4.3.26" => ("SLH-DSA-SHAKE-128s", null),
+        "2.16.840.1.101.3.4.3.27" => ("SLH-DSA-SHAKE-128f", null),
+        "2.16.840.1.101.3.4.3.28" => ("SLH-DSA-SHAKE-192s", null),
+        "2.16.840.1.101.3.4.3.29" => ("SLH-DSA-SHAKE-192f", null),
+        "2.16.840.1.101.3.4.3.30" => ("SLH-DSA-SHAKE-256s", null),
+        "2.16.840.1.101.3.4.3.31" => ("SLH-DSA-SHAKE-256f", null),
         _ => (oid ?? "", null),
     };
+
+    /// <summary>
+    /// True for the signature algorithms that a cryptographically relevant quantum computer can break with Shor's
+    /// algorithm: RSA, DSA, ECDSA and EdDSA.
+    /// </summary>
+    public static bool IsQuantumVulnerable(string? name) => name is "RSA" or "RSASSA-PSS" or "DSA" or "ECDSA" or "Ed25519" or "Ed448";
+
+    /// <summary>True for the post-quantum signature algorithms ML-DSA (FIPS 204) and SLH-DSA (FIPS 205).</summary>
+    public static bool IsPostQuantum(string? name) =>
+        name != null && (name.StartsWith("ML-DSA-", StringComparison.Ordinal) || name.StartsWith("HashML-DSA-", StringComparison.Ordinal)
+            || name.StartsWith("SLH-DSA-", StringComparison.Ordinal));
+
+    /// <summary>Why a post-quantum signature cannot be verified here, or null if it can.</summary>
+    public static string? PostQuantumUnsupported(string? oid)
+    {
+        string name = SignatureName(oid).Name;
+        if (!IsPostQuantum(name)) return null;
+#if NET10_0_OR_GREATER
+        if (MLDsaParameters(oid) != null)
+            return MLDsa.IsSupported ? null
+                : $"{name} signatures cannot be verified on this platform: it needs Windows with post-quantum cryptography (CNG) or Linux with OpenSSL 3.5 or later.";
+        return $"{name} signatures cannot be verified yet (supported: ML-DSA).";
+#else
+        return $"{name} signatures can only be verified with the .NET 10 build of miPDFlib.";
+#endif
+    }
+
+#if NET10_0_OR_GREATER
+    /// <summary>The ML-DSA parameter set of a pure ML-DSA signature algorithm, null for other algorithms.</summary>
+    private static MLDsaAlgorithm? MLDsaParameters(string? oid) => oid switch
+    {
+        "2.16.840.1.101.3.4.3.17" => MLDsaAlgorithm.MLDsa44,
+        "2.16.840.1.101.3.4.3.18" => MLDsaAlgorithm.MLDsa65,
+        "2.16.840.1.101.3.4.3.19" => MLDsaAlgorithm.MLDsa87,
+        _ => null,
+    };
+#endif
+
+    /// <summary>
+    /// Verifies a post-quantum signature over <paramref name="data"/> (pure ML-DSA with an empty context, RFC 9881 and
+    /// RFC 9882) with the public key of <paramref name="signer"/>. Null if <paramref name="oid"/> is not a post-quantum
+    /// algorithm.
+    /// </summary>
+    /// <exception cref="CryptographicException">The algorithm cannot be verified here, or does not match the key.</exception>
+    public static bool? VerifyPostQuantum(X509Certificate2 signer, string oid, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
+    {
+        if (!IsPostQuantum(SignatureName(oid).Name)) return null;
+        if (PostQuantumUnsupported(oid) is { } reason) throw new CryptographicException(reason);
+#if NET10_0_OR_GREATER
+        // the raw public key (RFC 9881) – the import of certificates and SubjectPublicKeyInfo is still experimental in .NET 10
+        if (signer.PublicKey.Oid.Value != oid) throw new CryptographicException("The certificate has no key for this ML-DSA parameter set.");
+        using var key = MLDsa.ImportMLDsaPublicKey(MLDsaParameters(oid)!, signer.PublicKey.EncodedKeyValue.RawData);
+        return key.VerifyData(data, signature);
+#else
+        throw new CryptographicException("Post-quantum signatures cannot be verified.");
+#endif
+    }
 
     /// <summary>The kind and size in bits of the public key of a certificate; null where it cannot be read.</summary>
     public static (string Kind, int Bits)? Key(X509Certificate2? certificate)

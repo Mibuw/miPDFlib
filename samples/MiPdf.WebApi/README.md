@@ -6,7 +6,7 @@ A minimal ASP.NET Core API that creates, signs and validates PDF documents with 
 |---|---|---|
 | `POST /invoices` | invoice as JSON | invoice PDF |
 | `POST /sign` | PDF upload (`file`), optional `?reason=`, header `X-Api-Key` | signed PDF (PAdES, with time-stamp if configured) |
-| `POST /validate` | PDF upload (`file`) | signature report as JSON: integrity, trust of the certificate chain, changes after signing, level, algorithms and whether one is weak |
+| `POST /validate` | PDF upload (`file`) | signature report as JSON: integrity, trust of the certificate chain, changes after signing, level, algorithms, whether one is weak and whether a quantum computer could break it |
 
 ## Run
 
@@ -55,6 +55,10 @@ certificates of the image), at the time of validation unless a time-stamp of a t
 time. The demo certificate is not trusted, so its signatures are reported with `IsCertificateTrusted: false`. Nothing
 is downloaded for the certificates of an uploaded document. `HasWeakAlgorithm: true` means that the signature or its
 time-stamp uses SHA-1, MD5 or a key that is too short (RSA under 2,048 bits); `Errors` says which.
+`HasQuantumVulnerableAlgorithm: true` means RSA, DSA, ECDSA or EdDSA, which a quantum computer could break – the
+signature keeps its value if a later document time-stamp with ML-DSA or SLH-DSA covers it
+(`IsProtectedByQuantumSafeTimestamp`). ML-DSA signatures can only be verified where the operating system supports
+ML-DSA: Linux with OpenSSL 3.5 or later (check `openssl version` in the image) or Windows with post-quantum CNG.
 
 Keep the password and the API key in a secret store in production. miPDFlib's resource limits (`PdfLimits`) protect
 against decompression bombs and similar crafted files. For keys in an HSM or a cloud signing

@@ -16,6 +16,7 @@ MiPdf.PdfA.PdfAConformance.PdfA2A = 8 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA3A = 9 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfA.PdfAConformance.PdfA4E = 10 -> MiPdf.PdfA.PdfAConformance
 MiPdf.PdfDocument.CheckPdfX(MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.PdfDocument.CheckQuantumSafety(MiPdf.Signatures.SignatureValidationOptions? options = null) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.GetPdfXVersion() -> string?
 MiPdf.PdfDocument.OutputIntent.get -> MiPdf.Graphics.PdfOutputIntent?
 MiPdf.PdfDocument.OutputIntent.set -> void
@@ -28,5 +29,8 @@ MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX1A = 0 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX3 = 1 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX4 = 2 -> MiPdf.PdfX.PdfXConformance
+MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.get -> bool
+MiPdf.Signatures.SignatureValidationResult.HasQuantumVulnerableAlgorithm.init -> void
+MiPdf.Signatures.SignatureValidationResult.IsProtectedByQuantumSafeTimestamp.get -> bool
 static MiPdf.Graphics.PdfOutputIntent.Registered(string! outputConditionIdentifier, string? outputCondition = null) -> MiPdf.Graphics.PdfOutputIntent!
 static MiPdf.PdfX.PdfXChecker.Check(MiPdf.PdfDocument! document, MiPdf.PdfX.PdfXConformance conformance) -> System.Collections.Generic.IReadOnlyList<string!>!

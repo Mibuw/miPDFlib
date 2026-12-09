@@ -47,6 +47,8 @@ internal static class CmsVerifier
         if (signedAttributes == null)
         {
             // no signed attributes: the signature is over the digest of the content itself
+            if (SignatureAlgorithms.IsPostQuantum(SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithm.Value).Name))
+                throw new CryptographicException("Post-quantum signatures without signed attributes are not supported.");
             signedHash = documentDigest;
         }
         else
@@ -64,7 +66,7 @@ internal static class CmsVerifier
             signedHash = CmsBuilder.Hash(digestAlgorithm, signedAttributes);
         }
 
-        if (!VerifySignatureValue(certificate, signatureAlgorithm, digestAlgorithm, signedHash, signature))
+        if (!VerifySignatureValue(certificate, signatureAlgorithm, digestAlgorithm, signedHash, signedAttributes, signature))
             throw new CryptographicException("The signature value is invalid.");
     }
 
@@ -101,11 +103,17 @@ internal static class CmsVerifier
         }
     }
 
+    /// <summary>
+    /// Verifies the signature value: RSA and ECDSA sign the hash of the signed attributes, ML-DSA signs the attributes
+    /// themselves (<paramref name="signedData"/>, RFC 9882).
+    /// </summary>
     private static bool VerifySignatureValue(X509Certificate2 certificate, ReadOnlyMemory<byte> algorithmIdentifier, HashAlgorithmName digestAlgorithm,
-        byte[] hash, byte[] signature)
+        byte[] hash, byte[]? signedData, byte[] signature)
     {
         var algorithm = new AsnReader(algorithmIdentifier, AsnEncodingRules.BER).ReadSequence();
         string oid = algorithm.ReadObjectIdentifier();
+        if (signedData != null && SignatureAlgorithms.VerifyPostQuantum(certificate, oid, signedData, signature) is { } postQuantum)
+            return postQuantum;
         using (var rsa = certificate.GetRSAPublicKey())
         {
             if (rsa != null)
@@ -131,7 +139,7 @@ internal static class CmsVerifier
                 return ec.VerifyHash(hash, signature, DSASignatureFormat.Rfc3279DerSequence);
             }
         }
-        throw new CryptographicException("Unsupported key type (supported: RSA, ECDSA).");
+        throw new CryptographicException("Unsupported key type (supported: RSA, ECDSA, ML-DSA).");
     }
 
     /// <summary>The digest implied by an RSA PKCS#1 v1.5 signature algorithm (sha*WithRSAEncryption).</summary>

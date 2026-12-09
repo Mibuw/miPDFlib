@@ -19,6 +19,16 @@
 - `PdfDocument.OutputIntent` also replaces the sRGB output intent of PDF/A documents, e.g. to archive a document for
   print with a CMYK printing condition.
 - `PdfDocumentInfo.Trapped` (true, false or null for unknown) and `PdfDocument.GetPdfXVersion()`.
+- **Post-quantum cryptography**, first steps: `PdfDocument.CheckQuantumSafety()` lists what a quantum computer could
+  break in a document – signatures and time-stamps with RSA, DSA, ECDSA or EdDSA that no later document time-stamp
+  with ML-DSA or SLH-DSA protects, encryption for certificates (RSA key transport, ECDH; "harvest now, decrypt
+  later"), password encryption with AES-128 or RC4. `SignatureValidationResult.HasQuantumVulnerableAlgorithm` and
+  `IsProtectedByQuantumSafeTimestamp` tell it per signature.
+- **ML-DSA signatures are verified** (FIPS 204, RFC 9882; ML-DSA-44, -65 and -87) by the .NET 10 build where the
+  operating system supports ML-DSA (Windows with post-quantum CNG, Linux with OpenSSL 3.5 or later): signatures,
+  signature and document time-stamps, certificate chains, OCSP responses and CRLs. Elsewhere `Errors` says that the
+  signature cannot be verified on this platform. SLH-DSA is recognized but not verified yet. Signatures made by .NET
+  and by OpenSSL 3.5 are tested; OpenSSL 3.5 and 4.0 verify those made with .NET.
 
 ### Changed
 

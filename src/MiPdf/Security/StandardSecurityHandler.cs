@@ -46,6 +46,9 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
     /// <summary>/R of the standard security handler; /V for certificate encryption.</summary>
     public int Revision { get; }
 
+    /// <summary>The ciphers for streams and strings.</summary>
+    internal (Cipher Streams, Cipher Strings) Ciphers => (_streamCipher, _stringCipher);
+
     /// <summary>The raw /P value.</summary>
     public int Permissions { get; }
 

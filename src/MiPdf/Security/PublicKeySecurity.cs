@@ -74,6 +74,43 @@ internal static class PublicKeySecurity
         return new StandardSecurityHandler(key, streamCipher, stringCipher, encryptMetadata, v, permissions, ownerAccess);
     }
 
+    /// <summary>
+    /// How the file key is encrypted for the recipients: "RSA" (key transport) or "ECDH" (key agreement), each kind once;
+    /// recipients of other kinds are not listed. Read without a private key.
+    /// </summary>
+    public static IReadOnlyList<string> RecipientKeyKinds(PdfDictionary encrypt)
+    {
+        PdfObject? recipients = encrypt.Get(Recipients);
+        if (encrypt.GetInt(PdfName.V) >= 4
+            && encrypt.GetDictionary(PdfName.CF)?.GetDictionary(PdfName.Get(encrypt.GetName(PdfName.StmF)?.Value ?? "Identity")) is { } filter)
+            recipients = filter.Get(Recipients) ?? recipients;
+        var kinds = new List<string>();
+        foreach (var entry in (recipients?.Resolve() as PdfArray ?? (recipients != null ? new PdfArray(recipients) : new PdfArray()))
+            .Select(r => (r.Resolve() as PdfString)?.Bytes).OfType<byte[]>())
+        {
+            try
+            {
+                var cms = new EnvelopedCms();
+                cms.Decode(entry);
+                foreach (var recipient in cms.RecipientInfos)
+                {
+                    string? kind = recipient.Type switch
+                    {
+                        RecipientInfoType.KeyTransport => "RSA",
+                        RecipientInfoType.KeyAgreement => "ECDH",
+                        _ => null,
+                    };
+                    if (kind != null && !kinds.Contains(kind)) kinds.Add(kind);
+                }
+            }
+            catch (CryptographicException)
+            {
+                // an unreadable entry
+            }
+        }
+        return kinds;
+    }
+
     /// <summary>Decrypts one /Recipients entry with the certificate's private key, or returns null if it is not addressed to it.</summary>
     private static byte[]? TryDecrypt(byte[] entry, X509Certificate2 certificate)
     {
