@@ -213,9 +213,10 @@ The namespace is `MiPdf` (`using MiPdf;`). Versions up to 0.2.3-alpha were publi
 which is deprecated; switch the package reference to `miPDFlib`, no code changes are needed.
 
 Every release is also available as a [GitHub release](https://github.com/Mibuw/miPDFlib/releases) with the
-`.nupkg` and symbol package attached. From 1.8.1 on, every package has a build provenance
-attestation of the release workflow: `gh attestation verify miPDFlib.<version>.nupkg --repo Mibuw/miPDFlib` checks
-that it was built from this repository.
+`.nupkg` and symbol package attached. From 1.8.1 on, these packages have a build provenance attestation of the
+release workflow: `gh attestation verify miPDFlib.<version>.nupkg --repo Mibuw/miPDFlib` checks that a package of the
+GitHub release was built from this repository. The packages on nuget.org have the same content and, in addition,
+nuget.org's repository signature (checked by `dotnet nuget verify`), so their files differ from the attested ones.
 
 > **Versioning:** releases follow [Semantic Versioning](https://semver.org). Since 1.0 the public API is stable:
 > breaking changes only in a new major version, recorded in

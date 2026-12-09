@@ -4,7 +4,8 @@ name: Release
 # (miPDFlib, miPDFlib.Rendering and miPDFlib.PostScript, all with the tag's version; Rendering and PostScript depend on exactly that
 # miPDFlib version) to nuget.org
 # (Trusted Publishing, no stored API key) and create a GitHub release with the packages attached. Every package gets a
-# SLSA build provenance attestation (Sigstore), to be checked with: gh attestation verify <package> --repo Mibuw/miPDFlib
+# SLSA build provenance attestation (Sigstore), to be checked on the files of the GitHub release with:
+# gh attestation verify <package> --repo Mibuw/miPDFlib (nuget.org adds its repository signature, which changes the file)
 #
 # Setup (once): on nuget.org add a Trusted Publishing policy for repository Mibuw/miPDFlib and workflow file
 # release.yml, and store the nuget.org profile name (not the e-mail address) as repository secret NUGET_USER.

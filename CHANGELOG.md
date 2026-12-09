@@ -9,8 +9,10 @@ is unchanged.
 
 ### Added
 
-- Every package of a release gets a SLSA build provenance attestation of the release workflow:
-  `gh attestation verify <package> --repo Mibuw/miPDFlib` checks that it was built from this repository.
+- The packages of every GitHub release get a SLSA build provenance attestation of the release workflow:
+  `gh attestation verify <package> --repo Mibuw/miPDFlib` checks that a package was built from this repository. The
+  packages on nuget.org have the same content and, in addition, nuget.org's repository signature, so their files
+  differ from the attested ones.
 
 ### Changed
 
