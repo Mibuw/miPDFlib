@@ -6,7 +6,8 @@
 
 - CI validates a document of every PDF/A and PDF/UA level miPDFlib creates with veraPDF on every push: PDF/A-1a to
   4f, PDF/UA-1 and PDF/UA-2, alone, combined and signed, with text, a link, a list, a table, an image, form fields and
-  attachments (`tests/MiPdf.Conformance`).
+  attachments (`tests/MiPdf.Conformance`). OpenSSL verifies the signatures of the signed ones, from the signed bytes
+  and the signature container that a script independent of miPDFlib takes from the file.
 
 ## 1.8.2
 

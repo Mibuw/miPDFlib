@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.2** (stable) – all planned feature areas are implemented and tested (1033 unit tests, real-world
+> Status: **1.8.2** (stable) – all planned feature areas are implemented and tested (1034 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.8
@@ -84,7 +84,7 @@ All changes: [CHANGELOG](https://github.com/Mibuw/miPDFlib/blob/main/CHANGELOG.m
 
 | Area | Highlights |
 |---|---|
-| **Core** | tolerant parser (xref tables/streams, object streams, automatic repair), lazy loading, full and **incremental** saving, compact output with object streams, files of any size read on demand (also > 2 GB); **diagnostics** for tolerated problems in damaged files |
+| **Core** | tolerant parser (xref tables/streams, object streams, automatic repair), lazy loading, full and **incremental** saving, compact output with object streams, files of any size read from disk on demand instead of into memory (`ReadFromFile`, always above 2 GB); **diagnostics** for tolerated problems in damaged files |
 | **Creating content** | canvas (paths, colors RGB/CMYK/gray, transparency, transformations), standard 14 fonts, **TrueType/OpenType embedding with subsetting** (full Unicode), JPEG/PNG images incl. alpha |
 | **Layout** | paragraphs with mixed formatting, justification, kerning and hyphenation; Arabic, Hebrew and other right-to-left text (shaping, bidi), Indic scripts (Devanagari, Bengali, Tamil, ...), optional ligatures; lists (nested, numbered); tables with repeated headers, column and row spans and rows split across pages; images, barcodes, automatic page breaks, header/footer with "page x of y" |
 | **Manipulation** | merge, split, import/reorder/rotate/delete pages, page templates (letterheads), watermarks, bookmarks, links, **layers** (optional content), **annotations** (highlight/underline/strike-out, free text, stamps, ink, shapes, file attachments, flattening), removing active content (JavaScript, actions, XFA) from untrusted documents |

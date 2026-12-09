@@ -7,6 +7,7 @@ using MiPdf.Images;
 using MiPdf.Layout;
 using MiPdf.Objects;
 using MiPdf.Redaction;
+using MiPdf.Rendering;
 
 namespace MiPdf.Tests.Manipulation;
 
@@ -145,5 +146,45 @@ public class RedactionTests
         Assert.StartsWith("Grüße an", text);
         Assert.Contains("aus Wien", text);
         Assert.Equal(wien.Left, final.FindText("Wien")[0].Left, 3);
+    }
+
+    [Fact]
+    public void AnImageOrFormDrawnSeveralTimesIsRedactedOnlyWhereTheAreaCoversIt()
+    {
+        // the same image and the same form twice on page 1 and once on page 2; the areas cover the first drawing of
+        // each on page 1 only (the image partly)
+        var image = PdfImage.FromPixels(4, 4, Enumerable.Repeat((byte)200, 48).ToArray(), 3);
+        var doc = PdfDocument.Create();
+        var page1 = doc.AddPage();
+        var page2 = doc.AddPage();
+        var form = new PdfFormXObject(doc, new PdfRectangle(0, 0, 300, 30));
+        using (var t = form.GetCanvas()) t.DrawText("Max Mustermann", PdfStandardFont.Helvetica, 12, 0, 10);
+        using (var c = page1.GetCanvas())
+        {
+            c.DrawImage(image, 72, 500, 200, 100);
+            c.DrawImage(image, 300, 500, 200, 100);
+            c.DrawXObject(form, 72, 700);
+            c.DrawXObject(form, 72, 300);
+        }
+        using (var c = page2.GetCanvas())
+        {
+            c.DrawImage(image, 72, 500, 200, 100);
+            c.DrawXObject(form, 72, 700);
+        }
+        var opened = PdfDocument.Open(doc.ToArray());
+        var result = opened.GetPage(1).Redact(new[] { new PdfRectangle(60, 490, 180, 620), new PdfRectangle(60, 690, 400, 740) });
+        Assert.Equal(1, result.ImagesModified);
+        Assert.Equal(14, result.GlyphsRemoved);
+
+        var saved = PdfDocument.Open(opened.ToArray());
+        var first = PdfRenderer.Render(saved.GetPage(1), new PdfRenderOptions { Dpi = 72 });
+        var second = PdfRenderer.Render(saved.GetPage(2), new PdfRenderOptions { Dpi = 72 });
+        int Gray(RenderedPage page, int x, int y) => page.Rgba[((page.Height - y) * page.Width + x) * 4];
+        Assert.Equal(0, Gray(first, 100, 550));     // first drawing, inside the area
+        Assert.Equal(200, Gray(first, 250, 550));   // first drawing, outside the area
+        Assert.Equal(200, Gray(first, 310, 550));   // second drawing
+        Assert.Equal(200, Gray(second, 100, 550));  // page 2, where page 1 is redacted
+        Assert.Single(Regex.Matches(saved.GetPage(1).ExtractText(), "Max Mustermann"));   // the second drawing
+        Assert.Single(Regex.Matches(saved.GetPage(2).ExtractText(), "Max Mustermann"));
     }
 }

@@ -78,7 +78,9 @@ jobs:
           grep -q '<rep:accept>' kosit/factur-x-report.xml
 
   # A document for every PDF/A and PDF/UA level miPDFlib creates (tests/MiPdf.Conformance: PDF/A-1a to 4f, PDF/UA-1
-  # and -2, alone, combined and signed) validated with veraPDF. The image is pinned by its digest.
+  # and -2, alone, combined and signed) validated with veraPDF; the image is pinned by its digest. The signatures of the
+  # signed ones are verified with OpenSSL, from the signed bytes and the container a script independent of miPDFlib
+  # takes from the file.
   conformance:
     runs-on: ubuntu-latest
     env:
@@ -108,4 +110,18 @@ jobs:
                 --flavour "$flavour" --format text --verbose "/data/$file" < /dev/null || status=1
             done
           done < conformance-output/manifest.txt
+          exit $status
+      - name: OpenSSL (signatures)
+        run: |
+          openssl version
+          status=0
+          count=0
+          for file in conformance-output/*-signed.pdf; do
+            echo "$file"
+            python3 -I tests/MiPdf.Conformance/signature-parts.py "$file" "$RUNNER_TEMP/content.bin" "$RUNNER_TEMP/signature.der"
+            openssl cms -verify -binary -inform DER -in "$RUNNER_TEMP/signature.der" -content "$RUNNER_TEMP/content.bin" \
+              -CAfile conformance-output/signer.pem -purpose any -out /dev/null || status=1
+            count=$((count + 1))
+          done
+          [ "$count" -gt 0 ] || { echo "no signed documents"; exit 1; }
           exit $status

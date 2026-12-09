@@ -55,9 +55,11 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 
 ### What the application must do
 
-- **Limit the upload size** before calling `PdfDocument.Open` – documents are held in memory. Peak memory for a
-  document can reach about twice `MaxDecodedStreamSize` plus the file size, and its objects can take some 60 times
-  the file size (`MaxDocumentElements`).
+- **Limit the upload size** before calling `PdfDocument.Open` – `Open(byte[])`, `Open(Stream)` and by default
+  `Open(path)` hold the file in memory; with `PdfOpenOptions.ReadFromFile` (always for files over 2 GB) objects are
+  read from the file when they are needed. Peak memory for a document can reach about twice `MaxDecodedStreamSize`
+  plus the file size (without it when the file is read on demand), and its objects can take some 60 times the file
+  size (`MaxDocumentElements`).
 - **Bound the processing time:** rendering has a time limit (60 seconds per page by default; set a shorter one where
   someone waits) and a cancellation (`PdfRenderOptions.Timeout`, see the [rendering guide](docs/guide/rendering.md)),
   and so has the PostScript converter (`PostScriptOptions`). Text extraction, layout analysis, search and redaction

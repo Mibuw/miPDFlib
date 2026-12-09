@@ -281,6 +281,32 @@ files of any size.
 | `Revocation`, `RevocationDetails` | revocation status at the time of signing from the OCSP responses and CRLs stored in the document (see below) |
 | `Cms`, `Certificates`, `GetSignedAttribute(oid)` | raw container, embedded certificates, attribute values (e.g. biometric data) |
 
+### Accepting a signature
+
+Each property answers one question, and none of them alone says that a signature can be relied on:
+`IsIntegrityValid` says that the signed bytes are unchanged, not who signed them, whether the algorithms are still
+secure or what was changed afterwards. A decision to accept a signature combines them, with the certificate chain
+checked:
+
+```csharp
+var options = new SignatureValidationOptions { CheckCertificateChain = true };
+foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf"), options))
+{
+    bool accepted = r.IsIntegrityValid                   // signed bytes and signature value correct
+        && r.IsCertificateTrusted == true                // chain to a trust anchor at ValidationTime
+        && !r.HasWeakAlgorithm                           // no SHA-1, MD5 or short keys
+        && !r.HasDisallowedChanges                       // later changes only as permitted
+        && r.Revocation != RevocationStatus.Revoked;     // not revoked according to the stored validation data
+    Console.WriteLine($"{r.FieldName}: accepted={accepted}");
+}
+```
+
+Add what your application requires beyond that: a trusted time-stamp (`IsTimestampTrusted`) or a minimum PAdES
+level (`Level`), revocation data that confirms the certificates (`Revocation == RevocationStatus.Good`, or
+[online revocation checking](#online-revocation-checking)), or the trust anchors of the EU trusted lists for
+qualified signatures ([signatures from EU trusted list CAs](#signatures-from-eu-trusted-list-cas)). miPDFlib does not
+evaluate the qualification rules of eIDAS; for a legally binding validation use EU DSS as well.
+
 ### Weak algorithms
 
 SHA-1 and MD5 digests, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits are no longer secure
@@ -288,14 +314,12 @@ for signatures (ETSI TS 119 312, BSI TR-02102-1): a forger may have been able to
 checks the signature, its time-stamp and document time-stamps; for each weak algorithm it sets `HasWeakAlgorithm` and
 adds an entry to `Errors`, such as "The signature uses SHA-1, which is no longer secure for signatures".
 `IsIntegrityValid` stays true when the signed bytes are intact – documents signed years ago can still be checked –
-so decide with `HasWeakAlgorithm` whether your policy accepts the signature:
+so include `HasWeakAlgorithm` in the decision whether to accept the signature
+([accepting a signature](#accepting-a-signature)):
 
 ```csharp
 foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")))
-{
-    bool accepted = r.IsIntegrityValid && !r.HasWeakAlgorithm;
-    Console.WriteLine($"{r.FieldName}: {r.DigestAlgorithm} with {r.SignatureAlgorithm} ({r.KeySize} bits), accepted={accepted}");
-}
+    Console.WriteLine($"{r.FieldName}: {r.DigestAlgorithm} with {r.SignatureAlgorithm} ({r.KeySize} bits), weak={r.HasWeakAlgorithm}");
 ```
 
 `Errors` and `ToString()` write control characters and the characters that change the direction of text as
@@ -490,7 +514,24 @@ Some changes of a permitted kind can cover the signed content, and are not permi
 Changes that are permitted can still change what a viewer shows: after a signature without certification, a new
 comment may be placed anywhere on the page. `HasDisallowedChanges = false` therefore means that the document was
 changed only in the ways the signer permitted, not that every page looks as it did; `GetSignedRevision` returns
-the signed version for comparison.
+the signed version for comparison. With miPDFlib.Rendering the pages can be compared as a viewer shows them:
+
+```csharp
+byte[] pdf = File.ReadAllBytes("signed.pdf");
+using var current = PdfDocument.Open(pdf);
+foreach (var r in PdfSignatureValidator.Validate(pdf).Where(r => !r.CoversWholeDocument))
+{
+    using var signed = PdfDocument.Open(PdfSignatureValidator.GetSignedRevision(pdf, r));
+    if (current.PageCount != signed.PageCount)
+        Console.WriteLine($"{r.FieldName}: {signed.PageCount} pages signed, {current.PageCount} now");
+    for (int i = 1; i <= Math.Min(signed.PageCount, current.PageCount); i++)
+        if (!PdfRenderer.Render(signed.GetPage(i)).Rgba.AsSpan().SequenceEqual(PdfRenderer.Render(current.GetPage(i)).Rgba))
+            Console.WriteLine($"{r.FieldName}: page {i} looks different from the signed version");
+}
+```
+
+A comment added after signing (permitted) is reported this way, and so is the appearance of a later visible
+signature; show the differing pages side by side to a person who decides whether they matter.
 
 The certification level is the DocMDP level of the certification signature (`CertificationLevel`). Without
 certification, the changes that do not alter the signed content are permitted – page content changes after a

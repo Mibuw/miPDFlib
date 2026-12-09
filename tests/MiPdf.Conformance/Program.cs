@@ -1,6 +1,7 @@
 // Writes a document for every PDF/A and PDF/UA level miPDFlib creates, and manifest.txt with the veraPDF flavours each
-// document must pass ("file flavour [flavour ...]"). CI validates them with veraPDF (.github/workflows/ci.yml, job
-// conformance). Usage: dotnet run --project tests/MiPdf.Conformance [output directory]
+// document must pass ("file flavour [flavour ...]"). CI validates them with veraPDF and the signatures of the signed
+// ones (*-signed.pdf, certificate signer.pem) with OpenSSL (.github/workflows/ci.yml, job conformance).
+// Usage: dotnet run --project tests/MiPdf.Conformance [output directory]
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -48,6 +49,8 @@ Write("pdfua-2-pdfa-4.pdf", PdfAConformance.PdfA4, PdfUAConformance.PdfUA2, "ua2
 using var key = RSA.Create(2048);
 var request = new CertificateRequest("CN=miPDFlib conformance test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+// the certificate for checking the signatures with OpenSSL (signature-parts.py)
+File.WriteAllText(Path.Combine(output, "signer.pem"), certificate.ExportCertificatePem());
 Func<byte[], byte[]> sign = pdf => PdfSigner.Sign(pdf, new CertificateSigner(certificate), new PdfSignatureOptions
 {
     Reason = "Conformance test",
