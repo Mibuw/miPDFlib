@@ -112,7 +112,7 @@ public sealed partial class PdfDocument
         }
         else if (string.CompareOrdinal(Version, "1.7") < 0 && !options.Incremental) Version = "1.7";
 
-        Info.ModificationDate = DateTimeOffset.Now;
+        if (options.UpdateModificationDate || Info.ModificationDate == null) Info.ModificationDate = DateTimeOffset.Now;
         Info.CreationDate ??= Info.ModificationDate;
         Info.Producer ??= "miPDFlib";
         Info.Remove(PdfName.Trapped);

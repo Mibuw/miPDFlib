@@ -50,9 +50,40 @@ public class DocumentInfoTests : IClassFixture<TestPki>
         Assert.Equal("Word Processor 2.0; modified with miPDFlib", PdfDocument.Open(PdfDocument.Open(saved).ToArray()).Info.Producer);
         Assert.Equal("miPDFlib", PdfDocument.Open(PdfDocument.Open(Foreign(producer: null)).ToArray()).Info.Producer);
 
-        // incremental saves are marked as well
-        var incremental = PdfDocument.Open(Foreign()).ToArray(new PdfSaveOptions { Incremental = true });
-        Assert.Equal("Word Processor 2.0; modified with miPDFlib", PdfDocument.Open(incremental).Info.Producer);
+        // incremental saves are marked as well when they append changes
+        var opened = PdfDocument.Open(Foreign());
+        opened.Info.Title = "Changed";
+        var marked = PdfDocument.Open(opened.ToArray(new PdfSaveOptions { Incremental = true })).Info;
+        Assert.Equal("Word Processor 2.0; modified with miPDFlib", marked.Producer);
+        Assert.True(marked.ModificationDate > before);
+    }
+
+    [Fact]
+    public void IncrementalSaveWithoutChangesLeavesTheDocumentInformation()
+    {
+        var original = Foreign(xmp: true);
+        var doc = PdfDocument.Open(original);
+        _ = doc.GetPage(1).GetContentBytes(); // reading is not a change
+        _ = doc.Info.Title;
+        Assert.Equal(original, doc.ToArray(new PdfSaveOptions { Incremental = true }));
+
+        // a signature keeps covering the whole document
+        var signed = PdfSigner.Sign(original, _pki.Rsa, new PdfSignatureOptions { FieldName = "Sig1" });
+        var resaved = PdfDocument.Open(signed).ToArray(new PdfSaveOptions { Incremental = true });
+        Assert.Equal(signed, resaved);
+        Assert.True(PdfSignatureValidator.Validate(resaved)[0].CoversWholeDocument);
+    }
+
+    [Fact]
+    public void ConformanceKeepsTheModificationDateIfAsked()
+    {
+        var pdfa = PdfDocument.Create();
+        pdfa.AddPage();
+        pdfa.Info.ModificationDate = Created;
+        pdfa.Conformance = PdfAConformance.PdfA2B;
+        var reopened = PdfDocument.Open(pdfa.ToArray(new PdfSaveOptions { UpdateModificationDate = false }));
+        Assert.Equal(Created, reopened.Info.ModificationDate);
+        Assert.Contains("<xmp:ModifyDate>2020-01-02T03:04:05+01:00</xmp:ModifyDate>", Encoding.UTF8.GetString(reopened.GetXmpMetadata()!));
     }
 
     [Fact]
@@ -105,7 +136,10 @@ public class DocumentInfoTests : IClassFixture<TestPki>
         pdfa.AddPage();
         pdfa.Info.Producer = "Archive Writer";
         pdfa.Conformance = PdfAConformance.PdfA2B;
-        var reopened = PdfDocument.Open(PdfDocument.Open(pdfa.ToArray()).ToArray());
+        var archived = pdfa.ToArray();
+        // without changes an incremental save leaves the archived file as it is
+        Assert.Equal(archived, PdfDocument.Open(archived).ToArray(new PdfSaveOptions { Incremental = true }));
+        var reopened = PdfDocument.Open(PdfDocument.Open(archived).ToArray());
         Assert.Equal(new PdfAIdentification(2, "B"), reopened.GetPdfAIdentification());
         var xmp = Encoding.UTF8.GetString(reopened.GetXmpMetadata()!);
         Assert.Contains("<pdf:Producer>Archive Writer; modified with miPDFlib</pdf:Producer>", xmp);

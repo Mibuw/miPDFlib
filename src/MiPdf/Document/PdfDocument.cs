@@ -401,7 +401,8 @@ public sealed partial class PdfDocument : IDisposable
             using var update = new ChunkedBufferStream();
             WriteIncrementalUpdate(update, options);
             var original = Store.File;
-            long prefix = PdfFileWriter.IncrementalPrefixLength(Store);
+            // without changes there is no update, and the original data stays as it is (no line break either)
+            long prefix = update.Length == 0 ? original.Length : PdfFileWriter.IncrementalPrefixLength(Store);
             if (prefix + update.Length > Array.MaxLength)
                 throw new PdfException("The document is too large for a byte array; save it to a file or stream.");
             var result = new byte[prefix + update.Length];
@@ -429,9 +430,18 @@ public sealed partial class PdfDocument : IDisposable
     private void PrepareForSave(PdfSaveOptions options)
     {
         RebuildPageTreeIfNeeded();
-        OnBeforeSave(options);
+        // An incremental update holds the changes only: the modification date and the producer are updated once it
+        // is clear that there are changes. Saving without changes then appends nothing, signatures keep covering the
+        // whole document, and the outcome no longer depends on whether the clock has moved on to the next second.
+        bool deferInfo = options.Incremental && Store.IsFromFile && (options.UpdateModificationDate || options.UpdateProducer);
+        OnBeforeSave(deferInfo ? options.WithoutDocumentInfoUpdate() : options);
         if (options.Incremental && string.CompareOrdinal(Version, Store.Version) > 0)
             Catalog[PdfName.Get("Version")] = PdfName.Get(Version);
+        if (deferInfo && PdfFileWriter.HasChanges(Store))
+        {
+            UpdateDocumentInfo(options);
+            ApplyConformance(options); // writes the XMP metadata of PDF/A, PDF/UA and XMP extensions from the information
+        }
     }
 
     /// <summary>

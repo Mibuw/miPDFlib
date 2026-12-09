@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- An incremental save without changes appends nothing: the file stays as it is, byte for byte. The modification date
+  and the producer note ("; modified with miPDFlib") are set only if an incremental save appends changes. Before, such
+  a save appended the document information with a new date and the note – or, with `UpdateModificationDate` and
+  `UpdateProducer` switched off, an empty cross-reference section – so a signature no longer covered the whole
+  document, and whether the date changed depended on the second the save fell into. A repaired file still gets the
+  update that lists its objects, without a new date or note. Full saves are unchanged.
+
+### Fixed
+
+- `UpdateModificationDate = false` is respected for documents with `Conformance`, `UAConformance` or `XmpExtensions`;
+  their modification date was set to the current time on every save.
+
 ## 1.8.1
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.1. A maintenance release:

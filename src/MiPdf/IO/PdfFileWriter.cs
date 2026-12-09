@@ -10,7 +10,8 @@ public sealed class PdfSaveOptions
 {
     /// <summary>
     /// Appends changes to the original file instead of rewriting it (ISO 32000-2, 7.5.6).
-    /// Required to preserve existing digital signatures. Only valid for documents opened from a file.
+    /// Required to preserve existing digital signatures. Only valid for documents opened from a file. Without changes
+    /// nothing is appended: the file stays as it is, and so do its modification date and producer.
     /// </summary>
     public bool Incremental { get; set; }
 
@@ -28,16 +29,26 @@ public sealed class PdfSaveOptions
 
     /// <summary>
     /// Sets the modification date (/ModDate, and xmp:ModifyDate / xmp:MetadataDate in existing XMP metadata) to the
-    /// current time (default true). Signing and long-term validation updates never change the document information.
+    /// current time (default true). An incremental save sets it only if it has changes to append. Signing and
+    /// long-term validation updates never change the document information.
     /// </summary>
     public bool UpdateModificationDate { get; set; } = true;
 
     /// <summary>
     /// For documents opened from a file: appends "; modified with miPDFlib" to the producer (/Producer and
-    /// pdf:Producer), or sets "miPDFlib" if there is none (default true). Set <see cref="PdfDocumentInfo.Producer"/>
-    /// yourself and disable this option for a different text.
+    /// pdf:Producer), or sets "miPDFlib" if there is none (default true); an incremental save only if it has changes
+    /// to append. Set <see cref="PdfDocumentInfo.Producer"/> yourself and disable this option for a different text.
     /// </summary>
     public bool UpdateProducer { get; set; } = true;
+
+    /// <summary>A copy that leaves the modification date and the producer alone.</summary>
+    internal PdfSaveOptions WithoutDocumentInfoUpdate()
+    {
+        var copy = (PdfSaveOptions)MemberwiseClone();
+        copy.UpdateModificationDate = false;
+        copy.UpdateProducer = false;
+        return copy;
+    }
 }
 
 /// <summary>Writes the objects of a <see cref="PdfObjectStore"/> as a PDF file.</summary>
@@ -279,22 +290,27 @@ internal sealed class PdfFileWriter
     {
         if (!_store.IsFromFile) throw new PdfException("Incremental saving requires a document opened from a file.");
         var original = _store.File;
-        PdfOutput output;
-        if (updateOnly) output = new PdfOutput(stream, IncrementalPrefixLength(_store));
-        else
-        {
-            output = new PdfOutput(stream);
-            output.Write(original, 0, original.Length);
-            if (NeedsLineBreak(original)) output.WriteByte((byte)'\n');
-        }
-
-        int encryptNumber = _store.Trailer[PdfName.Encrypt] is PdfReference er ? er.ObjectNumber : -1;
         var directStreams = new Dictionary<PdfStream, PdfReference>(ReferenceEqualityComparer.Instance);
         var changed = FindChangedObjects(directStreams);
         // The cross-reference information of a repaired file is damaged: chaining the update to it with /Prev would
         // leave a file that other readers have to repair as well (or cannot read). The update then lists every object
         // instead, unchanged ones where the scan found them, and has no /Prev; the original bytes stay as they are.
         bool complete = _store.WasRepaired || _store.LastXrefOffset < 0;
+        // without changes there is no update: the file stays as it is, byte for byte
+        bool empty = changed.Count == 0 && !complete && !_store.DeletedObjectNumbers.Any(_store.ExistsInFile);
+
+        PdfOutput output;
+        if (updateOnly) output = new PdfOutput(stream, IncrementalPrefixLength(_store));
+        else
+        {
+            output = new PdfOutput(stream);
+            output.Write(original, 0, original.Length);
+            if (empty) return;
+            if (NeedsLineBreak(original)) output.WriteByte((byte)'\n');
+        }
+        if (empty) return;
+
+        int encryptNumber = _store.Trailer[PdfName.Encrypt] is PdfReference er ? er.ObjectNumber : -1;
         var written = complete ? new HashSet<int>(changed) : null;
         var unchanged = complete
             ? _store.FileEntries().Where(e => !written!.Contains(e.Number) && !_store.DeletedObjectNumbers.Contains(e.Number)).ToList()
@@ -380,25 +396,11 @@ internal sealed class PdfFileWriter
     /// </summary>
     private List<int> FindChangedObjects(Dictionary<PdfStream, PdfReference> directStreams)
     {
-        var plain = new PdfObjectSerializer
-        {
-            IndirectStream = s => (0, 0),
-            MapReference = r => (r.ObjectNumber, r.Generation),
-        };
+        var plain = ComparisonSerializer();
         var result = new List<int>();
         var candidates = _store.LoadedObjectNumbers.ToList();
         foreach (int number in candidates)
-        {
-            var current = _store.GetObject(number);
-            if (current == null) continue;
-            bool changed = _store.IsAdded(number);
-            if (!changed)
-            {
-                var original = _store.LoadOriginal(number);
-                changed = original == null || !SerializesEqual(plain, number, current, original);
-            }
-            if (changed) result.Add(number);
-        }
+            if (_store.GetObject(number) is { } current && IsChanged(_store, plain, number, current)) result.Add(number);
         // register direct streams contained in changed objects (they become new indirect objects)
         var pending = new Queue<int>(result);
         while (pending.Count > 0)
@@ -432,6 +434,35 @@ internal sealed class PdfFileWriter
             if (o is PdfStream s) yield return s;
             else PushChildren(o);
         }
+    }
+
+    /// <summary>
+    /// True if an incremental save of the document has objects to write: new, changed or deleted ones. Loading an
+    /// object is not a change. Unlike the save itself this registers nothing; new objects are looked at first, they
+    /// need no comparison with the file.
+    /// </summary>
+    public static bool HasChanges(PdfObjectStore store)
+    {
+        var loaded = store.LoadedObjectNumbers.ToList();
+        if (loaded.Any(n => store.IsAdded(n) && store.GetObject(n) != null)) return true;
+        if (store.DeletedObjectNumbers.Any(store.ExistsInFile)) return true;
+        var plain = ComparisonSerializer();
+        return loaded.Any(n => store.GetObject(n) is { } current && IsChanged(store, plain, n, current));
+    }
+
+    /// <summary>Serializes objects for the comparison with the file: references and direct streams as they are.</summary>
+    private static PdfObjectSerializer ComparisonSerializer() => new()
+    {
+        IndirectStream = s => (0, 0),
+        MapReference = r => (r.ObjectNumber, r.Generation),
+    };
+
+    /// <summary>True if a loaded object is new or differs from the object in the file.</summary>
+    private static bool IsChanged(PdfObjectStore store, PdfObjectSerializer plain, int number, PdfObject current)
+    {
+        if (store.IsAdded(number)) return true;
+        var original = store.LoadOriginal(number);
+        return original == null || !SerializesEqual(plain, number, current, original);
     }
 
     private static bool SerializesEqual(PdfObjectSerializer serializer, int number, PdfObject current, PdfObject original)

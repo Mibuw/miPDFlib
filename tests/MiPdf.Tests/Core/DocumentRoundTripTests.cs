@@ -214,15 +214,37 @@ public class DocumentRoundTripTests
     }
 
     [Fact]
-    public void IncrementalUpdateWithoutChangesAppendsNoObjects()
+    public void IncrementalUpdateWithoutChangesAppendsNothing()
     {
         var original = CreateSample().ToArray();
         var doc = PdfDocument.Open(original);
         _ = doc.GetPage(2).GetContentBytes(); // loading objects is not a modification
-        // The modification date stays as it is: saved in the next second, it would change the document information.
-        var updated = doc.ToArray(new PdfSaveOptions { Incremental = true, UpdateModificationDate = false });
+        // also in the next second: without changes the modification date is not updated
+        Assert.Equal(original, doc.ToArray(new PdfSaveOptions { Incremental = true }));
+        using var stream = new MemoryStream();
+        doc.Save(stream, new PdfSaveOptions { Incremental = true });
+        Assert.Equal(original, stream.ToArray());
+    }
+
+    [Fact]
+    public void IncrementalUpdateOfADamagedFileWithoutChangesOnlyRepairs()
+    {
+        var sample = CreateSample();
+        sample.Info.Producer = "Other Writer";
+        sample.Info.ModificationDate = new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var original = Damage(sample.ToArray(new PdfSaveOptions { UpdateModificationDate = false, UpdateProducer = false }), "wrong-startxref");
+        var doc = PdfDocument.Open(original);
+        Assert.True(doc.WasRepaired);
+        var updated = doc.ToArray(new PdfSaveOptions { Incremental = true });
+
+        // the update lists the objects for other readers, and changes nothing: no new date, no producer note
         var appended = Encoding.Latin1.GetString(updated, original.Length, updated.Length - original.Length);
-        Assert.DoesNotContain(" obj\n", appended);
+        Assert.Contains("xref", appended);
+        Assert.DoesNotContain(" obj", appended);
+        var reopened = PdfDocument.Open(updated);
+        Assert.False(reopened.WasRepaired);
+        Assert.Equal("Other Writer", reopened.Info.Producer);
+        Assert.Equal(new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.Zero), reopened.Info.ModificationDate);
     }
 
     [Fact]

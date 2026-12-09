@@ -46,8 +46,8 @@ doc.Save("same.pdf",  new PdfSaveOptions { Incremental = true });      // append
 | `UseObjectStreams` | additionally packs objects into compressed object streams – typically 10–40 % smaller |
 | `Incremental` | original bytes stay untouched, only changed objects are appended. **Required for signed documents.** |
 | `Version` | override the header version |
-| `UpdateModificationDate` | sets the modification date to now (default true) |
-| `UpdateProducer` | documents opened from a file: appends "; modified with miPDFlib" to the producer (default true) |
+| `UpdateModificationDate` | sets the modification date to now (default true; incremental saves only if they append changes) |
+| `UpdateProducer` | documents opened from a file: appends "; modified with miPDFlib" to the producer (default true; incremental saves only if they append changes) |
 
 ### Incremental updates
 
@@ -61,13 +61,16 @@ revisions stay intact, so existing signatures remain valid, and the update is sm
 - Damaged files whose cross-reference data had to be repaired when opening (`doc.WasRepaired`) are updated as well:
   the update then lists every object of the file and does not refer back to the damaged data, so the result opens
   without repair in any reader – while the original bytes are still kept.
+- Without changes nothing is appended: the file stays as it is, byte for byte, and so do its modification date and
+  producer – a signature keeps covering the whole document. Loading and reading objects is not a change. A repaired
+  file is the exception: it still gets the update that lists its objects, but no new date and no producer note.
 - `Save(path)` may write over the file the document was opened from; `ToArray` returns the whole file.
 
 ### Document information on saving
 
 Saving sets the modification date (`/ModDate`) and, for a document opened from a file, notes the edit in the
-producer: "Word; modified with miPDFlib" (or "miPDFlib" if there was none; the note is added only once). Existing
-XMP metadata is updated accordingly (`xmp:ModifyDate`, `xmp:MetadataDate`, `pdf:Producer`; for PDF/A documents also
+producer: "Word; modified with miPDFlib" (or "miPDFlib" if there was none; the note is added only once). An
+incremental save does both only if it appends changes. Existing XMP metadata is updated accordingly (`xmp:ModifyDate`, `xmp:MetadataDate`, `pdf:Producer`; for PDF/A documents also
 title, author, subject, keywords and creator), so PDF/A documents stay consistent. Documents without a document
 information dictionary (PDF 2.0 deprecates it, PDF/A-4 forbids it) are read from the XMP metadata. New documents get
 the producer "miPDFlib"; the creating application belongs in `doc.Info.Creator`.
