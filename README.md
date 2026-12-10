@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1081 unit tests, real-world
+> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1096 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 > This page describes the main branch, which also has the changes for 1.9 below.
 
@@ -48,6 +48,8 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
   ETSI EN 319 102-1; online revocation checking falls back on the validation data stored in the document.
 - **Content time-stamps** – a time-stamp of the document taken before signing; a signature it proves to be made after
   its certificate was revoked or had expired fails.
+- **Signing keeps every PDF/A level conforming** – invisible signatures and document time-stamps in PDF/A-1 too;
+  signing or redacting a PDF/A, PDF/UA or PDF/X document with text in a font that is not embedded throws.
 
 ### New in 1.8
 

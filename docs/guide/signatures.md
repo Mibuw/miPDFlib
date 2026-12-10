@@ -43,7 +43,7 @@ PdfSigningResult result = PdfSigner.SignFile("archive.pdf", "archive-signed.pdf"
 | `ContentTimestampClient` | from 1.9.0: time-stamp authority for a content time-stamp, see [content time-stamps](#content-time-stamps) |
 | `Certification` | certify the document (DocMDP): `NoChanges`, `FormFilling`, `FormFillingAndAnnotations` |
 | `FieldLock` | form fields locked by this signature (FieldMDP): `PdfFieldLock.All()`, `Include(..)`, `Exclude(..)` |
-| `Appearance` | text template (`{name}`, `{date}`, `{reason}`, `{location}`, `{contact}`), image (left, background or image only), font, colors |
+| `Appearance` | text template (`{name}`, `{date}`, `{reason}`, `{location}`, `{contact}`), image (left, background or image only), font (an embedded one in PDF/A, PDF/UA and PDF/X documents), colors |
 | `Password` | password of an encrypted document |
 | `Tagging` | tagged documents: whether the signature is added to the logical structure – `Automatic` (default: the first signature of a document), `Always`, `Never`; see [below](#several-signatures-in-tagged-documents) |
 | `SignatureSize` | reserved container size (default: estimated automatically) |
@@ -215,6 +215,30 @@ Adobe Acrobat expects the appearance of a signature in the layers it uses for it
 the form `/FRM`, which paints the forms `/n0` (empty) and `/n2` (text, image, drawing). miPDFlib builds every
 appearance this way. An appearance stream that paints an image directly makes Acrobat report "Error during signature
 verification. Expected a dict object." for a signature that is valid.
+
+## Signing PDF/A, PDF/UA and PDF/X documents
+
+Signing keeps a PDF/A document conforming, at every level from PDF/A-1 to PDF/A-4 and with RSA, ECDSA and the other
+key types alike. Two things matter:
+
+- **The font of a visible signature.** PDF/A, PDF/UA and PDF/X require embedded fonts, and the default font of the
+  signature text, Helvetica, is not embedded. Set `Appearance.Font` to a font from a font file. In a document that is
+  or claims to be one of these standards, signing with a standard font throws a `PdfException` (from 1.9.0) before
+  anything is signed. An appearance without text (`ImagePosition = SignatureImagePosition.ImageOnly`) needs no font.
+- **Invisible signatures and document time-stamps** get an empty appearance of size 0×0, as Acrobat gives them:
+  PDF/A-1 requires an appearance for every form field. Up to 1.8.3 they had none, so a PDF/A-1 document with an
+  invisible signature, a second signature or a document time-stamp (PAdES B-LTA) no longer conformed.
+
+```csharp
+var options = new PdfSignatureOptions
+{
+    Rectangle = new PdfRectangle(350, 50, 550, 110),
+    Appearance = new PdfSignatureAppearance { Font = PdfTrueTypeFont.FromFile("DejaVuSans.ttf") },   // embedded
+};
+```
+
+CI signs documents of PDF/A-1b (invisible, ECDSA), 2b, 3b (visible, ECDSA), 4 and PDF/UA-1 with PDF/A-2a and
+validates them with veraPDF on every push; OpenSSL verifies the signatures. For PDF/UA see also the next section.
 
 ## Several signatures in tagged documents
 

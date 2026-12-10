@@ -19,7 +19,12 @@ public sealed class RedactionOptions
     /// <summary>Optional text drawn into each box (e.g. "REDACTED").</summary>
     public string? OverlayText { get; set; }
 
-    /// <summary>Font of the <see cref="OverlayText"/> (default Helvetica); the size is fitted to each box.</summary>
+    /// <summary>
+    /// Font of the <see cref="OverlayText"/> (default Helvetica, a standard font that is not embedded); the size is
+    /// fitted to each box. Use a font from a font file (<see cref="PdfTrueTypeFont"/>) in PDF/A, PDF/UA and PDF/X
+    /// documents: these require embedded fonts, and redaction with an overlay text in a standard font throws a
+    /// <see cref="PdfException"/> before anything is redacted.
+    /// </summary>
     public PdfFont OverlayFont { get; set; } = PdfStandardFont.Helvetica;
 
     /// <summary>Color of the <see cref="OverlayText"/> (default white).</summary>
@@ -166,6 +171,7 @@ public static class PdfRedactor
         ArgumentNullException.ThrowIfNull(areas);
         options ??= new RedactionOptions();
         options.Validate();
+        if (options.OverlayText is { Length: > 0 }) page.Document.RequireEmbeddedFont(options.OverlayFont, "RedactionOptions.OverlayFont");
         var list = areas.Where(a => a.Width > 0 && a.Height > 0).ToList();
         if (list.Count == 0) return new RedactionResult();
         return Limited(page, options, () => RedactAreas(page, list, options));
@@ -301,6 +307,7 @@ public static class PdfRedactor
         ArgumentNullException.ThrowIfNull(document);
         options ??= new RedactionOptions();
         options.Validate();
+        if (options.OverlayText is { Length: > 0 }) document.RequireEmbeddedFont(options.OverlayFont, "RedactionOptions.OverlayFont");
         var total = new RedactionResult();
         foreach (var page in document.Pages)
         {
@@ -406,6 +413,10 @@ public static class PdfRedactor
         ArgumentNullException.ThrowIfNull(document);
         options ??= new RedactionOptions();
         options.Validate();
+        // before anything is redacted: an overlay text in a standard font would break PDF/A, PDF/UA and PDF/X
+        if (options.OverlayFont is PdfStandardFont && document.Pages.Any(p => p.Annotations.Any(a => a.Subtype == "Redact"
+                && (a.Dictionary.GetText(PdfName.Get("OverlayText")) ?? options.OverlayText) is { Length: > 0 })))
+            document.RequireEmbeddedFont(options.OverlayFont, "RedactionOptions.OverlayFont");
         var total = new RedactionResult();
         foreach (var page in document.Pages)
         {

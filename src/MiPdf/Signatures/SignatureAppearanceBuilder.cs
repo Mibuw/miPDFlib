@@ -72,7 +72,11 @@ internal static class SignatureAppearanceBuilder
                 draw(canvas, w, h);
                 canvas.RestoreState();
             }
-            if (text.Length > 0) DrawText(canvas, text, appearance, textBox);
+            if (text.Length > 0)
+            {
+                doc.RequireEmbeddedFont(appearance.Font, "PdfSignatureAppearance.Font");
+                DrawText(canvas, text, appearance, textBox);
+            }
         }
         widget.Dictionary[PdfName.AP] = new PdfDictionary { [PdfName.N] = xobject.Reference };
     }

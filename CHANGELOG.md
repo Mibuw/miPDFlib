@@ -43,8 +43,19 @@
   `adbe-revocationInfoArchival`) count – a revocation they show, and a good status if they cover the time of
   validation. Before, the status was unknown then, so that archived documents whose responders no longer answer had to
   be validated without online checking.
+- **Signing and redacting PDF/A, PDF/UA and PDF/X documents with text in a standard font throws a `PdfException`:**
+  a visible signature whose text is in `PdfSignatureAppearance.Font` and a redaction whose overlay text is in
+  `RedactionOptions.OverlayFont` need an embedded font (`PdfTrueTypeFont.FromFile`) in a document that is or claims to
+  be PDF/A, PDF/UA or PDF/X. The default, Helvetica, is not embedded, so the document no longer conformed. The
+  exception comes before anything is signed or redacted; an appearance without text (an image only) and a redaction
+  without overlay text need no font.
 
 ### Fixed
+
+- **Invisible signatures and document time-stamps in PDF/A-1:** their fields get an empty appearance of size 0×0, as
+  Acrobat gives them. PDF/A-1 requires an appearance for every form field, so a PDF/A-1 document with an invisible
+  signature, a document time-stamp (PAdES B-LTA) or a second signature no longer conformed (veraPDF: rule 6.9-2).
+  `CheckPdfA` reports such a field for PDF/A-1 now.
 
 - **Redaction in tagged documents:** the boxes and overlay texts are artifacts. They were content outside the logical
   structure, which PDF/UA does not allow.
@@ -67,7 +78,7 @@
   4f, PDF/UA-1 and PDF/UA-2, alone, combined, signed, and redacted without hidden information, with text, a link, a
   list, a table, an image, form fields and attachments (`tests/MiPdf.Conformance`). OpenSSL verifies the signatures of
   the signed ones, from the signed bytes and the signature container that a script independent of miPDFlib takes from
-  the file.
+  the file. Signed are PDF/A-1b (invisible ECDSA seal), 2b, 3b (visible ECDSA seal), 4 and PDF/UA-1 with PDF/A-2a.
 - [SUPPORT.md](SUPPORT.md) says where to get help and what response times to expect.
 
 ## 1.8.3

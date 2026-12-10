@@ -138,7 +138,8 @@ push ([`tests/MiPdf.Conformance`](https://github.com/Mibuw/miPDFlib/tree/main/te
 - Give every field a description: `field.ToolTip = "..."`.
 - `PdfSigner` keeps tagged documents accessible: the signature field gets a description, and with the first signature
   of a document the page gets `/Tabs /S` and a visible signature widget is added to the structure tree as `Form`
-  element. Use an embedded font for the signature text (`options.Appearance.Font`).
+  element. Use an embedded font for the signature text (`options.Appearance.Font`); signing a PDF/UA document with a
+  standard font throws a `PdfException` (from 1.9.0).
 - A further signature leaves the structure as it is, because viewers list a change of the structure as a change of
   the signed document. For several signatures in a PDF/UA document, create the signature fields with their
   descriptions and their `Form` elements before the first signature, or set `PdfSignatureOptions.Tagging` to

@@ -585,7 +585,9 @@ public static class PdfAChecker
             {
                 var subtype = annot.Subtype;
                 var rect = annot.Rect;
-                bool needsAp = subtype is not ("Popup" or "Link") && rect.Width > 0 && rect.Height > 0;
+                // PDF/A-1 requires an appearance for every form field (6.9), an invisible signature too
+                bool needsAp = subtype is not ("Popup" or "Link") && rect.Width > 0 && rect.Height > 0
+                    || subtype == "Widget" && conformance.Part() == 1;
                 if (needsAp && annot.Dictionary.GetDictionary(PdfName.AP)?.ContainsKey(PdfName.N) != true)
                     issues.Add($"{where}: {subtype} annotation without appearance stream.");
                 int flags = annot.Dictionary.GetInt(PdfName.F);

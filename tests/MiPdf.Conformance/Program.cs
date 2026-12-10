@@ -51,18 +51,32 @@ Write("pdfua-2-pdfa-4.pdf", PdfAConformance.PdfA4, PdfUAConformance.PdfUA2, "ua2
 using var key = RSA.Create(2048);
 var request = new CertificateRequest("CN=miPDFlib conformance test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
 using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
-// the certificate for checking the signatures with OpenSSL (signature-parts.py)
-File.WriteAllText(Path.Combine(output, "signer.pem"), certificate.ExportCertificatePem());
+// and with an ECDSA seal (P-256)
+using var ecKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+var ecRequest = new CertificateRequest("CN=miPDFlib conformance test seal", ecKey, HashAlgorithmName.SHA256);
+using var seal = ecRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+// the certificates for checking the signatures with OpenSSL (signature-parts.py)
+File.WriteAllText(Path.Combine(output, "signer.pem"), certificate.ExportCertificatePem() + "\n" + seal.ExportCertificatePem() + "\n");
+var appearance = new PdfSignatureAppearance { Font = PdfTrueTypeFont.FromFile(fontFile) };
 Func<byte[], byte[]> sign = pdf => PdfSigner.Sign(pdf, new CertificateSigner(certificate), new PdfSignatureOptions
 {
     Reason = "Conformance test",
     PageNumber = 1,
     Rectangle = new PdfRectangle(320, 60, 520, 120),
-    Appearance = new PdfSignatureAppearance { Font = PdfTrueTypeFont.FromFile(fontFile) },
+    Appearance = appearance,
 });
 Write("pdfa-2b-signed.pdf", PdfAConformance.PdfA2B, null, "2b", sign);
 Write("pdfa-4-signed.pdf", PdfAConformance.PdfA4, null, "4", sign);
 Write("pdfua-1-pdfa-2a-signed.pdf", PdfAConformance.PdfA2A, PdfUAConformance.PdfUA1, "ua1 2a", sign);
+// PDF/A-1 requires an appearance for every form field, an invisible signature too
+Write("pdfa-1b-signed.pdf", PdfAConformance.PdfA1B, null, "1b", pdf => PdfSigner.Sign(pdf, new CertificateSigner(seal), new PdfSignatureOptions { Reason = "Conformance test" }));
+Write("pdfa-3b-signed.pdf", PdfAConformance.PdfA3B, null, "3b", pdf => PdfSigner.Sign(pdf, new CertificateSigner(seal), new PdfSignatureOptions
+{
+    Reason = "Conformance test",
+    PageNumber = 1,
+    Rectangle = new PdfRectangle(320, 60, 520, 120),
+    Appearance = appearance,
+}));
 
 // Redacted (text on the page, in a form field and in the title) and without hidden information (metadata, the
 // attachment): both change the content and the metadata, which must stay conforming

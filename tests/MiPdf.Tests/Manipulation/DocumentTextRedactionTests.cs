@@ -130,9 +130,13 @@ public class DocumentTextRedactionTests
     [Fact]
     public void ThePatternIsReplacedWithTheOverlayTextAndDatesStayDates()
     {
+        // the document is PDF/A-2b: the overlay text on the page must be in an embedded font
+        var fontPath = TestHelpers.FindSystemFont();
+        if (fontPath == null) return;
         var doc = PdfDocument.Open(CreateDocument());
         // a replacement like "$1" is text, not a reference to a group
-        var result = doc.RedactText(new Regex(@"Muster\w+|20\d\d|^Kunde$"), new RedactionOptions { OverlayText = "[$1]" });
+        var result = doc.RedactText(new Regex(@"Muster\w+|20\d\d|^Kunde$"),
+            new RedactionOptions { OverlayText = "[$1]", OverlayFont = PdfTrueTypeFont.FromFile(fontPath) });
         Assert.Empty(result.Warnings);
         var reopened = PdfDocument.Open(doc.ToArray());
         Assert.Equal("Vertrag mit Max [$1]", reopened.Info.Title);

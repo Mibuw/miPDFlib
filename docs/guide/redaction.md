@@ -42,8 +42,9 @@ while fill color and the other settings come from the options passed to `ApplyRe
 page looks as before instead of showing where hidden text was – unless an image, a graphic or an annotation lies under
 it, which is redacted as in any area.
 
-In a tagged document the boxes are artifacts, as PDF/UA requires. In a PDF/A document set an embedded `OverlayFont`
-(`PdfTrueTypeFont.FromFile(..)`) for the overlay text: the default, Helvetica, is not embedded.
+In a tagged document the boxes are artifacts, as PDF/UA requires. In a PDF/A, PDF/UA or PDF/X document set an embedded
+`OverlayFont` (`PdfTrueTypeFont.FromFile(..)`) for the overlay text: the default, Helvetica, is not embedded, and with
+it redaction throws a `PdfException` (from 1.9.0) before anything is redacted. Without overlay text no font is used.
 
 `RedactText` also searches the text outside the page content, wherever it is on the page: annotations whose text
 (contents, author, subject, rich text, the name or description of an attached file, the address of a link) contains a

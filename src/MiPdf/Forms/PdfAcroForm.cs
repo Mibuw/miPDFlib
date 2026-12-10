@@ -394,14 +394,17 @@ public sealed partial class PdfAcroForm
     /// <summary>
     /// Adds a signature field; without <paramref name="emptyAppearance"/> a visible field gets no appearance (the
     /// signer builds one right away, and an empty one would be left behind in the file as an object nothing refers to).
+    /// An invisible field (empty rectangle) always gets an empty appearance of size 0×0, as Acrobat gives it: PDF/A-1
+    /// requires an appearance for every form field (ISO 19005-1, 6.9), the later parts only for widgets with a size.
     /// </summary>
     internal PdfSignatureField AddSignatureField(PdfPage page, string name, PdfRectangle rect, bool emptyAppearance)
     {
         var field = NewWidgetField(page, name, rect, "Sig");
         field.Set(PdfName.F, 132); // print + locked
-        if (emptyAppearance && rect.Width > 0 && rect.Height > 0)
+        bool invisible = rect.Width <= 0 || rect.Height <= 0;
+        if (emptyAppearance || invisible)
         {
-            var ap = new PdfFormXObject(Document, new PdfRectangle(0, 0, rect.Width, rect.Height));
+            var ap = new PdfFormXObject(Document, invisible ? new PdfRectangle(0, 0, 0, 0) : new PdfRectangle(0, 0, rect.Width, rect.Height));
             ap.Stream.SetBytes(Array.Empty<byte>());
             var apDict = new PdfDictionary { [PdfName.N] = ap.Reference };
             field[PdfName.AP] = apDict;

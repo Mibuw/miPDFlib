@@ -102,7 +102,11 @@ public sealed class PdfSignatureAppearance
     /// <summary>Where the <see cref="Image"/> is placed (default <see cref="SignatureImagePosition.Left"/>).</summary>
     public SignatureImagePosition ImagePosition { get; set; } = SignatureImagePosition.Left;
 
-    /// <summary>Font of the text (default Helvetica; use an embedded font for PDF/A or non-Latin text).</summary>
+    /// <summary>
+    /// Font of the text (default Helvetica, a standard font that is not embedded). Use a font from a font file
+    /// (<see cref="PdfTrueTypeFont"/>) for non-Latin text and in PDF/A, PDF/UA and PDF/X documents: these require
+    /// embedded fonts, and signing one of them with a standard font throws a <see cref="PdfException"/>.
+    /// </summary>
     public PdfFont Font { get; set; } = PdfStandardFont.Helvetica;
 
     /// <summary>Font size; 0 = fit the text into the rectangle.</summary>

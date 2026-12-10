@@ -6,6 +6,7 @@ using MiPdf.Graphics;
 using MiPdf.Images;
 using MiPdf.Layout;
 using MiPdf.Objects;
+using MiPdf.PdfA;
 using MiPdf.Redaction;
 using MiPdf.Rendering;
 
@@ -186,5 +187,59 @@ public class RedactionTests
         Assert.Equal(200, Gray(second, 100, 550));  // page 2, where page 1 is redacted
         Assert.Single(Regex.Matches(saved.GetPage(1).ExtractText(), "Max Mustermann"));   // the second drawing
         Assert.Single(Regex.Matches(saved.GetPage(2).ExtractText(), "Max Mustermann"));
+    }
+
+    private static PdfDocument PdfADocument(PdfAConformance conformance, PdfFont font)
+    {
+        var doc = PdfDocument.Create();
+        doc.Conformance = conformance;
+        using (var c = doc.AddPage().GetCanvas()) c.DrawText("Kunde Max Mustermann", font, 12, 72, 700);
+        return PdfDocument.Open(doc.ToArray());
+    }
+
+    [Fact]
+    public void AnOverlayTextInAStandardFontIsRefusedWhereFontsMustBeEmbedded()
+    {
+        // PDF/A, PDF/UA and PDF/X require embedded fonts: the overlay text would make the document fail them
+        var doc = PdfADocument(PdfAConformance.PdfA2B, PdfStandardFont.Helvetica);
+        var content = doc.GetPage(1).GetContentBytes();
+        var overlay = new RedactionOptions { OverlayText = "REDACTED" };
+        var e = Assert.Throws<PdfException>(() => doc.RedactText("Max Mustermann", options: overlay));
+        Assert.Contains("PDF/A-2b", e.Message);
+        Assert.Contains("RedactionOptions.OverlayFont", e.Message);
+        Assert.Throws<PdfException>(() => doc.GetPage(1).Redact(new[] { new PdfRectangle(60, 690, 300, 720) }, overlay));
+        // refused before anything is redacted
+        Assert.Equal(content, doc.GetPage(1).GetContentBytes());
+
+        // the overlay text of a Redact annotation too
+        var page = doc.GetPage(1);
+        page.MarkForRedaction(page.FindText("Max Mustermann")[0], "geschwärzt");
+        Assert.Throws<PdfException>(() => doc.ApplyRedactions());
+        Assert.Equal(content, doc.GetPage(1).GetContentBytes());
+
+        // without overlay text no font is used
+        Assert.Equal(5, doc.RedactText("Kunde").GlyphsRemoved);
+    }
+
+    [Fact]
+    public void AnOverlayTextInAnEmbeddedFontKeepsTheDocumentConforming()
+    {
+        var path = TestHelpers.FindSystemFont();
+        if (path == null) return;
+        var doc = PdfADocument(PdfAConformance.PdfA1B, PdfTrueTypeFont.FromFile(path));
+        var result = doc.RedactText("Max Mustermann", options: new RedactionOptions { OverlayText = "REDACTED", OverlayFont = PdfTrueTypeFont.FromFile(path) });
+        Assert.True(result.GlyphsRemoved > 0);
+        var saved = PdfDocument.Open(doc.ToArray());
+        Assert.DoesNotContain("Max Mustermann", saved.GetPage(1).ExtractText());
+        Assert.Contains("REDACTED", saved.GetPage(1).ExtractText());
+        Assert.Empty(saved.CheckPdfA(PdfAConformance.PdfA1B));
+    }
+
+    [Fact]
+    public void AnOverlayTextInAStandardFontIsAcceptedInOtherDocuments()
+    {
+        var doc = PdfDocument.Open(CreateDocument());
+        var result = doc.RedactText("Wien", options: new RedactionOptions { OverlayText = "X" });
+        Assert.Equal(4, result.GlyphsRemoved);
     }
 }

@@ -50,6 +50,10 @@ var options = new PdfSignatureOptions
 
 On rotated pages the appearance is drawn upright automatically. Without `Rectangle` the signature is invisible.
 
+In PDF/A, PDF/UA and PDF/X documents set `Font` to an embedded font, e.g.
+`Font = MiPdf.Fonts.PdfTrueTypeFont.FromFile("DejaVuSans.ttf")`: the default, Helvetica, is not embedded, and signing
+such a document with it throws a `PdfException` (from 1.9.0). Invisible signatures keep every PDF/A level conforming.
+
 ## 3. Add a time-stamp (PAdES B-T)
 
 A time-stamp from a time-stamp authority (RFC 3161) proves when the document was signed. Several authorities can be

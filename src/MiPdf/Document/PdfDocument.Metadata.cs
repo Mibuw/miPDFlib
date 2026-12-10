@@ -48,6 +48,34 @@ public sealed partial class PdfDocument
         return new PdfAIdentification(part, Value("conformance")?.ToUpperInvariant() ?? "");
     }
 
+    /// <summary>
+    /// The standard that requires embedded fonts which the document is set to produce or claims to conform to (PDF/A,
+    /// PDF/UA or PDF/X, e.g. "PDF/A-2b"), or null if there is none.
+    /// </summary>
+    internal string? StandardRequiringEmbeddedFonts()
+    {
+        if (Conformance is { } pdfA) return $"PDF/A-{pdfA.Part()}{pdfA.Level().ToLowerInvariant()}";
+        if (GetPdfAIdentification() is { } identification) return identification.ToString();
+        if (_uaConformance is { } ua) return ua == PdfUAConformance.PdfUA2 ? "PDF/UA-2" : "PDF/UA-1";
+        if (GetXmpMetadata() is { } xmp
+            && System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.UTF8.GetString(xmp), @"pdfuaid:part(?:>\s*|\s*=\s*[""'])\s*(\d)") is { Success: true } part)
+            return "PDF/UA-" + part.Groups[1].Value;
+        if (XConformance is { } pdfX) return pdfX.VersionName();
+        return GetPdfXVersion();
+    }
+
+    /// <summary>
+    /// Throws if text is to be drawn with a standard font (not embedded) although the document requires embedded fonts
+    /// (see <see cref="StandardRequiringEmbeddedFonts"/>): the document would no longer conform. <paramref name="setting"/>
+    /// names the option that selects the font.
+    /// </summary>
+    internal void RequireEmbeddedFont(MiPdf.Fonts.PdfFont font, string setting)
+    {
+        if (font is not MiPdf.Fonts.PdfStandardFont || StandardRequiringEmbeddedFonts() is not { } standard) return;
+        throw new PdfException($"The document is {standard}, which requires embedded fonts, but the standard font {font.Name} is not " +
+            $"embedded: set {setting} to a font from a font file (PdfTrueTypeFont.FromFile).");
+    }
+
     /// <summary>Returns the XMP metadata of the document, or null.</summary>
     public byte[]? GetXmpMetadata() => Catalog.GetStream(PdfName.Metadata)?.GetBytes();
 
