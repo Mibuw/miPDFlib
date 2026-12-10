@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.9.0
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.0. It adds the redaction
+of text outside the pages and the removal of hidden information, an overall verdict of a signature after
+ETSI EN 319 102-1 and content time-stamps; online revocation checking falls back on the validation data stored in the
+document, and signing keeps every PDF/A level conforming. The public API is extended, nothing is removed; existing
+code compiles as before. Three changes of behaviour to check when updating: `RedactText` also replaces or removes the
+text outside the pages (bookmarks, metadata, attachments, signatures and links that contain it);
+`SignatureValidationResult.ToString()` shows the verdict and its reason instead of "valid" or "INVALID"; and signing
+or redacting a PDF/A, PDF/UA or PDF/X document with text in a standard font, which is not embedded, throws a
+`PdfException`.
 
 ### Added
 

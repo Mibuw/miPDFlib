@@ -35,11 +35,10 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1096 unit tests, real-world
+> Status: **1.9.0** (stable) – all planned feature areas are implemented and tested (1096 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
-> This page describes the main branch, which also has the changes for 1.9 below.
 
-### Coming in 1.9 (on the main branch, not released yet)
+### New in 1.9
 
 - **Redaction outside the pages** – `RedactText` also replaces or removes the text in bookmarks, metadata, page labels,
   layer names, attachments, XFA data and signatures; `RemoveHiddenInformation` removes what the pages do not show

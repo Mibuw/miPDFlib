@@ -1170,6 +1170,7 @@ MiPdf.PdfDocument.RedactText(System.Text.RegularExpressions.Regex! pattern, MiPd
 MiPdf.PdfDocument.RemoveActiveContent(bool removeEmbeddedFiles = false) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.RemoveAttachment(string! name) -> bool
 MiPdf.PdfDocument.RemoveEncryption() -> void
+MiPdf.PdfDocument.RemoveHiddenInformation(MiPdf.Redaction.HiddenInformationOptions? options = null) -> System.Collections.Generic.IReadOnlyList<string!>!
 MiPdf.PdfDocument.RemovePage(int index) -> void
 MiPdf.PdfDocument.ReorderPages(System.Collections.Generic.IEnumerable<int>! order) -> void
 MiPdf.PdfDocument.ReplaceObject(MiPdf.Objects.PdfReference! reference, MiPdf.Objects.PdfObject! obj) -> void
@@ -1409,6 +1410,22 @@ MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX1A = 0 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX3 = 1 -> MiPdf.PdfX.PdfXConformance
 MiPdf.PdfX.PdfXConformance.PdfX4 = 2 -> MiPdf.PdfX.PdfXConformance
+MiPdf.Redaction.HiddenInformationOptions
+MiPdf.Redaction.HiddenInformationOptions.HiddenInformationOptions() -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveActiveContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveActiveContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveAttachments.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveAttachments.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveCroppedContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveCroppedContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveHiddenContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveHiddenContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveMetadata.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveMetadata.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemovePrivateData.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemovePrivateData.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.set -> void
 MiPdf.Redaction.PdfRedactor
 MiPdf.Redaction.RedactionOptions
 MiPdf.Redaction.RedactionOptions.FillColor.get -> MiPdf.Graphics.PdfColor?
@@ -1432,6 +1449,8 @@ MiPdf.Redaction.RedactionOptions.Timeout.get -> System.TimeSpan?
 MiPdf.Redaction.RedactionOptions.Timeout.set -> void
 MiPdf.Redaction.RedactionResult
 MiPdf.Redaction.RedactionResult.AnnotationsRemoved.get -> int
+MiPdf.Redaction.RedactionResult.AttachmentsRemoved.get -> int
+MiPdf.Redaction.RedactionResult.DocumentTextsRedacted.get -> int
 MiPdf.Redaction.RedactionResult.GlyphsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.ImagesModified.get -> int
 MiPdf.Redaction.RedactionResult.ImagesRemoved.get -> int
@@ -1644,6 +1663,8 @@ MiPdf.Signatures.PdfSignatureOptions.Certification.get -> MiPdf.Signatures.Certi
 MiPdf.Signatures.PdfSignatureOptions.Certification.set -> void
 MiPdf.Signatures.PdfSignatureOptions.ContactInfo.get -> string?
 MiPdf.Signatures.PdfSignatureOptions.ContactInfo.set -> void
+MiPdf.Signatures.PdfSignatureOptions.ContentTimestampClient.get -> MiPdf.Signatures.ITimestampClient?
+MiPdf.Signatures.PdfSignatureOptions.ContentTimestampClient.set -> void
 MiPdf.Signatures.PdfSignatureOptions.DigestAlgorithm.get -> System.Security.Cryptography.HashAlgorithmName
 MiPdf.Signatures.PdfSignatureOptions.DigestAlgorithm.set -> void
 MiPdf.Signatures.PdfSignatureOptions.FieldLock.get -> MiPdf.Signatures.PdfFieldLock?
@@ -1729,6 +1750,8 @@ MiPdf.Signatures.SignatureValidationResult.CertificationLevel.init -> void
 MiPdf.Signatures.SignatureValidationResult.ChangesAfterSigning.get -> System.Collections.Generic.IReadOnlyList<MiPdf.Signatures.DocumentChange!>!
 MiPdf.Signatures.SignatureValidationResult.Cms.get -> byte[]?
 MiPdf.Signatures.SignatureValidationResult.Cms.init -> void
+MiPdf.Signatures.SignatureValidationResult.ContentTimestampTime.get -> System.DateTimeOffset?
+MiPdf.Signatures.SignatureValidationResult.ContentTimestampTime.init -> void
 MiPdf.Signatures.SignatureValidationResult.CoversWholeDocument.get -> bool
 MiPdf.Signatures.SignatureValidationResult.CoversWholeDocument.init -> void
 MiPdf.Signatures.SignatureValidationResult.DigestAlgorithm.get -> string?
@@ -1750,6 +1773,7 @@ MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.get -> bool
 MiPdf.Signatures.SignatureValidationResult.HasWeakAlgorithm.init -> void
 MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.IsCertificateTrusted.init -> void
+MiPdf.Signatures.SignatureValidationResult.IsContentTimestampTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.IsDocumentTimestamp.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.get -> bool
 MiPdf.Signatures.SignatureValidationResult.IsIntegrityValid.init -> void
@@ -1783,6 +1807,28 @@ MiPdf.Signatures.SignatureValidationResult.SubFilter.init -> void
 MiPdf.Signatures.SignatureValidationResult.TimestampTime.get -> System.DateTimeOffset?
 MiPdf.Signatures.SignatureValidationResult.TimestampTime.init -> void
 MiPdf.Signatures.SignatureValidationResult.ValidationTime.get -> System.DateTimeOffset?
+MiPdf.Signatures.SignatureValidationResult.Verdict.get -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureValidationResult.VerdictReason.get -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Failed = 2 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Indeterminate = 0 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Passed = 1 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.AlgorithmNotSupported = 5 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateChainInvalid = 9 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateExpired = 11 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateNotTrusted = 8 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateNotYetValid = 4 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateRevoked = 10 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.ChainNotChecked = 7 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.DisallowedChanges = 3 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.FormatFailure = 1 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.IntegrityFailure = 2 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.None = 0 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.RevocationUnknown = 12 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.SignerCertificateNotFound = 6 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.TimestampOrderFailure = 13 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.WeakAlgorithm = 14 -> MiPdf.Signatures.SignatureVerdictReason
 MiPdf.Tagging.ArtifactType
 MiPdf.Tagging.ArtifactType.Background = 4 -> MiPdf.Tagging.ArtifactType
 MiPdf.Tagging.ArtifactType.Layout = 2 -> MiPdf.Tagging.ArtifactType
@@ -2226,6 +2272,7 @@ static MiPdf.Signatures.CertificateSigner.FromPfx(string! path, string? password
 static MiPdf.Signatures.CmsUtil.AddSignatureTimestamp(byte[]! cms, MiPdf.Signatures.ITimestampClient! tsa, System.Security.Cryptography.HashAlgorithmName? hashAlgorithm = null) -> byte[]!
 static MiPdf.Signatures.CmsUtil.AddUnsignedAttribute(byte[]! cms, string! oid, byte[]! valueDer) -> byte[]!
 static MiPdf.Signatures.CmsUtil.AssembleSignedData(byte[]! signedAttributes, byte[]! signatureValue, System.Security.Cryptography.X509Certificates.X509Certificate2! signerCertificate, System.Collections.Generic.IEnumerable<System.Security.Cryptography.X509Certificates.X509Certificate2!>? chain = null, System.Security.Cryptography.HashAlgorithmName? digestAlgorithm = null, System.Security.Cryptography.RSASignaturePadding? rsaPadding = null) -> byte[]!
+static MiPdf.Signatures.CmsUtil.CreateContentTimestamp(byte[]! documentDigest, MiPdf.Signatures.ITimestampClient! tsa, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> System.Security.Cryptography.AsnEncodedData!
 static MiPdf.Signatures.CmsUtil.CreateSignedAttributes(byte[]! documentDigest, System.Security.Cryptography.X509Certificates.X509Certificate2! signerCertificate, MiPdf.Signatures.PdfSignatureFormat format = MiPdf.Signatures.PdfSignatureFormat.PAdES, System.DateTimeOffset? signingTime = null, System.Collections.Generic.IEnumerable<System.Security.Cryptography.AsnEncodedData!>? additionalAttributes = null) -> byte[]!
 static MiPdf.Signatures.CmsUtil.GetSignatureValue(byte[]! cms) -> byte[]!
 static MiPdf.Signatures.CmsUtil.GetSignedAttribute(byte[]! cms, string! oid) -> byte[]?

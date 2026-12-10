@@ -134,7 +134,9 @@ property-based tests, and one fix found by them (large real numbers are written 
 releases rows 75 to 78: an incremental save without changes appends nothing; PDF/A level A, PDF/A-4e and PDF/X;
 post-quantum inventory, ML-DSA verification and experimental ML-DSA signing. 1.8.3 only updates
 System.Security.Cryptography.Pkcs to 10.0.16: on .NET 8, 10.0.15 brought in a dependency with a known vulnerability.
-Rows 79 to 83 are on the main branch and will be released as 1.9.0.
+1.9.0 releases rows 79 to 83: redaction outside the pages and the removal of hidden information, the overall verdict
+of a signature, online revocation checking with the stored validation data, content time-stamps, and signing that
+keeps every PDF/A level conforming.
 
 The items of the roadmap so far:
 
