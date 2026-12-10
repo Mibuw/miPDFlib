@@ -9,8 +9,9 @@ one of three ways:
 
 About 40 operations then run on the result: opening, document information, outlines, forms, the Factur-X invoice and
 attachments; per page text, visible text, lines, letters, search, layout analysis with all exports, paths, images and
-rendering; then signature validation, the PDF/A and PDF/UA checks, saving (also incrementally), importing pages,
-flattening, extracting pages, redacting and removing active content. PostScript seeds are converted first.
+rendering; then signature validation, the PDF/A and PDF/UA checks, saving (also incrementally), removing hidden
+information, importing pages, flattening, extracting pages, redacting areas and text and removing active content.
+PostScript seeds are converted first.
 
 A finding is:
 

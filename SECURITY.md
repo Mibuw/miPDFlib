@@ -14,8 +14,9 @@ Please report security problems privately via a
 
 ## Supported versions
 
-Security fixes are released for the latest version on nuget.org. There are no maintenance branches for older
-versions.
+Security fixes are released for the latest version on nuget.org: as a patch release of it, made from a maintenance
+branch (such as `release/1.8` for 1.8.3) when the next version is still being prepared. Older versions get no fixes;
+update to the latest version.
 
 ## Threat model
 
@@ -80,8 +81,10 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - **Logging:** messages of the library are escaped; text the application takes from a document itself (field names,
   signer names, extracted text) is not – escape it where you log it.
 - **Signature validation:** `PdfSignatureValidator` checks integrity, the certificate chain at a proven time
-  (`CheckCertificateChain`), time-stamps and their authorities, the revocation data stored in the document, and which
-  changes were made after signing and whether they are permitted (`ChangesAfterSigning`, `HasDisallowedChanges`). It
+  (`CheckCertificateChain`), time-stamps and their authorities, the revocation data stored in the document (or online
+  with `RevocationMode.Online`, through `HttpRevocationSource`), and which changes were made after signing and whether
+  they are permitted (`ChangesAfterSigning`, `HasDisallowedChanges`). From 1.9.0 `Verdict` sums this up as passed,
+  failed or indeterminate, with the reason in `VerdictReason`; accept a signature only if it passed. It
   does **not** apply EU trusted lists or qualification rules – pass the trust anchors, including those of the
   time-stamping authorities, in `TrustedRoots` – and does not compare the pages visually: a permitted change such as a
   comment can still change what a viewer shows. Use EU DSS for legally relevant validation.
@@ -103,7 +106,8 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - Property-based tests with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)), with new
   generated inputs on every test run: opening PDF-like documents built from random tokens and reading the text of
   random content streams – also behind filters and predictors – raise no exception other than `PdfException`; objects,
-  strings, numbers and text strings are read back as written, and encrypted documents open with their passwords only.
+  strings, numbers and text strings are read back as written, and encrypted documents open with their passwords only;
+  redacted text and hidden information placed anywhere in a generated document are left nowhere in the saved file.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - OpenSSF Best Practices badge at the passing level, and level 2 of the OpenSSF Baseline (OSPS Baseline)
   ([project 17665](https://www.bestpractices.dev/projects/17665)).

@@ -105,6 +105,9 @@ Sample ASP.NET Core web API with Dockerfile: [samples/MiPdf.WebApi](https://gith
 - [Accessibility / PDF/UA](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/accessibility.md): tagged PDF, PDF/UA, checker
 - [Attachments and e-invoices](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/attachments.md): embedded files, ZUGFeRD / Factur-X
 - [Barcodes](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/barcodes.md): QR, EPC payment codes, Data Matrix, PDF417, Code 128, EAN
+- [Rendering](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/rendering.md): pages to PNG or pixels (package miPDFlib.Rendering)
+- [PostScript and EPS](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/postscript.md): PostScript to PDF, EPS graphics (package miPDFlib.PostScript)
+- [Error handling and diagnostics](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/diagnostics.md): exceptions, and what was repaired, skipped or limited in damaged documents
 - [Migration from iText / Syncfusion](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md) and [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md)
 - Articles: [ZUGFeRD in .NET](https://www.mitterbucher.com/en/articles/zugferd-e-invoice-dotnet/) (e-invoices),
   [miPDFlib or aiPDFlib?](https://www.mitterbucher.com/en/articles/mipdflib-aipdflib/) (how it was built) and

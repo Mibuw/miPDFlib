@@ -346,15 +346,16 @@ public static class PdfTextExtractor
     {
         var options = new TextExtractionOptions();
         return TextWork.Run(page, options.Timeout, "Searching the text of {0}", "TextExtractionOptions.Timeout",
-            () => FindMatches(page, matcher, options.MaxGlyphs, "TextExtractionOptions.MaxGlyphs"));
+            () => FindMatches(page, matcher, options.MaxGlyphs, "TextExtractionOptions.MaxGlyphs").Select(m => m.Bounds).ToList());
     }
 
     /// <summary>
     /// The bounds of the matches on a page, without a time limit of its own (the caller sets it); at most
     /// <paramref name="maxGlyphs"/> glyphs are read, more end the search with a <see cref="PdfException"/> that names
-    /// <paramref name="glyphOption"/>.
+    /// <paramref name="glyphOption"/>. <c>Hidden</c> is true for a match in hidden layers that no other text overlaps:
+    /// nothing of it can be seen where it is.
     /// </summary>
-    internal static IReadOnlyList<PdfRectangle> FindMatches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher,
+    internal static IReadOnlyList<(PdfRectangle Bounds, bool Hidden)> FindMatches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher,
         int? maxGlyphs, string glyphOption)
     {
         using var diagnostics = DiagnosticContext.Enter(page);
@@ -368,10 +369,11 @@ public static class PdfTextExtractor
         }
     }
 
-    private static List<PdfRectangle> Matches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher, int? maxGlyphs, string glyphOption)
+    private static List<(PdfRectangle Bounds, bool Hidden)> Matches(PdfPage page, Func<string, List<(int Index, int Length)>> matcher, int? maxGlyphs,
+        string glyphOption)
     {
-        var result = new List<PdfRectangle>();
-        var glyphs = new GlyphCollector(new TextExtractionOptions { MaxGlyphs = maxGlyphs }, glyphOption: glyphOption).Collect(page);
+        var result = new List<(PdfRectangle, bool)>();
+        var glyphs = new GlyphCollector(new TextExtractionOptions { MaxGlyphs = maxGlyphs }, glyphOption: glyphOption, markHiddenLayers: true).Collect(page);
         foreach (var line in LineBuilder.BuildGlyphLines(glyphs, sortByPosition: true))
         {
             var text = new StringBuilder();
@@ -392,11 +394,17 @@ public static class PdfTextExtractor
             foreach (var (index, length) in matcher(text.ToString()))
             {
                 var covered = owners.Skip(index).Take(length).OfType<TextGlyph>().ToList();
-                if (covered.Count > 0) result.Add(Union(covered.Select(g => g.Bounds)));
+                if (covered.Count == 0) continue;
+                var bounds = Union(covered.Select(g => g.Bounds));
+                bool hidden = covered.All(g => g.InHiddenLayer) && !glyphs.Any(g => !g.InHiddenLayer && Overlap(g.Bounds, bounds));
+                result.Add((bounds, hidden));
             }
         }
         return result;
     }
+
+    private static bool Overlap(PdfRectangle a, PdfRectangle b) =>
+        a.Left < b.Right && b.Left < a.Right && a.Bottom < b.Top && b.Bottom < a.Top;
 
     internal static PdfRectangle Union(IEnumerable<PdfRectangle> rects)
     {
@@ -544,7 +552,12 @@ internal sealed class GlyphCollector
     private readonly bool _inkBounds;
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PdfDictionary, System.Runtime.CompilerServices.StrongBox<MiPdf.Fonts.Programs.FontOutlines?>> SharedOutlines = new();
 
-    public GlyphCollector(TextExtractionOptions options, bool inkBounds = false, string glyphOption = "TextExtractionOptions.MaxGlyphs")
+    /// <summary>
+    /// A collector for one page; with <paramref name="markHiddenLayers"/>, the glyphs in hidden layers are marked
+    /// (<see cref="TextGlyph.InHiddenLayer"/>) also without the analysis of what can be seen.
+    /// </summary>
+    public GlyphCollector(TextExtractionOptions options, bool inkBounds = false, string glyphOption = "TextExtractionOptions.MaxGlyphs",
+        bool markHiddenLayers = false)
     {
         _options = options;
         _inkBounds = inkBounds;
@@ -552,7 +565,11 @@ internal sealed class GlyphCollector
         _glyphOption = glyphOption;
         // letters tell what hides them; other text only if hidden text is left out
         if (options.VisibleTextOnly || inkBounds) _visibility = new TextVisibility(options.MaxGlyphs is int max ? 4L * max : long.MaxValue);
+        _markLayers = _visibility != null || markHiddenLayers;
     }
+
+    /// <summary>The glyphs in hidden layers are marked (<see cref="TextGlyph.InHiddenLayer"/>).</summary>
+    private readonly bool _markLayers;
 
     // the glyphs shown so far (also those without text and in hidden layers, forms counted each time they are drawn),
     // and the most the options allow
@@ -700,7 +717,7 @@ internal sealed class GlyphCollector
                 case "BDC":
                 {
                     // a hidden layer: its text is left out, or (for the visibility analysis) marked as hidden
-                    bool layer = (!_options.IncludeHiddenLayers || _visibility != null) && o.Count >= 2 && o[0] is PdfName { Value: "OC" }
+                    bool layer = (!_options.IncludeHiddenLayers || _markLayers) && o.Count >= 2 && o[0] is PdfName { Value: "OC" }
                         && o[1] is PdfName property && _document != null && _document.IsHiddenContent(resources?.GetDictionary(PdfName.Get("Properties"))?[property]);
                     bool hides = layer && !_options.IncludeHiddenLayers;
                     bool inLayer = layer && !hides;
@@ -848,17 +865,13 @@ internal sealed class GlyphCollector
                     var inner = gs.Clone();
                     if (xobject.GetArray(PdfName.Get("Matrix")) is { Count: 6 } m)
                         inner.Ctm = new Matrix(m.GetDouble(0), m.GetDouble(1), m.GetDouble(2), m.GetDouble(3), m.GetDouble(4), m.GetDouble(5)).Multiply(gs.Ctm);
-                    bool inLayer = false;
-                    if (_visibility != null)
+                    // a form is clipped to its bounding box
+                    if (_visibility != null && xobject.GetRectangle(PdfName.BBox) is { } bbox)
                     {
-                        // a form is clipped to its bounding box
-                        if (xobject.GetRectangle(PdfName.BBox) is { } bbox)
-                        {
-                            inner.Clip = Intersect(inner.Clip, Transform(bbox, inner.Ctm));
-                            inner.ClipExact &= AxisAligned(inner.Ctm);
-                        }
-                        inLayer = IsHiddenLayer(xobject);
+                        inner.Clip = Intersect(inner.Clip, Transform(bbox, inner.Ctm));
+                        inner.ClipExact &= AxisAligned(inner.Ctm);
                     }
+                    bool inLayer = _markLayers && IsHiddenLayer(xobject);
                     if (inLayer) _hiddenLayer++;
                     Process(xobject.GetBytes(), xobject.GetDictionary(PdfName.Resources) ?? resources, inner, depth + 1);
                     if (inLayer) _hiddenLayer--;

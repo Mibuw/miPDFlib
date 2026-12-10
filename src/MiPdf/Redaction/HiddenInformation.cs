@@ -74,17 +74,8 @@ internal static class HiddenInformation
     public static IReadOnlyList<string> Remove(PdfDocument document, HiddenInformationOptions options)
     {
         var removed = new SortedSet<string>(StringComparer.Ordinal);
-        // an incremental update would keep all of it in the earlier revision; the thumbnails go only if they should
-        document.MarkRedacted(removeThumbnails: options.RemoveThumbnails);
-        if (options.RemoveActiveContent || options.RemoveAttachments)
-            removed.UnionWith(ActiveContent.Remove(document, options.RemoveActiveContent, options.RemoveAttachments));
-        // PDF/A-4f requires an embedded file: without them the document is PDF/A-4
-        if (options.RemoveAttachments && document.GetPdfAIdentification() is { Part: 4, Conformance: "F" }
-            && document.GetXmpMetadata() is { } identified && XmpMetadata.RemoveConformanceLevel(identified) is { } level)
-            document.SetXmpMetadata(level);
-        if (options.RemoveHiddenContent) RemoveHiddenContent(document, removed);
-        if (options.RemoveCroppedContent) RemoveCroppedContent(document, removed);
-        if (options.RemoveMetadata) RemoveMetadata(document, removed);
+        // first: pages whose content changes below lose their private data and thumbnails on the way, and marking the
+        // document as redacted removes the thumbnails of its metadata – they would not be reported
         if (options.RemovePrivateData || options.RemoveThumbnails)
             foreach (var dictionary in ReachableObjects.Dictionaries(document))
             {
@@ -97,6 +88,17 @@ internal static class HiddenInformation
                 if (options.RemoveThumbnails && dictionary.Get(PdfName.Metadata) is PdfStream metadata && RemoveThumbnails(document, dictionary, metadata))
                     removed.Add("thumbnails");
             }
+        // an incremental update would keep all of it in the earlier revision; the thumbnails go only if they should
+        document.MarkRedacted(removeThumbnails: options.RemoveThumbnails);
+        if (options.RemoveActiveContent || options.RemoveAttachments)
+            removed.UnionWith(ActiveContent.Remove(document, options.RemoveActiveContent, options.RemoveAttachments));
+        // PDF/A-4f requires an embedded file: without them the document is PDF/A-4
+        if (options.RemoveAttachments && document.GetPdfAIdentification() is { Part: 4, Conformance: "F" }
+            && document.GetXmpMetadata() is { } identified && XmpMetadata.RemoveConformanceLevel(identified) is { } level)
+            document.SetXmpMetadata(level);
+        if (options.RemoveHiddenContent) RemoveHiddenContent(document, removed);
+        if (options.RemoveCroppedContent) RemoveCroppedContent(document, removed);
+        if (options.RemoveMetadata) RemoveMetadata(document, removed);
         return removed.ToList();
     }
 

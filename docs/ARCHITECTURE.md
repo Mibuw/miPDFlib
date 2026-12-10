@@ -18,7 +18,7 @@ miPDFlib is managed code only: no native libraries, no P/Invoke. Every package i
  Features        Layout · Forms · Signatures · Redaction · Tagging · PdfA · PdfX · Invoicing · Barcodes
                  Text (extraction, layout analysis, shaping) · Content · Images · Fonts · Graphics (PdfCanvas)
  ───────────────────────────────────────────────────────────────────────────────────────────────────────
- Document        PdfDocument · PdfPage · outlines, attachments, layers, metadata, page import (MiPdf.Document)
+ Document        PdfDocument · PdfPage · outlines, attachments, layers, metadata, page import (MiPdf, folder Document/)
  ───────────────────────────────────────────────────────────────────────────────────────────────────────
  Object model    PdfObject and subclasses (MiPdf.Objects)
  ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,7 +133,8 @@ by `ObjectImporter`, together with their structure elements.
 Documents may come from untrusted sources, so the work they can cause is bounded:
 
 - `PdfLimits` (global or for a scope): decoded stream size, image pixels, CMap entries, filters per stream, elements
-  per object and per document. Exceeding a limit raises a `PdfException`.
+  per object and per document. Exceeding a limit raises a `PdfException`, except an object of more than
+  `MaxObjectElements` elements, which reads as null with an `ObjectUnreadable` diagnostic.
 - `WorkLimit`: time limits and cancellation for rendering, text extraction, redaction and the extraction of paths and
   images; the loops report their progress cheaply, so a limit is checked without reading the clock every time.
 - `MemoryBudget` (rendering): the pixels a page may hold at once, including transparency groups, masks and decoded
@@ -146,7 +147,7 @@ does and what is left to the application.
 
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10.
 - External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
-  combined and signed), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
+  combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
   the ZUGFeRD sample is validated with Mustang and the KoSIT validator.
 - Fuzzing: `tests/MiPdf.Fuzz` mutates seed documents and runs about 40 operations on each result; the fuzz workflow
   runs it every night.

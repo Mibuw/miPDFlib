@@ -1,7 +1,8 @@
 # How to sign a PDF with PAdES in .NET (C#)
 
 This how-to signs a PDF document in C# with an advanced electronic signature in the PAdES format (ETSI EN 319 142),
-the format required for eIDAS signatures in PDF. It covers the four PAdES baseline levels: B-B, B-T (time-stamp),
+the format for PDF that public sector bodies in the EU must accept for advanced electronic signatures under eIDAS
+(Implementing Decision (EU) 2015/1506). It covers the four PAdES baseline levels: B-B, B-T (time-stamp),
 B-LT (validation data) and B-LTA (archive time-stamp). The library is
 [miPDFlib](https://github.com/Mibuw/miPDFlib) (Apache-2.0); the signature is built with the CMS support in .NET,
 no BouncyCastle is needed.
@@ -109,7 +110,7 @@ foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contrac
                       $"weak algorithm {result.HasWeakAlgorithm}");
 ```
 
-`Verdict` is the overall result after ETSI EN 319 102-1: `Passed` only if the signature is intact, the chain is
+`Verdict` (from 1.9.0) is the overall result after ETSI EN 319 102-1: `Passed` only if the signature is intact, the chain is
 trusted, no certificate was revoked or had expired and the revocation status is known – here from the validation
 data that B-LT and B-LTA added. `Failed` means the signature is invalid; `Indeterminate` that a check could not be
 completed, and `VerdictReason` says which – see [Accepting a signature](../guide/signatures.md#accepting-a-signature).

@@ -79,8 +79,8 @@ foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contrac
                       $"disallowed changes {result.HasDisallowedChanges}, weak algorithm {result.HasWeakAlgorithm}");
 ```
 
-`Verdict` combines the checks into one result after ETSI EN 319 102-1: `Passed`, `Failed` or `Indeterminate`, with
-the reason in `VerdictReason` – see [Accepting a signature](../guide/signatures.md#accepting-a-signature).
+`Verdict` (from 1.9.0) combines the checks into one result after ETSI EN 319 102-1: `Passed`, `Failed` or
+`Indeterminate`, with the reason in `VerdictReason` – see [Accepting a signature](../guide/signatures.md#accepting-a-signature).
 
 The certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the
 signature is older; the signing time a signature states is not used. Changes made after signing are listed in
@@ -100,8 +100,8 @@ doc.Save("contract-redacted.pdf");
 ```
 
 The text is removed from the page content, not only covered; comments and form fields that contain it are removed,
-the texts of the tags are cleared, and it is replaced in bookmarks and metadata. Areas are redacted with
-`page.Redact(..)`; `doc.RemoveHiddenInformation()` removes metadata, attachments, hidden layers and other information
+the texts of the tags are cleared, and from 1.9.0 it is replaced in bookmarks and metadata. Areas are redacted with
+`page.Redact(..)`; `doc.RemoveHiddenInformation()` (from 1.9.0) removes metadata, attachments, hidden layers and other information
 the pages do not show. Details: [Redaction](../guide/redaction.md).
 
 ## Extract text

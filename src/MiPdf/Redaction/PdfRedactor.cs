@@ -176,15 +176,16 @@ public static class PdfRedactor
         TextWork.Run(page, options.Timeout, "Redacting {0}", "RedactionOptions.Timeout", redact);
 
     /// <summary>
-    /// Removes the content inside <paramref name="list"/> from a page and covers the areas. With
-    /// <paramref name="hiddenContent"/> also the content of hidden layers; with <paramref name="keepPartlyCoveredImages"/>
-    /// images that the areas cover only partly stay as they are. <paramref name="removeAnnotation"/> selects the
-    /// annotations to remove instead of those intersecting the areas. Without boxes to draw the content of the page
-    /// is replaced only if something was removed.
+    /// Removes the content inside <paramref name="list"/> from a page and covers the areas – those of
+    /// <paramref name="boxes"/> if it is given. With <paramref name="hiddenContent"/> also the content of hidden layers;
+    /// with <paramref name="keepPartlyCoveredImages"/> images that the areas cover only partly stay as they are.
+    /// <paramref name="removeAnnotation"/> selects the annotations to remove instead of those intersecting the areas.
+    /// Without boxes to draw the content of the page is replaced only if something was removed.
     /// </summary>
     internal static RedactionResult RedactAreas(PdfPage page, List<PdfRectangle> list, RedactionOptions options, bool hiddenContent = false,
-        bool keepPartlyCoveredImages = false, Func<PdfAnnotation, bool>? removeAnnotation = null)
+        bool keepPartlyCoveredImages = false, Func<PdfAnnotation, bool>? removeAnnotation = null, List<PdfRectangle>? boxes = null)
     {
+        boxes ??= list;
         var result = new RedactionResult();
         page.Document.PrepareFontsForReading();
         if (list.Count > 0) page.Document.MarkRedacted();
@@ -198,8 +199,8 @@ public static class PdfRedactor
             KeepPartlyCoveredImages = keepPartlyCoveredImages,
         };
         var content = redactor.Rewrite(page.GetContentBytes(), resources, Matrix.Identity, 0);
-        bool covers = options.FillColor != null || options.OverlayText is { Length: > 0 };
-        if (list.Count > 0 && covers || redactor.Changed)
+        bool covers = boxes.Count > 0 && (options.FillColor != null || options.OverlayText is { Length: > 0 });
+        if (covers || redactor.Changed)
         {
             page.Document.MarkRedacted();
             page.SetContent(content);
@@ -224,14 +225,14 @@ public static class PdfRedactor
         // the logical structure keeps texts of the content (alternate and replacement texts) and references to objects
         StructureRedactor.Redact(page.Document, redactor.TouchedContent, touchedObjects, removed, null, result);
 
-        if (options.FillColor is { } fill || options.OverlayText != null)
+        if (boxes.Count > 0 && (options.FillColor != null || options.OverlayText != null))
         {
             using var canvas = page.GetCanvas();
             // in a tagged document the boxes are artifacts, not content of the logical structure (PDF/UA)
             bool tagged = page.Document.IsTagged || page.Document.Catalog.ContainsKey(PdfName.Get("StructTreeRoot"));
             if (tagged) canvas.BeginArtifact();
             canvas.SaveState();
-            foreach (var area in list)
+            foreach (var area in boxes)
             {
                 if (options.FillColor is { } f) canvas.SetFillColor(f).Rectangle(area).Fill();
                 if (options.OverlayText is { Length: > 0 } text)
@@ -255,6 +256,7 @@ public static class PdfRedactor
     /// the pages (see <see cref="RedactionResult.DocumentTextsRedacted"/> and <see cref="RedactionResult.AttachmentsRemoved"/>),
     /// where the occurrences are replaced with <see cref="RedactionOptions.OverlayText"/> (or removed if it is null).
     /// The content of embedded files and JavaScript are not searched (see <see cref="RedactionResult.Warnings"/>).
+    /// A match in a hidden layer that no visible text overlaps is removed without a box, which would show where it was.
     /// </summary>
     /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
     /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page and the ones after it are not redacted.</exception>
@@ -291,6 +293,8 @@ public static class PdfRedactor
 
     private static readonly Regex LineBreaks = new(@"(\r\n|\r|\n)", RegexOptions.CultureInvariant);
 
+    private static PdfRectangle Widen(PdfRectangle r) => new(r.Left - 0.5, r.Bottom - 0.5, r.Right + 0.5, r.Top + 0.5);
+
     private static RedactionResult RedactMatches(PdfDocument document, Func<string, List<(int Index, int Length)>> matcher,
         Func<string, bool> matches, Func<string, string> replace, RedactionOptions? options)
     {
@@ -303,9 +307,11 @@ public static class PdfRedactor
             // the search and the redaction of a page share its time limit
             var result = Limited(page, options, () =>
             {
-                var hits = PdfTextExtractor.FindMatches(page, matcher, options.MaxGlyphs, "RedactionOptions.MaxGlyphs")
-                    .Select(r => new PdfRectangle(r.Left - 0.5, r.Bottom - 0.5, r.Right + 0.5, r.Top + 0.5)).ToList();
-                return hits.Count > 0 ? RedactAreas(page, hits, options) : null;
+                var matches = PdfTextExtractor.FindMatches(page, matcher, options.MaxGlyphs, "RedactionOptions.MaxGlyphs");
+                var hits = matches.Select(m => Widen(m.Bounds)).ToList();
+                // text in hidden layers is removed without a box, which would show where it was: the page looks as before
+                var boxes = matches.Where(m => !m.Hidden).Select(m => Widen(m.Bounds)).ToList();
+                return hits.Count > 0 ? RedactAreas(page, hits, options, boxes: boxes) : null;
             });
             if (result != null) total.Add(result);
         }

@@ -70,13 +70,14 @@ A `PdfDiagnostic` has:
 | `FontDamaged` | Warning | rendering: an embedded font program cannot be read; a substitute is used |
 | `PaintNotSupported` | Warning | rendering: a shading or pattern is invalid or unsupported and is not painted |
 | `NestingTooDeep` | Warning | rendering: content is nested too deeply or uses itself; the inner part is not drawn |
-| `MemoryLimit` | Warning | rendering: the page needs more memory than `PdfRenderOptions.MemoryLimit` allows; transparency groups are drawn directly on the page, clipping paths reduced to their bounding rectangle, and soft masks, patterns, shadings and images left out |
+| `MemoryLimit` | Warning | rendering: the page needs more memory than `PdfRenderOptions.MemoryLimit` allows; transparency groups are drawn directly on the page, clipping paths reduced to their bounding rectangle, and soft masks, patterns, shadings and images left out; or a path or text larger than 1,000,000 segments or 2,000,000 points was cut off |
 | `ActiveContentRemoved` | Information | PostScript conversion: active content the program created with pdfmark (JavaScript, launch and submit actions, ...) was removed; see `PostScriptOptions.AllowActiveContent` |
 
 New codes may be added in later versions; treat unknown codes by their `Severity`.
 
-Signing, LTV and redaction report their own results in `Warnings` lists on their result objects (for example
-`PdfSigner` and `PdfRedactor`); signature validation reports in `SignatureValidationResult`.
+Signing, LTV and redaction report their own results in `Warnings` lists on their result objects
+(`PdfSigningResult.Warnings`, `LtvResult.Warnings`, `RedactionResult.Warnings`); signature validation reports in
+`SignatureValidationResult`.
 
 ## Logging with Microsoft.Extensions.Logging
 

@@ -1,6 +1,6 @@
 # miPDFlib – project plan and approach
 
-Date: 2026-10-28 · Status: in progress
+Date: 2026-10-28 · Status: all phases done, see [PROGRESS.md](PROGRESS.md)
 
 ## 1. Goal
 
@@ -9,8 +9,9 @@ libraries **iText 7/8** and **Syncfusion PDF** in .NET applications.
 
 Guidelines:
 
-- **Clean-room implementation** based solely on public specifications (ISO 32000-1/-2, ETSI EN 319 142 (PAdES),
-  RFC 5652 (CMS), RFC 3161 (time-stamps), OpenType/TrueType specification). No code from iText (AGPL) or Syncfusion.
+- **Implemented from the public specifications** (ISO 32000-1/-2, ETSI EN 319 142 (PAdES), RFC 5652 (CMS),
+  RFC 3161 (time-stamps), OpenType/TrueType specification). No code from iText (AGPL) or Syncfusion; a few tables and
+  the Indic shaping rules come from permissively licensed projects listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE).
 - **No native dependencies.** The only external dependency is `System.Security.Cryptography.Pkcs` (Microsoft, MIT)
   for CMS/PKCS#7 and RFC 3161 time-stamps.
 - **Target platforms:** .NET 8 (LTS) and .NET 10 (LTS). Runs on Windows, Linux, macOS and in containers.
@@ -45,7 +46,7 @@ Guidelines:
 
 **Deliberately not in the first scope** (separate projects or later phases): rendering PDF → image, HTML → PDF,
 Office → PDF, OCR, PAdES B-LT/B-LTA (DSS/VRI, LTV), complete PDF/A and PDF/UA validation, XFA forms.
-(B-LT/B-LTA, PDF/UA and XFA data were added later, see [PROGRESS.md](PROGRESS.md).)
+(Rendering – package miPDFlib.Rendering –, B-LT/B-LTA, PDF/UA and XFA data were added later, see [PROGRESS.md](PROGRESS.md).)
 
 ## 3. Architecture
 

@@ -25,7 +25,7 @@ Executive, `Landscape(...)` (width and height swapped) and `FromMillimeters(...)
 
 | Font type | Usage | Characters |
 |---|---|---|
-| `PdfStandardFont.Helvetica`, `TimesRoman`, `Courier` (+ Bold/Italic variants), `Symbol`, `ZapfDingbats` | not embedded, smallest files | WinAnsi (Western European incl. umlauts, €) |
+| `PdfStandardFont.Helvetica`, `TimesRoman`, `Courier` (+ bold and italic/oblique variants, e.g. `HelveticaBoldOblique`, `TimesItalic`), `Symbol`, `ZapfDingbats` | not embedded, smallest files | WinAnsi (Western European incl. umlauts, €) |
 | `PdfTrueTypeFont.FromFile("arial.ttf")` | embedded as subset (Type0/Identity-H) | full Unicode (Latin, Greek, Cyrillic, CJK, ...) |
 
 ```csharp
@@ -107,7 +107,7 @@ The canvas collects drawing operations and appends them to the page when dispose
 ## Images
 
 ```csharp
-var logo = PdfImage.FromFile("logo.png");         // PNG (incl. transparency) or JPEG
+var logo = PdfImage.FromFile("logo.png");         // JPEG, PNG (incl. transparency), BMP or GIF
 canvas.DrawImage(logo, 72, 700, 120, 40);         // exact rectangle
 canvas.DrawImage(logo, new PdfRectangle(72, 600, 300, 700)); // fit into box, keep aspect ratio
 ```
@@ -160,7 +160,7 @@ pdf.Save("invoice.pdf");
 |---|---|
 | `Paragraph` | runs with individual font/size/color/underline/strikethrough, alignment incl. justify, line spacing, indents, spacing before/after; kerning (TrueType/OpenType, default on), soft hyphens and hyphenation; splits across pages line by line |
 | `Table` | relative column widths, header rows repeated on each page, column and **row spans**, rows taller than a page are split across pages (`SplitRowsAcrossPages`), padding, borders, backgrounds, zebra rows, vertical alignment, nested elements in cells |
-| `ListElement` | bullet, dash, decimal, a), A., i., I. or custom labels, nested lists, any content per item, continues across pages |
+| `ListElement` | bullet, dash, decimal, a., A., i., I. or custom labels (such as "a)"), nested lists, any content per item, continues across pages |
 | `BarcodeElement` | QR, Data Matrix, Code 128, EAN, ... (see [barcodes](barcodes.md)) |
 | `ImageElement` | natural size (96 dpi), fixed width/height, alignment; scaled down if larger than the page |
 | `HorizontalLine`, `Spacer`, `PageBreak` | |
@@ -242,7 +242,7 @@ this for level A. Set `doc.Language` and alternate text for images as well: leve
 does.
 
 CI validates a document of every level with veraPDF on every push – with text, a link, a list, a table, an image,
-form fields and attachments, also signed ([`tests/MiPdf.Conformance`](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance)).
+form fields and attachments, also signed, and redacted without hidden information ([`tests/MiPdf.Conformance`](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance)).
 
 PDF/A-4 does not allow the document information dictionary: miPDFlib writes title, author and dates only into the
 XMP metadata, and `doc.Info` of an opened PDF/A-4 (or other PDF 2.0) document reads them from there. Changes to

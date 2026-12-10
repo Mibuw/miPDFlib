@@ -9,12 +9,14 @@
   `RedactionOptions.OverlayText`, or removes them if it is null; a date that contains a match is removed, the
   identification of PDF/A, PDF/UA and PDF/X stays). It removes embedded files whose name or description contains a
   match, XFA forms whose data contains one, signatures whose signer name, reason, location or contact information
-  contains one, file attachment annotations and links whose file or address contains one, and bookmark links to such
-  addresses. `RedactionResult.DocumentTextsRedacted` and `AttachmentsRemoved` count them; `Warnings` names the
-  embedded files whose content is not searched and says whether the document has JavaScript.
+  contains one, file attachment annotations and links whose file or address contains one (with `RemoveAnnotations`,
+  the default), and bookmark links to such addresses. `RedactionResult.DocumentTextsRedacted` counts the texts
+  replaced or removed, `AttachmentsRemoved` the embedded files removed, and `AnnotationsRemoved` also the signatures,
+  file attachment annotations and links; `Warnings` names the embedded files whose content is not searched and says
+  whether the document has JavaScript.
 - **Removing hidden information** (`PdfDocument.RemoveHiddenInformation`, `HiddenInformationOptions`), like "Remove
-  hidden information" in Acrobat: metadata (the document information and XMP metadata except the title, the dates and
-  the identification of standards; the XMP metadata of all other objects), embedded files, active content, the
+  hidden information" in Acrobat: metadata (the document information and XMP metadata except the title, the language,
+  the dates and the identification of standards; the XMP metadata of all other objects), embedded files, active content, the
   content of hidden layers and hidden annotations, content outside the crop box, private data of applications
   (`/PieceInfo`) and thumbnails. The pages look as before; PDF/A and PDF/UA documents stay conforming (PDF/A-4f
   without its embedded files becomes PDF/A-4). Returns the kinds of information removed.
@@ -24,7 +26,16 @@
   `WeakAlgorithm`. A signature passes only if it is intact, was not changed afterwards in a way it does not permit,
   its chain leads to a trusted certificate, no certificate was revoked or had expired at the time the signature
   provably existed, the revocation status is known (from validation data that cover that time, or online) and no
-  weak algorithm is used. `ToString()` starts with the verdict instead of "valid" or "INVALID".
+  weak algorithm is used. `ToString()` shows the verdict and its reason after the field name (for example
+  `Signature1: FAILED (IntegrityFailure), …`) instead of "valid" or "INVALID".
+
+### Changed
+
+- **Online revocation checking falls back on the stored validation data:** with `RevocationMode.Online`, where no
+  responder answers or its answer cannot be verified, the OCSP responses and CRLs stored in the document (DSS,
+  `adbe-revocationInfoArchival`) count – a revocation they show, and a good status if they cover the time of
+  validation. Before, the status was unknown then, so that archived documents whose responders no longer answer had to
+  be validated without online checking.
 
 ### Fixed
 
@@ -40,6 +51,8 @@
   annotations it removes: they referred to the annotation and so kept the embedded file in the saved document.
 - Signature validation: a signature whose time-stamp is invalid is checked for changes after signing too
   (`ChangesAfterSigning`); before, the list stayed empty for it.
+- `RedactText` draws no box over a match in a hidden layer that no visible text overlaps. The text was removed, but
+  the box showed where hidden text had been, on a page that otherwise looked as before.
 
 ### Project
 

@@ -97,6 +97,28 @@ public class SignatureVerdictTests : IClassFixture<TestPki>
     }
 
     [Fact]
+    public void OnlineTheStoredValidationDataCountWhereNoResponderAnswers()
+    {
+        var silent = new SignedRevocationSource(_pki);   // answers no request
+        AssertVerdict(SignatureVerdict.Passed, SignatureVerdictReason.None, Signature(SignLongTerm(), Trusting(X509RevocationMode.Online, silent)));
+
+        // stored data that show a revocation before the signature was made
+        var revoked = new SignedRevocationSource(_pki) { OcspRevokedAt = DateTimeOffset.UtcNow.AddHours(-1) };
+        AssertVerdict(SignatureVerdict.Indeterminate, SignatureVerdictReason.CertificateRevoked,
+            Signature(SignLongTerm(source: revoked), Trusting(X509RevocationMode.Online, silent)));
+
+        // stored data that do not cover the time of the signature are not enough
+        var stale = new SignedRevocationSource(_pki) { OcspRevokedAt = DateTimeOffset.MaxValue, IssuedAt = DateTimeOffset.UtcNow.AddHours(-1) };
+        var result = Signature(SignLongTerm(source: stale), Trusting(X509RevocationMode.Online, silent));
+        AssertVerdict(SignatureVerdict.Indeterminate, SignatureVerdictReason.RevocationUnknown, result);
+        Assert.Contains(result.Errors, e => e.Contains("the stored ones are not current at the time of validation", StringComparison.Ordinal));
+
+        // a responder that answers decides: the revocation it reports counts, whatever the stored data say
+        AssertVerdict(SignatureVerdict.Indeterminate, SignatureVerdictReason.CertificateRevoked,
+            Signature(SignLongTerm(), Trusting(X509RevocationMode.Online, revoked)));
+    }
+
+    [Fact]
     public void RevocationDataMustCoverTheTimeOfTheSignature()
     {
         var before = DateTimeOffset.UtcNow.AddHours(-1);

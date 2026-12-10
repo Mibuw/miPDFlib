@@ -16,6 +16,7 @@ var options = new TextExtractionOptions
     DetectColumns = true,       // read pages set in columns column by column (default; see below)
     IncludeXObjects = true,     // text in form XObjects (stamps, letterheads); default true
     IncludeAnnotations = true,  // text in annotation appearances, e.g. filled form fields
+    IncludeHiddenLayers = false, // leave out layers hidden when the document is opened (default true)
     VisibleTextOnly = true,     // only the text a reader can see, e.g. for language models (see below)
     Timeout = TimeSpan.FromSeconds(10), // the longest time a page may take (default 60 seconds; see below)
     MaxGlyphs = 1_000_000,      // the most glyphs a page may show (default; see below)
@@ -30,7 +31,7 @@ its whitespace, columns are read one after the other, and a header, a title or a
 page and a footer are read where they stand. Tables, an invoice's description next to its amounts, bulleted and
 numbered lists, forms and line numbers keep their rows, and tables set several times side by side (like a tax table)
 are read one after the other. This applies to `ExtractText`, `ExtractLines`, `ExtractWords` and `ExtractLetters`;
-`DetectColumns = false` reads line by line across the whole page, as Ghostscript and most tools do (and as miPDFlib
+`DetectColumns = false` reads line by line across the whole page, as Ghostscript does (and as miPDFlib
 did up to 1.3).
 
 How well it works was measured against a reference order – the order in which LaTeX wrote the text of a paper, or the
@@ -70,6 +71,7 @@ foreach (var page in PdfLayoutAnalyzer.Analyze(document))
 | `Table` (with `Table`) | a grid of rules with text in its cells (see below), or consecutive rows of cells separated by wide gaps, with a bold head row |
 | `Caption` | "Figure 3.", "Table 1:", "Abbildung 2", "Tabelle 1" … at the start |
 | `Header`, `Footer` | blocks in the top or bottom tenth of the page that repeat on the pages of the document (with their numbers left out), page numbers, and a smaller outermost line |
+| `Other` | text outside the flow of the page, such as a stamp running up the margin |
 
 `Analyze(page)` analyses a single page; `Analyze(document)` also finds headers and footers by their repetition and
 ranks the headings of the whole document. Each block has its `Lines` (with words and positions), `Bounds`,
@@ -345,7 +347,7 @@ var images = page.ExtractImages(new ImageExtractionOptions { MaxImages = 1_000 }
   images may take `PdfLimits.MaxDecodedStreamSize` together.
 - `FindText` and `FindFreeSpaces` take no options; the defaults of `TextExtractionOptions` apply.
   `PdfGraphicsExtractor.ExtractRules` takes none either: it has the default time limit of `PathExtractionOptions` and
-  holds only the path being built. `PdfAnnotation.ExtractImages()` and `PdfFormField.ExtractImages()` use the defaults
+  holds only the path being built. `PdfAnnotation.ExtractImages()` and `PdfWidget.ExtractImages()` use the defaults
   of `ImageExtractionOptions`; `PdfImageExtractor.Extract(annotation.Dictionary, options)` takes options. Redaction
   has the same limits as text extraction in `RedactionOptions` (see [Redaction](redaction.md#limits)).
 - The analysis of what can be seen (`VisibleTextOnly`, `ExtractLetters`) also keeps the areas painted on the page –

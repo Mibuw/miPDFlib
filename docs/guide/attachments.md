@@ -14,8 +14,8 @@ doc.RemoveAttachment("data.csv");
 
 Attachments are stored in the `EmbeddedFiles` name tree with MIME type, size, MD5 checksum and dates, and listed
 as associated files (`/AF`) with an `/AFRelationship` – as required by PDF/A-3. `CheckPdfA(PdfA3B)` reports
-attachments without these entries. PDF/A-4f (PDF 2.0) allows arbitrary attachments as well; PDF/A-1, PDF/A-2 and
-PDF/A-4 do not.
+attachments without these entries. PDF/A-4f and PDF/A-4e (PDF 2.0) allow arbitrary attachments as well; PDF/A-1,
+PDF/A-2 and PDF/A-4 do not.
 
 ### Saving attachments of documents you did not create
 
@@ -49,7 +49,7 @@ pdf.Save("invoice.pdf");
 
 `FacturX.Attach`
 
-- switches the document to PDF/A-3b (unless PDF/A-3u is already set),
+- switches the document to PDF/A-3b (unless a PDF/A-3 level – 3a, 3b or 3u – is already set),
 - embeds the XML as `factur-x.xml` (`xrechnung.xml` for the XRechnung profile) with MIME type `text/xml` and
   `/AFRelationship /Alternative` (`/Data` for MINIMUM and BASIC WL),
 - writes the Factur-X XMP extension schema (`fx:DocumentType`, `DocumentFileName`, `Version`, `ConformanceLevel`)

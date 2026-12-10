@@ -47,7 +47,7 @@ public class HiddenInformationTests
 
         var reopened = PdfDocument.Open(doc.ToArray());
         var removed = reopened.RemoveHiddenInformation();
-        Assert.Equal(new[] { "XMP metadata", "XMP metadata of objects", "document information" }, removed);
+        Assert.Equal(new[] { "XMP metadata", "XMP metadata of objects", "document information", "thumbnails" }, removed);
         var saved = reopened.ToArray();
         foreach (var gone in new[] { "AUTHOR-NAME", "PAGE-AUTHOR", "WORD-PROCESSOR", "KEYWORDS", "COMPANY-NAME", "DOCUMENT-ID", "EDITING-HISTORY", "THUMBNAIL-XMP" })
             Assert.False(Contains(saved, gone), gone);
@@ -223,6 +223,58 @@ public class HiddenInformationTests
         foreach (var gone in new[] { "ORIGINAL-PAGE", "THUMBNAIL-PAGE", "ORIGINAL-DOCUMENT", "ATTACHMENT-1", "ATTACHMENT-2" })
             Assert.False(Contains(saved, gone), gone);
         Assert.Empty(PdfDocument.Open(saved).GetPage(1).Annotations);
+    }
+
+    [Fact]
+    public void TextRedactionRemovesTextInHiddenLayersWithoutABox()
+    {
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var draft = doc.AddLayer("Entwurf", visible: false);
+        using (var c = page.GetCanvas())
+        {
+            c.DrawText("Mustermann", PdfStandardFont.Helvetica, 12, 72, 700);
+            c.BeginLayer(draft);
+            c.DrawText("Mustermann", PdfStandardFont.Helvetica, 12, 72, 600);
+            c.DrawText("Mustermann", PdfStandardFont.Helvetica, 12, 72, 500);
+            c.EndLayer();
+            c.DrawText("Mustermann", PdfStandardFont.Helvetica, 12, 72, 502); // visible text over the hidden one
+        }
+        var reopened = PdfDocument.Open(doc.ToArray());
+        Assert.Equal(40, reopened.RedactText("Mustermann").GlyphsRemoved);
+        var saved = reopened.ToArray();
+        Assert.False(Contains(saved, "Mustermann"));
+
+        // boxes where the text could be seen, none where only the hidden layer had it: it would show where that was
+        var result = PdfDocument.Open(saved).GetPage(1);
+        var image = PdfRenderer.Render(result, new PdfRenderOptions { Dpi = 72 });
+        bool Black(double y) => image.Rgba[(((int)(result.Height - y) * image.Width) + 100) * 4] < 64;
+        Assert.True(Black(704));
+        Assert.False(Black(604));
+        Assert.True(Black(505));
+    }
+
+    [Fact]
+    public void PrivateDataAndThumbnailsOfAPageWithHiddenContentAreReported()
+    {
+        // removing the hidden layer rewrites the page, which drops its private data and thumbnail on the way
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var draft = doc.AddLayer("Entwurf", visible: false);
+        using (var c = page.GetCanvas())
+        {
+            c.BeginLayer(draft);
+            c.DrawText("TEXT-HIDDEN", PdfStandardFont.Helvetica, 12, 72, 700);
+            c.EndLayer();
+        }
+        page.Dictionary[PdfName.Get("PieceInfo")] = new PdfDictionary { [PdfName.Get("Editor")] = new PdfDictionary { [PdfName.Get("Private")] = new PdfString("ORIGINAL-PAGE") } };
+        page.Dictionary[PdfName.Get("Thumb")] = doc.AddObject(new PdfStream(Encoding.ASCII.GetBytes("THUMBNAIL-PAGE")));
+
+        var reopened = PdfDocument.Open(doc.ToArray());
+        var removed = reopened.RemoveHiddenInformation(new HiddenInformationOptions { RemoveMetadata = false });
+        Assert.Equal(new[] { "hidden layers", "private application data", "thumbnails" }, removed);
+        var saved = reopened.ToArray();
+        foreach (var gone in new[] { "TEXT-HIDDEN", "ORIGINAL-PAGE", "THUMBNAIL-PAGE" }) Assert.False(Contains(saved, gone), gone);
     }
 
     [Fact]

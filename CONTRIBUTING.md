@@ -31,7 +31,8 @@ Looking for a place to start? Issues labelled
 2. Fork the repository and create a branch from `main`.
 3. Make your change, add tests and update the documentation (see below).
 4. Run `dotnet build -c Release` and `dotnet test -c Release` – both must pass without errors and without warnings
-   (CI treats warnings as errors). CI also validates the documents of `tests/MiPdf.Conformance` with veraPDF; after
+   (CI treats warnings as errors). CI also validates the documents of `tests/MiPdf.Conformance` with veraPDF and
+   verifies their signatures with OpenSSL; after
    changes to PDF/A, PDF/UA, tagging or redaction, run `dotnet run --project tests/MiPdf.Conformance -- <directory>` and check
    the files with the flavours in `manifest.txt`.
 5. Open the pull request and fill in the checklist.
@@ -46,9 +47,11 @@ code is yours to contribute. This keeps the licensing of the project clear for a
 
 ## Rules for code
 
-- **Clean room:** implement from the public specifications (ISO 32000, ISO 19005, ISO 14289, ETSI EN 319 142, the
-  RFCs). Do not copy or translate code from iText, Syncfusion, PDFBox, pdf.js or any other project, and do not
-  read their sources while implementing the same feature.
+- **From the specifications:** implement from the public specifications (ISO 32000, ISO 19005, ISO 14289,
+  ETSI EN 319 142, the RFCs). Do not copy or translate code from iText, Syncfusion, PDFBox, pdf.js or any other
+  project, and do not read their sources while implementing the same feature. The exceptions – a few tables and the
+  Indic shaping rules from permissively licensed projects – are listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE) with their licenses; a new
+  one needs prior discussion.
 - **No new dependencies** without prior discussion. The library deliberately depends only on
   `System.Security.Cryptography.Pkcs`. No native code, no `unsafe`. Every project has a NuGet lock file
   (`packages.lock.json`) that pins the dependency tree with content hashes; when you change a package reference, run
@@ -58,10 +61,11 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   malformed input (see [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 - **Style:** follow the style of the surrounding code (nullable reference types enabled, file-scoped namespaces,
   XML documentation for public APIs). Comments, documentation and commit messages are written in English.
-- **Public API:** keep breaking changes to a minimum and describe them in the pull request. The public API is
-  recorded in `src/MiPdf/PublicAPI.Shipped.txt` (released) and `src/MiPdf/PublicAPI.Unshipped.txt` (since the last
-  release). A public member that is added, removed or changed without updating `PublicAPI.Unshipped.txt` fails the
-  build (RS0016/RS0017); the IDE quick fix or
+- **Public API:** keep breaking changes to a minimum and describe them in the pull request. The public API of each
+  package is recorded in `PublicAPI.Shipped.txt` (released) and `PublicAPI.Unshipped.txt` (since the last release)
+  in its project folder (`src/MiPdf`, `src/MiPdf.Rendering`, `src/MiPdf.PostScript`); members that exist only on
+  .NET 10 are in `src/MiPdf/PublicAPI/net10.0`. A public member that is added, removed or changed without updating
+  `PublicAPI.Unshipped.txt` fails the build (RS0016/RS0017); the IDE quick fix or
   `dotnet format analyzers src/MiPdf/MiPdf.csproj --diagnostics RS0016 --severity info` adds the entries. On a
   release the entries move to `PublicAPI.Shipped.txt`.
 
@@ -69,8 +73,8 @@ code is yours to contribute. This keeps the licensing of the project clear for a
 
 - Every bug fix comes with a regression test, every feature with tests (xUnit, `tests/MiPdf.Tests`).
 - Prefer round-trip tests: create → save → open with the library's own parser → check.
-- What must hold for any input – reading never raises anything but `PdfException`, what is written is read back – is
-  tested as a property with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)); add a property
+- What must hold for any input – reading never raises anything but `PdfException`, what is written is read back,
+  redacted text is left nowhere in the file – is tested as a property with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)); add a property
   where one fits. A failing property names the input and the seed to generate it again.
 - Test documents are generated in the test code. Small binary fixtures may be added to `tests/MiPdf.Tests/Resources`
   if they are synthetic and free of confidential or personal data.

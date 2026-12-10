@@ -249,8 +249,10 @@ public sealed class SignatureValidationOptions
     /// Revocation checking of the certificate chain (default: none). <see cref="X509RevocationMode.Online"/> fetches
     /// OCSP responses and CRLs – and issuer certificates that the document lacks – through
     /// <see cref="RevocationSource"/>, which by default reaches public internet addresses only: the URLs come from the
-    /// certificates of the document. <see cref="X509RevocationMode.Offline"/> uses what the operating system has
-    /// cached. The operating system itself never downloads anything for a certificate of a document.
+    /// certificates of the document; where no responder answers, the validation data stored in the document count (a
+    /// revocation they show, and a good status if they cover the time of validation).
+    /// <see cref="X509RevocationMode.Offline"/> uses what the operating system has cached. The operating system itself
+    /// never downloads anything for a certificate of a document.
     /// </summary>
     public X509RevocationMode RevocationMode { get; set; } = X509RevocationMode.NoCheck;
 
@@ -357,7 +359,8 @@ public static class PdfSignatureValidator
                 // unreadable certificates are ignored
             }
         }
-        if (options.CheckCertificateChain) CheckTrust(results, dssCerts, options);
+        var stored = StoredRevocationData(dss, results);
+        if (options.CheckCertificateChain) CheckTrust(results, dssCerts, stored, options);
 
         bool validationData = dss?.GetArray(PdfName.Get("OCSPs")) is { Count: > 0 } || dss?.GetArray(PdfName.Get("CRLs")) is { Count: > 0 };
         foreach (var result in results.Where(r => !r.IsDocumentTimestamp))
@@ -371,7 +374,7 @@ public static class PdfSignatureValidator
         foreach (var result in results)
             result.IsProtectedByQuantumSafeTimestamp = LaterTimestamps(results, result, options)
                 .Any(r => SignatureAlgorithms.IsPostQuantum(r.SignatureAlgorithm) && !r.HasQuantumVulnerableAlgorithm);
-        EvaluateRevocation(dss, dssCerts, results, options);
+        EvaluateRevocation(dssCerts, results, stored, options);
         foreach (var result in results) (result.Verdict, result.VerdictReason) = SignatureVerdictRules.Decide(result, options);
         return results;
     }
@@ -392,13 +395,21 @@ public static class PdfSignatureValidator
     private static DateTimeOffset? OwnTimestamp(SignatureValidationResult result, SignatureValidationOptions options) =>
         !options.CheckCertificateChain || result.IsTimestampTrusted == true ? result.TimestampTime : null;
 
-    /// <summary>Sets <see cref="SignatureValidationResult.Revocation"/> from the stored validation data.</summary>
-    private static void EvaluateRevocation(PdfDictionary? dss, List<X509Certificate2> dssCerts, List<SignatureValidationResult> results,
-        SignatureValidationOptions options)
+    /// <summary>The OCSP responses and CRLs stored for a signature.</summary>
+    private sealed record StoredRevocation(List<EmbeddedRevocation.Ocsp> Ocsps, List<EmbeddedRevocation.Crl> Crls)
+    {
+        public static readonly StoredRevocation None = new(new(), new());
+    }
+
+    /// <summary>
+    /// The validation data stored for each signature: those in the DSS of the document, and for a signature also those
+    /// in its signed attributes (adbe-revocationInfoArchival).
+    /// </summary>
+    private static Dictionary<SignatureValidationResult, StoredRevocation> StoredRevocationData(PdfDictionary? dss, List<SignatureValidationResult> results)
     {
         var dssOcsps = DssStreams(dss, "OCSPs").Select(EmbeddedRevocation.ParseOcsp).OfType<EmbeddedRevocation.Ocsp>().ToList();
         var dssCrls = DssStreams(dss, "CRLs").Select(EmbeddedRevocation.ParseCrl).OfType<EmbeddedRevocation.Crl>().ToList();
-
+        var stored = new Dictionary<SignatureValidationResult, StoredRevocation>();
         foreach (var result in results.Where(r => r.SignerCertificate != null))
         {
             var ocsps = new List<EmbeddedRevocation.Ocsp>(dssOcsps);
@@ -411,6 +422,18 @@ public static class PdfSignatureValidator
                 ocsps.AddRange(ocspData.Select(EmbeddedRevocation.ParseOcsp).OfType<EmbeddedRevocation.Ocsp>());
                 crls.AddRange(crlData.Select(EmbeddedRevocation.ParseCrl).OfType<EmbeddedRevocation.Crl>());
             }
+            stored[result] = new StoredRevocation(ocsps, crls);
+        }
+        return stored;
+    }
+
+    /// <summary>Sets <see cref="SignatureValidationResult.Revocation"/> from the stored validation data.</summary>
+    private static void EvaluateRevocation(List<X509Certificate2> dssCerts, List<SignatureValidationResult> results,
+        Dictionary<SignatureValidationResult, StoredRevocation> stored, SignatureValidationOptions options)
+    {
+        foreach (var result in results.Where(r => r.SignerCertificate != null))
+        {
+            var (ocsps, crls) = stored[result];
             if (ocsps.Count == 0 && crls.Count == 0) continue;
             var pool = result.Certificates.Concat(dssCerts).Concat(ocsps.SelectMany(o => o.Certificates))
                 .Concat(options.TrustedRoots.Cast<X509Certificate2>()).ToList();
@@ -666,19 +689,21 @@ public static class PdfSignatureValidator
     /// The claimed signing time proves nothing. The latest revision comes first, so that the document time-stamps
     /// after a signature are checked before they are used as proof.
     /// </summary>
-    private static void CheckTrust(List<SignatureValidationResult> results, List<X509Certificate2> dssCerts, SignatureValidationOptions options)
+    private static void CheckTrust(List<SignatureValidationResult> results, List<X509Certificate2> dssCerts,
+        Dictionary<SignatureValidationResult, StoredRevocation> stored, SignatureValidationOptions options)
     {
         var now = DateTimeOffset.UtcNow;
         foreach (var result in results.OrderByDescending(r => r.SignedRevisionLength))
         {
             if (result.SignerCertificate is not { } signer) continue;
+            var data = stored.GetValueOrDefault(result) ?? StoredRevocation.None;
             var errors = new List<string>();
             var proven = LaterTimestamps(results, result, options).Select(r => r.TimestampTime).Min();
             var time = proven ?? now;
             SignatureVerdictReason? problem;
             if (result.IsDocumentTimestamp)
             {
-                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: true, proven != null, "Time-stamp authority", errors);
+                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), data, options, time, timeStamping: true, proven != null, "Time-stamp authority", errors);
                 result.IsTimestampTrusted = problem == null;
             }
             else
@@ -686,7 +711,7 @@ public static class PdfSignatureValidator
                 if (result.TimestampTime is { } stamped && result.TimestampSigner is { } authority)
                 {
                     var tokenCertificates = result.TimestampCertificates?.Cast<X509Certificate2>() ?? Enumerable.Empty<X509Certificate2>();
-                    bool authorityTrusted = CheckChain(authority, tokenCertificates.Concat(dssCerts), options, time, timeStamping: true, proven != null,
+                    bool authorityTrusted = CheckChain(authority, tokenCertificates.Concat(dssCerts), data, options, time, timeStamping: true, proven != null,
                         "Signature time-stamp authority", errors) == null;
                     result.IsTimestampTrusted = authorityTrusted;
                     if (!authorityTrusted)
@@ -697,7 +722,7 @@ public static class PdfSignatureValidator
                         proven = stamped;
                     }
                 }
-                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: false, proven != null,
+                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), data, options, time, timeStamping: false, proven != null,
                     "Certificate chain", errors);
             }
             result.SetTrusted(problem == null);
@@ -712,11 +737,11 @@ public static class PdfSignatureValidator
     /// Builds the chain of <paramref name="certificate"/> at <paramref name="time"/> from the certificates of the
     /// document and the trust anchors. The operating system downloads nothing (the URLs in the certificates of a
     /// document are untrusted); with <see cref="X509RevocationMode.Online"/>, missing issuers and the revocation status
-    /// are fetched through <see cref="SignatureValidationOptions.RevocationSource"/>. Returns null if the chain is
-    /// trusted, otherwise why not.
+    /// are fetched through <see cref="SignatureValidationOptions.RevocationSource"/>, and the <paramref name="stored"/>
+    /// validation data count where no responder answers. Returns null if the chain is trusted, otherwise why not.
     /// </summary>
-    private static SignatureVerdictReason? CheckChain(X509Certificate2 certificate, IEnumerable<X509Certificate2> extra, SignatureValidationOptions options,
-        DateTimeOffset time, bool timeStamping, bool proven, string what, List<string> errors)
+    private static SignatureVerdictReason? CheckChain(X509Certificate2 certificate, IEnumerable<X509Certificate2> extra, StoredRevocation stored,
+        SignatureValidationOptions options, DateTimeOffset time, bool timeStamping, bool proven, string what, List<string> errors)
     {
         bool online = options.RevocationMode == X509RevocationMode.Online;
         var source = options.RevocationSource ?? DefaultRevocationSource.Value;
@@ -758,7 +783,7 @@ public static class PdfSignatureValidator
                     errors.Add($"{what}: the certificates were checked at the time of validation, because no trusted time-stamp proves that the signature is older.");
                 return ChainProblem(chain, certificate, time, options.TrustedRoots);
             }
-            return online ? CheckRevocationOnline(chain, source, options, time, what, errors) : null;
+            return online ? CheckRevocationOnline(chain, source, stored, options, time, what, errors) : null;
         }
         finally
         {
@@ -802,10 +827,12 @@ public static class PdfSignatureValidator
     /// <summary>
     /// The revocation status of a chain at <paramref name="time"/>, from OCSP responses (or else CRLs) fetched through
     /// <paramref name="source"/>; null if it is good, otherwise (with an error) whether a certificate is revoked or its
-    /// status is unknown.
+    /// status is unknown. Where no responder answers, the <paramref name="stored"/> validation data count as they do
+    /// without online checking: a revocation they show, and a good status if they cover the time (ETSI EN 319 102-1,
+    /// 5.2.5: issued at or after it, or valid until after it).
     /// </summary>
-    private static SignatureVerdictReason? CheckRevocationOnline(X509Chain chain, IRevocationSource source, SignatureValidationOptions options, DateTimeOffset time,
-        string what, List<string> errors)
+    private static SignatureVerdictReason? CheckRevocationOnline(X509Chain chain, IRevocationSource source, StoredRevocation stored,
+        SignatureValidationOptions options, DateTimeOffset time, string what, List<string> errors)
     {
         var certificates = chain.ChainElements.Select(e => e.Certificate).ToList();
         var anchors = options.TrustedRoots.Cast<X509Certificate2>().ToList();
@@ -823,9 +850,21 @@ public static class PdfSignatureValidator
                     if (EmbeddedRevocation.ParseCrl(der) is { } crl) crls.Add(crl);
         }
         var (status, details) = EmbeddedRevocation.Evaluate(certificates[0], certificates, anchors, ocsps, crls, time);
+        bool storedTooOld = false;
+        if (status == RevocationStatus.Unknown && (stored.Ocsps.Count > 0 || stored.Crls.Count > 0))
+        {
+            var (withStored, storedDetails) = EmbeddedRevocation.Evaluate(certificates[0], certificates, anchors,
+                ocsps.Concat(stored.Ocsps).ToList(), crls.Concat(stored.Crls).ToList(), time);
+            storedTooOld = withStored == RevocationStatus.Good && storedDetails.Any(d => !d.CoversValidationTime);
+            if (withStored == RevocationStatus.Revoked || withStored == RevocationStatus.Good && !storedTooOld) (status, details) = (withStored, storedDetails);
+            else if (storedTooOld) details = storedDetails;
+        }
         if (status == RevocationStatus.Good) return null;
         errors.Add(status == RevocationStatus.Revoked
             ? $"{what}: revoked: " + string.Join(", ", details.Where(d => d.Status == RevocationStatus.Revoked).Select(d => $"{d.Certificate.Subject} ({d.RevocationTime:u})"))
+            : storedTooOld
+            ? $"{what}: the revocation status is unknown (no OCSP response or CRL could be obtained, and the stored ones are not current at the time of validation): "
+              + string.Join(", ", details.Where(d => !d.CoversValidationTime).Select(d => d.Certificate.Subject))
             : $"{what}: the revocation status is unknown (no OCSP response or CRL could be obtained and verified): "
               + string.Join(", ", details.Where(d => d.Status == RevocationStatus.Unknown).Select(d => d.Certificate.Subject)));
         return status == RevocationStatus.Revoked ? SignatureVerdictReason.CertificateRevoked : SignatureVerdictReason.RevocationUnknown;

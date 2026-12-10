@@ -291,7 +291,9 @@ references to removed annotations and images. `RedactText` also removes the comm
 fields (value, tooltip) that contain the text, with their pop-ups and replies, and every structure text and title that
 contains it; `RedactionResult.StructureTextsRemoved` counts the texts removed from the structure. A regression test
 searches the whole file – every object and every decoded stream – for the redacted text. As documented, bookmarks,
-document information, XMP and attachments are not redacted.
+document information, XMP and attachments are not redacted; from 1.9.0 `RedactText` replaces the text in bookmarks,
+metadata, page labels and layer names and removes the attachments whose name or description contains it, and
+`RemoveHiddenInformation` removes metadata, attachments and hidden content.
 
 ### F-15 · Signatures with weak algorithms validated without a warning (fixed in 1.8.0)
 
@@ -339,7 +341,7 @@ unchanged: escape them where you log them. A regression test uses a font with a 
 
 ### F-18 · The address check missed IPv6 transition addresses (fixed in 1.8.0)
 
-**CWE-918** · requests for certificates, CRLs and OCSP responses (`RevocationSource.AllowPrivateNetworks`)
+**CWE-918** · requests for certificates, CRLs and OCSP responses (`HttpRevocationSource.AllowPrivateNetworks`)
 
 Requests to addresses taken from a document go only to public addresses (F-06). IPv6 addresses that carry an IPv4
 address – NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`), IPv4-compatible and SIIT addresses – were checked only as IPv6
@@ -553,7 +555,7 @@ level 2 of the OpenSSF Baseline.
 
 ## Protecting an application
 
-- Update to 1.8.0, which fixes all findings of the audit.
+- Update to the latest release: 1.8.0 fixes all findings of the audit, 1.8.3 a vulnerability of a dependency.
 - Keep the limits that are on by default from 1.8.0 on – 60 seconds per page for rendering, text, path and image
   extraction and redaction, 1 GiB for the pixels of a rendered page, and the limits of `PdfLimits` – and process
   untrusted documents in a separate worker process with a **time limit** and a **memory limit** as well, for what the
@@ -566,7 +568,7 @@ level 2 of the OpenSSF Baseline.
 - Remove the active content of documents from untrusted sources before you pass them on, and save them completely
   (`RemoveActiveContent`, F-16).
 - Decide with `SignatureValidationResult.HasWeakAlgorithm` whether your policy accepts signatures with weak algorithms
-  (F-15).
+  (F-15). From 1.9.0 accept a signature only if its `Verdict` is `Passed`; a weak algorithm makes it `Indeterminate`.
 - Save attachments under `PdfAttachment.SafeFileName` (F-19), never under `FileName`.
 
 ## Changes to this page
@@ -588,3 +590,4 @@ level 2 of the OpenSSF Baseline.
 | 7 December 2026 | Property-based tests with FsCheck added; the tests run on .NET 8 and .NET 10 |
 | 7 December 2026 | OpenSSF Best Practices badge (passing) and OpenSSF Baseline level 2; secret scanning with push protection switched on; release packages get build provenance attestations; SECURITY.md gives response times, CONTRIBUTING.md the maintainers and their roles |
 | 9 December 2026 | 1.8.1 released, the first release whose packages have build provenance attestations; `gh attestation verify` confirms the packages of the GitHub release |
+| 10 December 2026 | Protecting an application: update to the latest release; from 1.9.0 accept signatures by their `Verdict`. F-14: what `RedactText` and `RemoveHiddenInformation` cover from 1.9.0 |

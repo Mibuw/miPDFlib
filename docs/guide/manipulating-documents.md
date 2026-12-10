@@ -149,8 +149,8 @@ the action. Embedded files stay, because electronic invoices and PDF/A-3 attachm
 `RemoveActiveContent(removeEmbeddedFiles: true)` removes them too. Save the document completely afterwards: an
 incremental update keeps the removed content in the earlier revision of the file.
 
-`RemoveHiddenInformation()` removes active content together with metadata, embedded files, hidden layers, content
-outside the crop box and other information the pages do not show (see
+`RemoveHiddenInformation()` (from 1.9.0) removes active content together with metadata, embedded files, hidden
+layers, content outside the crop box and other information the pages do not show (see
 [redaction](redaction.md#removing-hidden-information)).
 
 ## Stamps, watermarks, letterheads
@@ -263,7 +263,7 @@ page.AddInk(strokes, PdfColor.Blue, lineWidth: 2);                              
 page.AddRectangleAnnotation(rect, stroke: PdfColor.Red, fill: PdfColor.Rgb(1, 0.9, 0.9));
 page.AddEllipseAnnotation(rect);
 page.AddLineAnnotation(72, 450, 300, 450, end: LineEnding.ClosedArrow);
-page.AddFileAttachmentAnnotation(72, 420, "data.csv", bytes, "text/csv", "Raw data"); // PDF/A-3 only
+page.AddFileAttachmentAnnotation(72, 420, "data.csv", bytes, "text/csv", "Raw data"); // PDF/A-3, PDF/A-4f or -4e
 
 page.FlattenAnnotations();   // burn annotations into the page content (form fields: form.Flatten())
 ```

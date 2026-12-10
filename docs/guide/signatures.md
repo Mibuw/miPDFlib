@@ -267,7 +267,7 @@ files of any size.
 
 | Property | Meaning |
 |---|---|
-| `Verdict`, `VerdictReason` | the overall result – `Passed`, `Failed` or `Indeterminate` – and why (see [accepting a signature](#accepting-a-signature)) |
+| `Verdict`, `VerdictReason` | from 1.9.0: the overall result – `Passed`, `Failed` or `Indeterminate` – and why (see [accepting a signature](#accepting-a-signature)) |
 | `IsIntegrityValid` | signed bytes unchanged, message digest and signature value correct (RSA PKCS#1 v1.5 and PSS, ECDSA, ML-DSA with .NET 10), byte range excludes exactly the container |
 | `CoversWholeDocument` | no incremental updates after this signature; otherwise `GetSignedRevision` returns the signed version |
 | `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
@@ -286,7 +286,7 @@ files of any size.
 
 Each property answers one question, and none of them alone says that a signature can be relied on:
 `IsIntegrityValid` says that the signed bytes are unchanged – not who signed them, whether a certificate was revoked,
-whether the algorithms are still secure or what was changed afterwards. `Verdict` combines all checks into one
+whether the algorithms are still secure or what was changed afterwards. `Verdict` (from 1.9.0) combines all checks into one
 result, following the validation of ETSI EN 319 102-1 (TOTAL-PASSED, TOTAL-FAILED, INDETERMINATE):
 
 ```csharp
@@ -321,16 +321,17 @@ the others. The corresponding sub-indication of ETSI EN 319 102-1 is in brackets
 | `CertificateRevoked` | `Indeterminate` | a certificate of the chain was revoked before the time the signature provably existed (REVOKED_NO_POE, REVOKED_CA_NO_POE) |
 | `CertificateExpired` | `Indeterminate` | a certificate of the chain had expired at that time (OUT_OF_BOUNDS_NO_POE) |
 | `RevocationUnknown` | `Indeterminate` | no revocation data cover that time, and the revocation mode did not obtain them either (TRY_LATER) |
-| `WeakAlgorithm` | `Indeterminate` | SHA-1, MD5 or a short key, see [weak algorithms](#weak-algorithms) (CRYPTO_CONSTRAINTS_FAILURE_NO_POE) |
+| `WeakAlgorithm` | `Indeterminate` | SHA-1, MD5, MD2 or a short key, see [weak algorithms](#weak-algorithms) (CRYPTO_CONSTRAINTS_FAILURE_NO_POE) |
 
 The time the signature provably existed is that of a trusted time-stamp – its own, or a later document time-stamp –
 otherwise the time of validation (see [time of validation](#time-of-validation)). A signature can only pass with
 `CheckCertificateChain` and a known revocation status of its chain: from validation data in the document (PAdES
 B-LT and B-LTA) that were issued at or after that time or are valid until after it (their `nextUpdate`, the default
-of ETSI EN 319 102-1), or with [online revocation checking](#online-revocation-checking). A signer certificate that is
-itself a trust anchor needs no revocation data. With online checking, the revocation status comes from the responders
-alone: validate archived documents, whose responders may no longer answer, with the default `RevocationMode` instead,
-so that their stored validation data count.
+of ETSI EN 319 102-1), with [online revocation checking](#online-revocation-checking), or with
+`X509RevocationMode.Offline` where the operating system has revocation data of the chain cached. A signer certificate that is
+itself a trust anchor needs no revocation data. With online checking, the answers of the responders come first; where
+none answers – as for archived documents whose CA no longer exists – the validation data in the document count as
+without it.
 
 Where the verdict differs from ETSI EN 319 102-1:
 
@@ -352,7 +353,7 @@ qualification rules of eIDAS; for a legally binding validation use EU DSS as wel
 
 ### Weak algorithms
 
-SHA-1 and MD5 digests, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits are no longer secure
+SHA-1, MD5 and MD2 digests, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits are no longer secure
 for signatures (ETSI TS 119 312, BSI TR-02102-1): a forger may have been able to make such a signature. The validator
 checks the signature, its time-stamp and document time-stamps; for each weak algorithm it sets `HasWeakAlgorithm` and
 adds an entry to `Errors`, such as "The signature uses SHA-1, which is no longer secure for signatures".
@@ -452,9 +453,12 @@ With `RevocationMode = X509RevocationMode.Online`, the validator fetches OCSP re
 certificates of the chain, and issuer certificates the document lacks, through `SignatureValidationOptions.RevocationSource`.
 The URLs come from the certificates of the document, so by default an `HttpRevocationSource` is used that connects
 to public internet addresses only (see [long-term validation](#long-term-validation-pades-b-lt-and-b-lta)); for an
-internal CA, set a source with `AllowPrivateNetworks` or `AllowedHosts`. A revoked certificate, or one whose status
-cannot be obtained, makes `IsCertificateTrusted` false, and `Verdict` `Indeterminate` with the reason
-`CertificateRevoked` or `RevocationUnknown`. The operating system never downloads anything for a
+internal CA, set a source with `AllowPrivateNetworks` or `AllowedHosts`. Where no responder answers or the answer
+cannot be verified, the [stored validation data](#revocation-status-from-the-stored-validation-data) of the document
+are used: a revocation they show counts, and a good status if they cover the time the signature provably existed
+(`ValidationTime`). A revoked
+certificate, or one whose status cannot be obtained either way, makes `IsCertificateTrusted` false, and `Verdict`
+`Indeterminate` with the reason `CertificateRevoked` or `RevocationUnknown`. The operating system never downloads anything for a
 certificate of a document – in no revocation mode – so the chain is built from the certificates in the signature, in
 the Document Security Store and in the trust store.
 

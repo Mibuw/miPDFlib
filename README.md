@@ -35,8 +35,17 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1066 unit tests, real-world
+> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1072 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+> This page describes the main branch, which also has the changes for 1.9 below.
+
+### Coming in 1.9 (on the main branch, not released yet)
+
+- **Redaction outside the pages** – `RedactText` also replaces or removes the text in bookmarks, metadata, page labels,
+  layer names, attachments, XFA data and signatures; `RemoveHiddenInformation` removes what the pages do not show
+  (metadata, attachments, active content, hidden layers, content outside the crop box, private data, thumbnails).
+- **Overall verdict of a signature** – `Verdict` (`Passed`, `Failed`, `Indeterminate`) and `VerdictReason` after
+  ETSI EN 319 102-1; online revocation checking falls back on the validation data stored in the document.
 
 ### New in 1.8
 
@@ -254,8 +263,9 @@ Licensed under the **Apache License, Version 2.0**. See [LICENSE](https://github
 
 Copyright 2026 Wolfgang Mitterbucher.
 
-miPDFlib is a clean-room implementation based on the public ISO 32000, ISO 19005, ETSI EN 319 142 and IETF
-specifications; it contains no code from iText or Syncfusion. The only dependency
+miPDFlib is implemented from the public ISO 32000, ISO 19005, ETSI EN 319 142 and IETF specifications; it contains
+no code from iText or Syncfusion. A few tables and the Indic shaping rules come from permissively licensed projects
+listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE). The only dependency
 (`System.Security.Cryptography.Pkcs`, MIT) is compatible with this license.
 
 ---

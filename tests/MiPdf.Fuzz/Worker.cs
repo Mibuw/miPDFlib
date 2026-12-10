@@ -220,6 +220,14 @@ internal static class Worker
                 if (again.PageCount > 0) _ = again.GetPage(1).ExtractText();
             });
         Step("incremental", () => { using var ms = new MemoryStream(); doc.Save(ms, new PdfSaveOptions { Incremental = true }); });
+        // on a copy as it was opened: the steps below change the document
+        Step("removehidden", () =>
+        {
+            using var copy = PdfDocument.Open(data);
+            copy.RemoveHiddenInformation();
+            using var again = PdfDocument.Open(copy.ToArray());
+            _ = again.PageCount;
+        });
         if (pages.Count > 0)
         {
             Step("import", () => { using var target = PdfDocument.Create(); target.ImportPage(pages[0]); _ = target.ToArray(); });

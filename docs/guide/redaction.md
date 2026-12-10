@@ -38,6 +38,10 @@ while fill color and the other settings come from the options passed to `ApplyRe
 | Resources | originals that are no longer drawn are dropped from the page, so they are not written to the file |
 | Thumbnails, private data | a redacted page loses its thumbnail (`/Thumb`) and the private data of the application that made it (`/PieceInfo`), which can show or hold the original; redacted copies of images and forms keep neither theirs nor their XMP metadata; the thumbnails in the XMP metadata of the document go too |
 
+`RedactText` draws no box over a match in a hidden layer that no visible text overlaps: the text is removed, and the
+page looks as before instead of showing where hidden text was – unless an image, a graphic or an annotation lies under
+it, which is redacted as in any area.
+
 In a tagged document the boxes are artifacts, as PDF/UA requires. In a PDF/A document set an embedded `OverlayFont`
 (`PdfTrueTypeFont.FromFile(..)`) for the overlay text: the default, Helvetica, is not embedded.
 
@@ -47,7 +51,7 @@ match, form fields whose value or tool tip contains one, and signatures whose si
 information contains one are removed (`RemoveAnnotations`); every text of a structure element that contains a match is
 removed, and a structure element left without content goes too.
 
-And it searches the document outside its pages:
+From 1.9.0 it also searches the document outside its pages:
 
 | Where | Behaviour |
 |---|---|
@@ -74,11 +78,12 @@ outside the pages (`DocumentTextsRedacted`) and the removed attachments (`Attach
   `RemoveHiddenInformation`.
 - Redacting an area removes what is inside that area on that page. A form XObject that is drawn on other pages as well
   is redacted on this page only (it gets a redacted copy); `RedactText` redacts every page.
-- Signatures covering redacted pages become invalid (the content changes), as with any other tool.
+- All signatures of the document become invalid: a redacted document must be saved completely, which rewrites the
+  signed bytes. Sign it again after redaction if needed.
 
 ## Removing hidden information
 
-`RemoveHiddenInformation` removes what the pages do not show but the file keeps, like "Remove hidden information" in
+`RemoveHiddenInformation` (from 1.9.0) removes what the pages do not show but the file keeps, like "Remove hidden information" in
 Acrobat. Use it before a document is passed on, together with redaction or alone:
 
 ```csharp
@@ -107,7 +112,8 @@ Not removed: text that is part of the content but cannot be seen – invisible t
 scans, white text, text covered by other content –, comments, the values of form fields, bookmarks, the title and the
 tags. Redact such content with `RedactText` or `Redact`. Save the document completely afterwards, as after
 redaction. A page with hidden or cropped content is rewritten within the limits below (with their default values); a
-page beyond them throws a `PdfException` and keeps that content.
+page beyond them throws a `PdfException`: that page, the pages after it and the steps after it (cropped content,
+metadata) are not processed. Do not pass such a document on.
 
 ## Limits
 

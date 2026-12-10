@@ -1,6 +1,6 @@
 # Progress and roadmap
 
-Last update: 2026-12-09
+Last update: 2026-12-10
 
 ## Phase status (see [PLAN.md](PLAN.md))
 
@@ -85,11 +85,11 @@ Last update: 2026-12-09
 | 76 PDF/A level A, PDF/A-4e, PDF/X | ✅ done (1012 tests; PDF/A-1a, 2a and 3a: setting the level enables tagging, saving tags the annotations and `CheckPdfA` reports content that is neither tagged nor an artifact, structure types that are not standard or mapped, and pages without `/StructParents` – stricter than veraPDF, which does not look for untagged content; PDF/A-4e with arbitrary attachments and 3D and RichMedia annotations, Sound, Movie and Screen annotations reported for all parts; PDF/X-1a:2003, PDF/X-3:2003 and PDF/X-4 with `XConformance` and the printing condition as `OutputIntent` (an ICC output profile of the device class printer, or a registered condition without profile for PDF/X-1a): saving writes the identification (document information for X-1a and X-3, XMP for X-4), `Trapped`, the output intent, `xmpMM:DocumentID` kept across saves, a `TrimBox` where no `TrimBox` or `ArtBox` is set, and maps RGB colors to sRGB with `DefaultRGB` for a gray or CMYK condition and gray to the sRGB tone curve with `DefaultGray` for an RGB condition; `PdfXChecker` reports identification, output intent, page boxes, transparency for X-1a and X-3, colors per content stream, fonts not embedded, annotations inside the bleed box, transfer functions, LZW, JBIG2/JPEG 2000 before X-4, PostScript, layers and JavaScript; PDF/X combines with PDF/A-1 to -3 and PDF/UA-1 on one output profile; `/Trapped` `True`/`False` is now kept for PDF/A and repeated in XMP, declared as extension for PDF/A-1 to -3; veraPDF: PDF/A-1a, 2a, 3a and 4e and the PDF/A side of the PDF/X combinations pass; veraPDF does not check PDF/X, and the PDF/X files have not yet been checked with a third-party preflight tool – their PDF/X side is checked by `PdfXChecker` only; CMYK images with a CMYK output intent are no longer reported by `CheckPdfA`) |
 | 77 Post-quantum cryptography: inventory and ML-DSA verification | ✅ done (1025 tests, 1021 of them also on .NET 8; `CheckQuantumSafety` lists what a cryptographically relevant quantum computer could break: signatures and time-stamps with RSA, DSA, ECDSA or EdDSA that no later document time-stamp with ML-DSA or SLH-DSA protects (`HasQuantumVulnerableAlgorithm`, `IsProtectedByQuantumSafeTimestamp` per signature – with the chain check only trusted authorities protect), encryption for certificates (RSA key transport, ECDH: "harvest now, decrypt later"), password encryption with AES-128 or RC4; ML-DSA-44/65/87 signatures (FIPS 204, RFC 9881/9882: pure ML-DSA over the signed attributes) verified by the .NET 10 build where the operating system supports ML-DSA (Windows with post-quantum CNG, Linux with OpenSSL 3.5+), also time-stamps, certificate chains, OCSP responses and CRLs signed with ML-DSA – through the raw public key, as the import of ML-DSA certificates is still experimental in .NET 10; elsewhere `Errors` says the signature cannot be verified on this platform; SLH-DSA recognized, not verified; two fixtures signed with ML-DSA-65 – by .NET and by OpenSSL 3.5.6 – checked on every platform; OpenSSL 3.5.6 and 4.0 verify the CMS made with .NET; signing with ML-DSA: row 78) |
 | 78 Post-quantum cryptography: signing with ML-DSA | ✅ done (1033 tests, 1023 of them also on .NET 8; experimental, marked with the diagnostic `MIPDF001`: `new CertificateSigner(certificate, mlDsaKey, chain)` in the .NET 10 build signs with ML-DSA-44, -65 and -87 – a CMS as RFC 9882 specifies, pure ML-DSA over the DER signed attributes, SHA-512 for the document digest whatever `DigestAlgorithm` says, the algorithm identifier without parameters; the signature size is part of the size estimate; with time-stamps, validation data (a CRL signed with ML-DSA) and a document time-stamp from an ML-DSA authority a document reaches B-LTA with post-quantum algorithms only; `IExternalSigner.SignData` lets HSMs and signing services sign the signed attributes (also with the .NET 8 build), `CmsUtil.AssembleSignedData` takes raw ML-DSA values and uses SHA-512 for ML-DSA certificates; the key must belong to the certificate; only stable .NET APIs are used (`MLDsa.SignData`, `ExportMLDsaPublicKey`) – getting ML-DSA keys from certificates or PKCS#8 is experimental in .NET 10 and stable in .NET 11; public API of one target framework is recorded in `PublicAPI/net10.0`; OpenSSL 3.5.6 and 4.0 verify the signatures with their chain to an ML-DSA-87 root, the EU DSS (miPDFvalidator) does not support ML-DSA yet. Found on the way, because a rendering test failed once: pages rendered in parallel could lose text in fonts that are not embedded – the shared substitute fonts published their glyph locations and names before they were complete; a stress test reproduced it every time, now they are published complete) |
-
 | 79 Redaction outside the pages, removing hidden information | ✅ done (1051 tests, 1041 of them also on .NET 8; `RedactText` also replaces the matches in bookmark titles, the document information, XMP metadata of the document and of every object, page labels and layer names, keeping dates valid and the identification of standards, and removes embedded files, XFA forms, signatures, file attachments and links that contain them, with warnings for embedded files and JavaScript, which it does not search; `RemoveHiddenInformation` removes metadata, embedded files, active content, hidden layers and hidden annotations, content outside the crop box, `/PieceInfo` and thumbnails without changing what the pages show; fixed on the way: the boxes of redaction are artifacts in tagged documents, structure elements left empty go, redacted pages lose thumbnails and private data, and `RemoveActiveContent` with embedded files removes the pop-ups that kept the files; CI validates redacted documents without hidden information with veraPDF – 27 checks) |
 | 80 Overall verdict of a signature | ✅ done (1066 tests, 1056 of them also on .NET 8; `Verdict` – `Passed`, `Failed` or `Indeterminate` – and `VerdictReason` after the validation of ETSI EN 319 102-1 (V1.4.1): failed for a damaged signature, changed signed bytes, changes after signing that are not permitted and a signature older than its certificate; indeterminate for an unchecked or untrusted chain, a revoked or expired certificate without proof that the signature is older, an unknown revocation status – revocation data count if they were issued after the time the signature provably existed or are valid until after it (`nextUpdate`) – an algorithm that cannot be verified here and weak algorithms; an invalid signature time-stamp is left out, as in the standard; the differences from the standard are documented in the signature guide) |
+| 81 Checks of redaction, online revocation with stored validation data | ✅ done (1072 tests, 1062 of them also on .NET 8; three new properties with generated documents: a text put at random places on and outside the pages – page content, document information, XMP metadata, bookmarks and their links, page labels, layer names, links, attachments, notes – is nowhere in the file after `RedactText`, and text at places the pages do not show – metadata, attachments, JavaScript, hidden layers, notes and fields, content outside the crop box, private data, thumbnails – is nowhere in it after `RemoveHiddenInformation`, which reports each kind; random objects at the entries both read give only `PdfException`, and what they save opens again; the fuzzer removes the hidden information of every mutant. Found by the checks: text in hidden layers got a visible box from `RedactText`, which showed where hidden text had been – it is now removed without one, unless visible text overlaps it; `RemoveHiddenInformation` did not report the private data and thumbnails of pages it rewrote. With online revocation checking, the validation data stored in the document count where no responder answers: a revocation they show, and a good status if they cover the time of validation) |
 
-Current state: 1066 unit tests (1056 on .NET 8: the ML-DSA tests need .NET 10), run on .NET 8 and .NET 10 (the libraries are built for both), CI on Linux and Windows.
+Current state: 1072 unit tests (1062 on .NET 8: the ML-DSA tests need .NET 10), run on .NET 8 and .NET 10 (the libraries are built for both), CI on Linux and Windows.
 
 ## Decisions
 
@@ -132,9 +132,11 @@ property-based tests, and one fix found by them (large real numbers are written 
 releases rows 75 to 78: an incremental save without changes appends nothing; PDF/A level A, PDF/A-4e and PDF/X;
 post-quantum inventory, ML-DSA verification and experimental ML-DSA signing. 1.8.3 only updates
 System.Security.Cryptography.Pkcs to 10.0.16: on .NET 8, 10.0.15 brought in a dependency with a known vulnerability.
-Next steps:
+Rows 79 to 81 are on the main branch and will be released as 1.9.0.
 
-1. **Rendering** (pages to images, e.g. for previews and printing) as a separate package `miPDFlib.Rendering` in
+The items of the roadmap so far:
+
+1. **Rendering** ✅ (pages to images, e.g. for previews and printing) as a separate package `miPDFlib.Rendering` in
    this repository: managed code only, no native dependencies and no System.Drawing; output as bitmaps/PNG at any
    resolution (printing itself is left to the application). Checked page by page against Ghostscript renderings
    of the corpus (pixel comparison). In stages:
@@ -155,11 +157,11 @@ Next steps:
    joining forms and ligatures (OpenType GSUB), mark positioning (GPOS), optional Latin ligatures. Indic scripts ✅
    (the nine scripts of the Indic shaper, compared with HarfBuzz). Still open: Sinhala and the scripts of the
    Universal Shaping Engine (Khmer, Myanmar, Tibetan, ...), only on demand.
-4. **PostScript and EPS** (package miPDFlib.PostScript): EPS import (EPS graphics as form XObjects in own
+4. **PostScript and EPS** ✅ (package miPDFlib.PostScript): EPS import (EPS graphics as form XObjects in own
    documents) and the converter for whole PostScript files. Stages: 1 language core ✅, 2 graphics ✅ (paths,
    graphics state, clipping, colors), 3 text and fonts ✅ (Type 1, Type 3, Type 42, CID), 4 images and filters ✅, 5 Level
    2/3 ✅ (shadings, patterns, forms, `setpagedevice`), 6 `pdfmark` ✅, 7 EPS import API ✅, 8 converter ✅.
-5. **Layout analysis** (done, 1.4.0): text blocks, columns and reading order of whole pages, for document processing and
+5. **Layout analysis** ✅ (1.4.0): text blocks, columns and reading order of whole pages, for document processing and
    AI pipelines. A measurement with pages of known reading order (November 2026) showed: words are extracted
    completely (100 % in all cases, PdfPig 89–100 % depending on its extractor), tables are read row by row, but pages
    with two or three columns are read line by line across the columns (order 56 % and 38 %); PdfPig's layout
@@ -178,8 +180,8 @@ Known gaps: see the roadmap above; in addition, hyphenation patterns are not bun
 
 ## Verification tools
 
-- PDF/A and PDF/UA: [veraPDF](https://verapdf.org) (`--flavour 1a|1b|2a|2b|2u|3a|3u|4|4e|4f|ua1|ua2`).
-  PDF/A-1a/1b/2a/2b/2u/3a/3u/4/4e/4f, PDF/UA-1 and PDF/UA-2 pass, also signed, with form fields, and redacted without
+- PDF/A and PDF/UA: [veraPDF](https://verapdf.org) (`--flavour 1a|1b|2a|2b|2u|3a|3b|3u|4|4e|4f|ua1|ua2`).
+  PDF/A-1a/1b/2a/2b/2u/3a/3b/3u/4/4e/4f, PDF/UA-1 and PDF/UA-2 pass, also signed, with form fields, and redacted without
   hidden information. CI validates a document of every level on every push (`tests/MiPdf.Conformance`, veraPDF 1.30.4).
 - ML-DSA: OpenSSL 3.5.6 and 4.0 (`cms -verify`) verify the signature containers made by miPDFlib and by .NET, with
   their chain to an ML-DSA-87 root; a container made by OpenSSL 3.5.6 (`cms -sign -md sha512`) is verified by

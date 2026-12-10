@@ -2,7 +2,8 @@
 
 This guide maps the most frequently used APIs. Namespaces: `MiPdf`, `MiPdf.Fonts`, `MiPdf.Graphics`,
 `MiPdf.Images`, `MiPdf.Layout`, `MiPdf.Forms`, `MiPdf.Text`, `MiPdf.Security`, `MiPdf.Signatures`,
-`MiPdf.PdfA`, `MiPdf.IO` (save options), `MiPdf.Objects` (low level).
+`MiPdf.Redaction`, `MiPdf.Barcodes`, `MiPdf.PdfA`, `MiPdf.PdfX`, `MiPdf.IO` (save options), `MiPdf.Objects` (low
+level), and `MiPdf.Rendering` in the package miPDFlib.Rendering.
 
 ## General differences
 
@@ -77,7 +78,7 @@ elements plus one per byte of the file together – ordinary documents have far 
 | Split | `PdfSplitter` | `doc.Split(pattern)` | `doc.Split(pagesPerDocument)` / `doc.ExtractPages(..)` |
 | Bookmarks | `pdf.GetOutlines(false).AddOutline(..)` | `doc.Bookmarks.Add(..)` | `doc.Outlines.AddChild(title, page)` |
 | Links | `new PdfLinkAnnotation(rect).SetAction(PdfAction.CreateURI(..))` | `PdfUriAnnotation` | `page.AddLink(rect, "https://..")` |
-| Watermark | canvas + `PdfExtGState` | `g.SetTransparency` + `DrawString` | `page.AddTextWatermark("ENTWURF")` |
+| Watermark | canvas + `PdfExtGState` | `g.SetTransparency` + `DrawString` | `page.AddTextWatermark("DRAFT")` |
 
 ## Forms
 
@@ -110,7 +111,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 | Task | iText (pdfSweep add-on) | Syncfusion | miPDFlib |
 |---|---|---|---|
 | Redact areas | `PdfCleaner.CleanUp(pdf, locations)` with `PdfCleanUpLocation` | `loadedPage.AddRedaction(new PdfRedaction(bounds))` + `loadedDoc.Redact()` | `page.Redact(areas, options)` |
-| Redact text and patterns | `PdfCleaner.AutoSweepCleanUp(pdf, new RegexBasedCleanupStrategy(..))` | `loadedDoc.FindText(..)` + a redaction per hit | `doc.RedactText("..")` / `doc.RedactText(regex)` – also removes comments and form fields that contain the text and clears it from the tags; see [Redaction](guide/redaction.md) |
+| Redact text and patterns | `PdfCleaner.AutoSweepCleanUp(pdf, new RegexBasedCleanupStrategy(..))` | `loadedDoc.FindText(..)` + a redaction per hit | `doc.RedactText("..")` / `doc.RedactText(regex)` – also removes comments and form fields that contain the text and clears it from the tags; from 1.9.0 also replaces it in bookmarks, metadata, page labels and layer names and removes attachments, XFA data and signatures that contain it; see [Redaction](guide/redaction.md) |
 
 ## Rendering
 
@@ -140,7 +141,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 | Certify | `signer.SetCertificationLevel(..)` | `signature.Certificated = true` | `Certification = CertificationLevel.FormFilling` |
 | Lock fields (FieldMDP) | `signer.SetFieldLockDict(new PdfSigFieldLock()..)` | – | `FieldLock = PdfFieldLock.Include("name", "date")` |
 | Doc time-stamp | `signer.Timestamp(tsa, name)` | `PdfSignature.AddTimeStamp` | `PdfSigner.AddDocumentTimestamp(pdf, tsa)` |
-| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: an overall verdict (`Verdict`: passed, failed or indeterminate, with `VerdictReason`) from integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing, weak algorithms (`HasWeakAlgorithm`) – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
+| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true, RevocationMode = X509RevocationMode.Online })`: from 1.9.0 an overall verdict (`Verdict`: passed, failed or indeterminate, with `VerdictReason`) from integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing, weak algorithms (`HasWeakAlgorithm`) – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
 
 ## PDF/A
 
@@ -155,7 +156,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 
 | Task | iText | Syncfusion | miPDFlib |
 |---|---|---|---|
-| Barcodes / QR codes | `BarcodeQRCode`, `Barcode128`, `BarcodeEAN`, `BarcodeDataMatrix` | `PdfQRBarcode`, `PdfCode128Barcode`, `PdfEan13Barcode`, `PdfDataMatrixBarcode` | `QrCode`, `Code128`, `Ean`, `DataMatrix`, `Code39`, `Interleaved2Of5`, `EpcQrCode` + `canvas.DrawBarcode(...)` / `BarcodeElement` – see [guide/barcodes.md](guide/barcodes.md); PDF417 is not implemented |
+| Barcodes / QR codes | `BarcodeQRCode`, `Barcode128`, `BarcodeEAN`, `BarcodeDataMatrix` | `PdfQRBarcode`, `PdfCode128Barcode`, `PdfEan13Barcode`, `PdfDataMatrixBarcode` | `QrCode`, `Code128`, `Ean`, `DataMatrix`, `Pdf417`, `Code39`, `Interleaved2Of5`, `EpcQrCode` + `canvas.DrawBarcode(...)` / `BarcodeElement` – see [guide/barcodes.md](guide/barcodes.md) |
 | PAdES B-LT/B-LTA (DSS) | `LtvVerification` / `PdfPadesSigner` | `EnableLtv` | `PdfLtv.AddValidationData` / `PdfLtv.MakeLta` |
 
 ## Not (yet) covered by miPDFlib
@@ -165,4 +166,4 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 | HTML → PDF (iText pdfHTML, Syncfusion HtmlConverter) | headless browser (e.g. Playwright/Chromium `page.PdfAsync`) |
 | Office → PDF | LibreOffice headless, OpenXML-based converters |
 | OCR | Tesseract |
-| XFA forms | not planned |
+| Dynamic XFA forms (layout and rendering) | not planned; the XFA data can be read and replaced (`form.Xfa`) |
