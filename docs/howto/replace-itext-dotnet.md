@@ -96,9 +96,10 @@ Console.WriteLine(result);                                            // what wa
 doc.Save("contract-redacted.pdf");
 ```
 
-The text is removed from the page content, not only covered; comments and form fields that contain it are removed and
-the texts of the tags are cleared. Areas are redacted with `page.Redact(..)`. Details:
-[Redaction](../guide/redaction.md).
+The text is removed from the page content, not only covered; comments and form fields that contain it are removed,
+the texts of the tags are cleared, and it is replaced in bookmarks and metadata. Areas are redacted with
+`page.Redact(..)`; `doc.RemoveHiddenInformation()` removes metadata, attachments, hidden layers and other information
+the pages do not show. Details: [Redaction](../guide/redaction.md).
 
 ## Extract text
 

@@ -397,12 +397,162 @@ public static class XmpMetadata
             if (info.CreationDate is { } created && PdfDate.Parse(current.GetText(PdfName.CreationDate)) != created)
                 Set(Xmp, "xmp", "CreateDate", created.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture));
         }
-        if (!changed) return null;
+        return changed ? Serialize(document) : null;
+    }
 
+    private static byte[] Serialize(XDocument document)
+    {
         using var output = new MemoryStream();
         var writerSettings = new XmlWriterSettings { Encoding = new UTF8Encoding(false), OmitXmlDeclaration = document.Declaration == null };
         using (var writer = XmlWriter.Create(output, writerSettings)) document.Save(writer);
         return output.ToArray();
+    }
+
+    /// <summary>The namespaces of the identification of standards (PDF/A, PDF/UA, PDF/X) and of the PDF/A extension schemas.</summary>
+    private static readonly HashSet<string> IdentificationNamespaces = new(StringComparer.Ordinal)
+    {
+        "http://www.aiim.org/pdfa/ns/id/", "http://www.aiim.org/pdfua/ns/id/", "http://www.npes.org/pdfx/ns/id/",
+        "http://www.aiim.org/pdfa/ns/extension/", "http://www.aiim.org/pdfa/ns/schema#", "http://www.aiim.org/pdfa/ns/property#",
+        "http://www.aiim.org/pdfa/ns/type#", "http://www.aiim.org/pdfa/ns/field#",
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex XmpDate = new(
+        @"^\s*\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?)?)?\s*$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Replaces text in the values of XMP metadata – the text of elements, the values of attributes and comments –
+    /// with <paramref name="replace"/>; a date that would change is removed with its property instead (a changed date
+    /// is no longer one), and the identification of standards and the PDF/A extension schemas stay. Returns the
+    /// changed packet and the number of values changed or removed; null if nothing changed; <paramref name="parsed"/>
+    /// is false if the packet cannot be parsed.
+    /// </summary>
+    internal static byte[]? ReplaceText(byte[] xmp, Func<string, string> replace, out int changed, out bool parsed)
+    {
+        changed = 0;
+        parsed = false;
+        if (Parse(xmp) is not { } document) return null;
+        parsed = true;
+        int count = 0;
+        string? Replaced(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            var result = replace(value);
+            return result == value ? null : Text.XmlText.Clean(result);
+        }
+        static bool Identification(XElement element) =>
+            element.AncestorsAndSelf().Any(e => IdentificationNamespaces.Contains(e.Name.NamespaceName));
+        foreach (var node in document.DescendantNodes().ToList())
+        {
+            switch (node)
+            {
+                case XText text when text.Parent is { } owner && !Identification(owner) && Replaced(text.Value) is { } value:
+                    if (XmpDate.IsMatch(text.Value)) owner.Remove();
+                    else text.Value = value;
+                    count++;
+                    break;
+                case XComment comment when Replaced(comment.Value) is { } value:
+                    comment.Value = value.Replace("--", "- -", StringComparison.Ordinal);
+                    count++;
+                    break;
+                case XElement element when !Identification(element):
+                    foreach (var attribute in element.Attributes().ToList())
+                        if (!attribute.IsNamespaceDeclaration && Replaced(attribute.Value) is { } value)
+                        {
+                            if (XmpDate.IsMatch(attribute.Value)) attribute.Remove();
+                            else attribute.Value = value;
+                            count++;
+                        }
+                    break;
+            }
+        }
+        changed = count;
+        return count > 0 ? Serialize(document) : null;
+    }
+
+    /// <summary>
+    /// Keeps only the properties for which <paramref name="keep"/> is true (elements and attributes of the
+    /// <c>rdf:Description</c> elements), with the descriptions of the extension schemas still used, and removes
+    /// comments. Returns the changed packet, null if nothing changed;
+    /// <paramref name="parsed"/> is false if the packet cannot be parsed.
+    /// </summary>
+    internal static byte[]? KeepOnly(byte[] xmp, Func<XName, bool> keep, out bool parsed)
+    {
+        parsed = false;
+        if (Parse(xmp) is not { } document) return null;
+        parsed = true;
+        bool changed = false;
+        foreach (var comment in document.DescendantNodes().OfType<XComment>().ToList())
+        {
+            comment.Remove();
+            changed = true;
+        }
+        foreach (var description in document.Descendants(Rdf + "Description").ToList())
+        {
+            if (description.Parent?.Name != Rdf + "RDF") continue; // a structured value inside a property
+            foreach (var attribute in description.Attributes().ToList())
+                if (!attribute.IsNamespaceDeclaration && attribute.Name.Namespace != Rdf && !keep(attribute.Name))
+                {
+                    attribute.Remove();
+                    changed = true;
+                }
+            foreach (var element in description.Elements().ToList())
+                if (!keep(element.Name))
+                {
+                    element.Remove();
+                    changed = true;
+                }
+        }
+        if (!changed) return null;
+
+        // the descriptions of extension schemas (PDF/A-1 to -3) whose properties are all gone
+        var descriptions = document.Descendants(Rdf + "Description").Where(d => d.Parent?.Name == Rdf + "RDF").ToList();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var description in descriptions)
+        {
+            foreach (var element in description.Elements()) used.Add(element.Name.NamespaceName);
+            foreach (var attribute in description.Attributes()) if (!attribute.IsNamespaceDeclaration) used.Add(attribute.Name.NamespaceName);
+        }
+        XNamespace schema = "http://www.aiim.org/pdfa/ns/schema#", extension = "http://www.aiim.org/pdfa/ns/extension/";
+        foreach (var uri in document.Descendants(schema + "namespaceURI").ToList())
+            if (!used.Contains(uri.Value.Trim()) && uri.Parent is { } item && item.Name == Rdf + "li") item.Remove();
+        foreach (var schemas in document.Descendants(extension + "schemas").ToList())
+            if (!schemas.Descendants(Rdf + "li").Any()) schemas.Remove();
+        // and the declarations of namespaces no longer used
+        foreach (var description in descriptions)
+        {
+            var namespaces = new HashSet<string>(description.DescendantsAndSelf().Select(e => e.Name.NamespaceName)
+                .Concat(description.DescendantsAndSelf().Attributes().Where(a => !a.IsNamespaceDeclaration).Select(a => a.Name.NamespaceName)), StringComparer.Ordinal);
+            foreach (var declaration in description.Attributes().Where(a => a.IsNamespaceDeclaration).ToList())
+                if (!namespaces.Contains(declaration.Value)) declaration.Remove();
+        }
+        return Serialize(document);
+    }
+
+    /// <summary>Removes the conformance level of the PDF/A identification (<c>pdfaid:conformance</c>); null if it has none.</summary>
+    internal static byte[]? RemoveConformanceLevel(byte[] xmp)
+    {
+        if (Parse(xmp) is not { } document) return null;
+        XNamespace pdfaid = "http://www.aiim.org/pdfa/ns/id/";
+        var elements = document.Descendants(pdfaid + "conformance").ToList();
+        var attributes = document.Descendants(Rdf + "Description").Attributes(pdfaid + "conformance").ToList();
+        if (elements.Count == 0 && attributes.Count == 0) return null;
+        foreach (var element in elements) element.Remove();
+        foreach (var attribute in attributes) attribute.Remove();
+        return Serialize(document);
+    }
+
+    /// <summary>
+    /// Removes the thumbnail images (<c>xmp:Thumbnails</c>), which show the page as it was; null if there are none
+    /// or the packet cannot be parsed.
+    /// </summary>
+    internal static byte[]? RemoveThumbnails(byte[] xmp)
+    {
+        if (Parse(xmp) is not { } document) return null;
+        var thumbnails = document.Descendants(Xmp + "Thumbnails").ToList();
+        if (thumbnails.Count == 0) return null;
+        foreach (var element in thumbnails) element.Remove();
+        return Serialize(document);
     }
 }
 

@@ -97,6 +97,22 @@ public sealed class RedactionResult
     /// </summary>
     public int StructureTextsRemoved { get; internal set; }
 
+    /// <summary>
+    /// Number of texts outside the pages in which text redaction (<c>RedactText</c>) replaced matches or that it
+    /// removed: bookmark titles (and their web links), entries of the document information, values of XMP metadata,
+    /// prefixes of page labels, names of layers, and the data of XFA forms.
+    /// </summary>
+    public int DocumentTextsRedacted { get; internal set; }
+
+    /// <summary>
+    /// Number of embedded files that text redaction (<c>RedactText</c>) removed because their name, file name or
+    /// description contains a match (file attachment annotations are counted in <see cref="AnnotationsRemoved"/>).
+    /// </summary>
+    public int AttachmentsRemoved { get; internal set; }
+
+    /// <summary>Forms removed completely (those in hidden layers).</summary>
+    internal int FormsRemoved { get; set; }
+
     /// <summary>Messages about content that could not be redacted as intended, e.g. images that had to be removed completely.</summary>
     public IReadOnlyList<string> Warnings => _warnings;
 
@@ -112,13 +128,17 @@ public sealed class RedactionResult
         PathsRemoved += other.PathsRemoved;
         AnnotationsRemoved += other.AnnotationsRemoved;
         StructureTextsRemoved += other.StructureTextsRemoved;
+        DocumentTextsRedacted += other.DocumentTextsRedacted;
+        AttachmentsRemoved += other.AttachmentsRemoved;
+        FormsRemoved += other.FormsRemoved;
         _warnings.AddRange(other.Warnings);
     }
 
     /// <summary>Returns the counters as a single line, for logging.</summary>
     public override string ToString() =>
         $"glyphs={GlyphsRemoved}, images removed={ImagesRemoved}, images modified={ImagesModified}, paths={PathsRemoved}, " +
-        $"annotations={AnnotationsRemoved}, structure texts={StructureTextsRemoved}";
+        $"annotations={AnnotationsRemoved}, structure texts={StructureTextsRemoved}, document texts={DocumentTextsRedacted}, " +
+        $"attachments={AttachmentsRemoved}";
 }
 
 /// <summary>
@@ -152,27 +172,48 @@ public static class PdfRedactor
     }
 
     /// <summary>Runs the redaction of a page within <see cref="RedactionOptions.Timeout"/>.</summary>
-    private static T Limited<T>(PdfPage page, RedactionOptions options, Func<T> redact) =>
+    internal static T Limited<T>(PdfPage page, RedactionOptions options, Func<T> redact) =>
         TextWork.Run(page, options.Timeout, "Redacting {0}", "RedactionOptions.Timeout", redact);
 
-    private static RedactionResult RedactAreas(PdfPage page, List<PdfRectangle> list, RedactionOptions options)
+    /// <summary>
+    /// Removes the content inside <paramref name="list"/> from a page and covers the areas. With
+    /// <paramref name="hiddenContent"/> also the content of hidden layers; with <paramref name="keepPartlyCoveredImages"/>
+    /// images that the areas cover only partly stay as they are. <paramref name="removeAnnotation"/> selects the
+    /// annotations to remove instead of those intersecting the areas. Without boxes to draw the content of the page
+    /// is replaced only if something was removed.
+    /// </summary>
+    internal static RedactionResult RedactAreas(PdfPage page, List<PdfRectangle> list, RedactionOptions options, bool hiddenContent = false,
+        bool keepPartlyCoveredImages = false, Func<PdfAnnotation, bool>? removeAnnotation = null)
     {
         var result = new RedactionResult();
         page.Document.PrepareFontsForReading();
-        page.Document.MarkRedacted();
+        if (list.Count > 0) page.Document.MarkRedacted();
 
         var resources = page.Resources;
         var tree = new AreaTree(list);
         var redactor = new ContentRedactor(page, tree, options, result)
         {
             StructKey = page.Dictionary.Get(PdfName.Get("StructParents")) is PdfNumber key ? key.IntValue : null,
+            RemoveHiddenContent = hiddenContent,
+            KeepPartlyCoveredImages = keepPartlyCoveredImages,
         };
         var content = redactor.Rewrite(page.GetContentBytes(), resources, Matrix.Identity, 0);
-        page.SetContent(content);
+        bool covers = options.FillColor != null || options.OverlayText is { Length: > 0 };
+        if (list.Count > 0 && covers || redactor.Changed)
+        {
+            page.Document.MarkRedacted();
+            page.SetContent(content);
+            // a thumbnail shows the page as it was, and the private data of the application that made it (Illustrator,
+            // for example) can hold the whole original
+            page.Dictionary.Remove(PdfName.Get("Thumb"));
+            page.Dictionary.Remove(PdfName.Get("PieceInfo"));
+        }
 
         var removed = new HashSet<int>(redactor.RemovedObjects);
         var touchedObjects = new HashSet<int>(redactor.TouchedObjects);
-        if (options.RemoveAnnotations)
+        if (removeAnnotation != null)
+            RemoveAnnotations(page, removeAnnotation, result, removed, touchedObjects);
+        else if (options.RemoveAnnotations)
         {
             RemoveAnnotations(page, a =>
             {
@@ -186,6 +227,9 @@ public static class PdfRedactor
         if (options.FillColor is { } fill || options.OverlayText != null)
         {
             using var canvas = page.GetCanvas();
+            // in a tagged document the boxes are artifacts, not content of the logical structure (PDF/UA)
+            bool tagged = page.Document.IsTagged || page.Document.Catalog.ContainsKey(PdfName.Get("StructTreeRoot"));
+            if (tagged) canvas.BeginArtifact();
             canvas.SaveState();
             foreach (var area in list)
             {
@@ -199,38 +243,56 @@ public static class PdfRedactor
                 }
             }
             canvas.RestoreState();
+            if (tagged) canvas.EndArtifact();
         }
         return result;
     }
 
     /// <summary>
-    /// Redacts every occurrence of <paramref name="text"/> in the document: in the page content, and – wherever it is on
+    /// Redacts every occurrence of <paramref name="text"/> in the document: in the page content; – wherever it is on
     /// the page – in the texts of annotations and in the values of form fields (which are removed, see
-    /// <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags).
+    /// <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags); and outside
+    /// the pages (see <see cref="RedactionResult.DocumentTextsRedacted"/> and <see cref="RedactionResult.AttachmentsRemoved"/>),
+    /// where the occurrences are replaced with <see cref="RedactionOptions.OverlayText"/> (or removed if it is null).
+    /// The content of embedded files and JavaScript are not searched (see <see cref="RedactionResult.Warnings"/>).
     /// </summary>
     /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
     /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page and the ones after it are not redacted.</exception>
     public static RedactionResult RedactText(PdfDocument document, string text, StringComparison comparison = StringComparison.Ordinal, RedactionOptions? options = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
-        return RedactMatches(document, PdfTextExtractor.Matcher(text, comparison), s => s.Contains(text, comparison), options);
+        string replacement = options?.OverlayText ?? "";
+        return RedactMatches(document, PdfTextExtractor.Matcher(text, comparison), s => s.Contains(text, comparison),
+            s => s.Replace(text, replacement, comparison), options);
     }
 
     /// <summary>
-    /// Redacts every match of <paramref name="pattern"/> (matched per text line) in the document: in the page content,
-    /// and – wherever it is on the page – in the texts of annotations and in the values of form fields (which are removed,
-    /// see <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags).
+    /// Redacts every match of <paramref name="pattern"/> (matched per text line) in the document: in the page content;
+    /// – wherever it is on the page – in the texts of annotations and in the values of form fields (which are removed,
+    /// see <see cref="RedactionOptions.RemoveAnnotations"/>) and in the texts of the logical structure (tags); and
+    /// outside the pages (see <see cref="RedactionResult.DocumentTextsRedacted"/> and
+    /// <see cref="RedactionResult.AttachmentsRemoved"/>), where the matches are replaced with
+    /// <see cref="RedactionOptions.OverlayText"/> (or removed if it is null). The content of embedded files and
+    /// JavaScript are not searched (see <see cref="RedactionResult.Warnings"/>).
     /// </summary>
     /// <exception cref="PdfException">The content of a page takes longer than <see cref="RedactionOptions.Timeout"/>
     /// or shows more than <see cref="RedactionOptions.MaxGlyphs"/>; that page and the ones after it are not redacted.</exception>
     public static RedactionResult RedactText(PdfDocument document, Regex pattern, RedactionOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        return RedactMatches(document, PdfTextExtractor.Matcher(pattern), s => pattern.IsMatch(s) || s.Split('\r', '\n').Any(pattern.IsMatch), options);
+        string replacement = options?.OverlayText ?? "";
+        // per line, as on the pages (^ and $ at line breaks), then in the whole text (a match across lines)
+        string Replace(string s) => pattern.Replace(
+            string.Concat(LineBreaks.Split(s).Select(part => part is "\r\n" or "\r" or "\n" ? part : pattern.Replace(part, _ => replacement))),
+            _ => replacement);
+        return RedactMatches(document, PdfTextExtractor.Matcher(pattern), s => pattern.IsMatch(s) || s.Split('\r', '\n').Any(pattern.IsMatch),
+            Replace, options);
     }
 
+    private static readonly Regex LineBreaks = new(@"(\r\n|\r|\n)", RegexOptions.CultureInvariant);
+
     private static RedactionResult RedactMatches(PdfDocument document, Func<string, List<(int Index, int Length)>> matcher,
-        Func<string, bool> matches, RedactionOptions? options)
+        Func<string, bool> matches, Func<string, string> replace, RedactionOptions? options)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= new RedactionOptions();
@@ -255,23 +317,29 @@ public static class PdfRedactor
         if (options.RemoveAnnotations)
         {
             if (document.GetForm() is { } form)
-                foreach (var field in form.Fields.Where(f => f is not PdfSignatureField).ToList())
+                foreach (var field in form.Fields.ToList())
                 {
-                    if (!(field.Value is { } value && matches(value)) && !(field.ToolTip is { } tip && matches(tip))) continue;
+                    bool match = field is PdfSignatureField signature
+                        ? signature.SignatureDictionary is { } value && SignatureTexts.Any(key => value.GetText(key) is { } t && matches(t))
+                        : field.Value is { } text && matches(text);
+                    if (!match && !(field.ToolTip is { } tip && matches(tip))) continue;
                     foreach (var widget in field.Widgets)
                     {
                         if (document.GetReference(widget.Dictionary) is { } r) removed.Add(r.ObjectNumber);
                         if (widget.Dictionary.Get(StructParent) is PdfNumber key) touched.Add(key.IntValue);
                     }
+                    if (field is PdfSignatureField { SignatureDictionary: { } signed }) RemovePermissions(document, signed);
                     form.RemoveField(field);
                     found.AnnotationsRemoved++;
                 }
             foreach (var page in document.Pages)
-                RemoveAnnotations(page, a => a.Subtype != "Widget" && AnnotationTexts.Any(key => a.Dictionary.GetText(key) is { } t && matches(t)),
-                    found, removed, touched);
+                RemoveAnnotations(page, a => a.Subtype != "Widget" && AnnotationMatches(a, matches), found, removed, touched);
         }
         StructureRedactor.Redact(document, Array.Empty<(int, int)>(), touched, removed, matches, found);
-        if (found.AnnotationsRemoved > 0 || found.StructureTextsRemoved > 0) document.MarkRedacted();
+        // bookmarks, document information, XMP metadata, page labels, layer names, embedded files, XFA forms
+        DocumentTextRedactor.Redact(document, matches, replace, found);
+        if (found.AnnotationsRemoved > 0 || found.StructureTextsRemoved > 0 || found.DocumentTextsRedacted > 0 || found.AttachmentsRemoved > 0)
+            document.MarkRedacted();
         total.Add(found);
         return total;
     }
@@ -280,6 +348,31 @@ public static class PdfRedactor
 
     /// <summary>The texts of an annotation: contents, author or title, subject, rich text.</summary>
     private static readonly PdfName[] AnnotationTexts = { PdfName.Contents, PdfName.Get("T"), PdfName.Get("Subj"), PdfName.Get("RC") };
+
+    /// <summary>The texts of a signature: the name of the signer, the reason, the location and the contact information.</summary>
+    private static readonly PdfName[] SignatureTexts = { PdfName.Name, PdfName.Get("Reason"), PdfName.Get("Location"), PdfName.Get("ContactInfo") };
+
+    /// <summary>
+    /// True if a text of the annotation contains a match, the file of a file attachment (its name or description), or
+    /// the address of a web or mail link.
+    /// </summary>
+    private static bool AnnotationMatches(PdfAnnotation annotation, Func<string, bool> matches)
+    {
+        var dictionary = annotation.Dictionary;
+        if (AnnotationTexts.Any(key => dictionary.GetText(key) is { } t && matches(t))) return true;
+        if (dictionary.Get(PdfName.Get("FS")) is PdfDictionary spec && DocumentTextRedactor.FileMatches(spec, null, matches)) return true;
+        return dictionary.Get(PdfName.Get("A")) is PdfDictionary action && action.GetName(PdfName.S)?.Value == "URI"
+            && action.GetText(PdfName.URI) is { } uri && matches(uri);
+    }
+
+    /// <summary>Removes the permissions (/Perms of the catalog: DocMDP, UR3) that refer to a removed signature.</summary>
+    private static void RemovePermissions(PdfDocument document, PdfDictionary signature)
+    {
+        if (document.Catalog.GetDictionary(PdfName.Get("Perms")) is not { } permissions) return;
+        foreach (var key in permissions.Keys.ToList())
+            if (ReferenceEquals(permissions.Get(key), signature)) permissions.Remove(key);
+        if (!permissions.Keys.Any()) document.Catalog.Remove(PdfName.Get("Perms"));
+    }
 
     /// <summary>Marks an area for redaction with a Redact annotation (reviewable before <see cref="ApplyRedactions"/>).</summary>
     public static PdfAnnotation MarkForRedaction(PdfPage page, PdfRectangle area, string? overlayText = null)
@@ -357,7 +450,7 @@ public static class PdfRedactor
     /// their pop-ups and replies, which refer to them. Collects the object numbers of what was removed, and the
     /// <c>/StructParent</c> keys by which the logical structure refers to it.
     /// </summary>
-    private static void RemoveAnnotations(PdfPage page, Func<PdfAnnotation, bool> remove, RedactionResult result,
+    internal static void RemoveAnnotations(PdfPage page, Func<PdfAnnotation, bool> remove, RedactionResult result,
         HashSet<int> removed, HashSet<int> structParents)
     {
         var form = page.Document.GetForm();
@@ -452,6 +545,20 @@ internal sealed class ContentRedactor
     /// <summary>The <c>/StructParents</c> key of the content being rewritten, to which its MCIDs refer; null if none.</summary>
     public int? StructKey { get; set; }
 
+    /// <summary>Also remove the content of hidden layers (optional content hidden in the default configuration).</summary>
+    public bool RemoveHiddenContent { get; init; }
+
+    /// <summary>Keep images (and inline images) that the areas cover only partly, instead of clearing their pixels in the areas.</summary>
+    public bool KeepPartlyCoveredImages { get; init; }
+
+    /// <summary>True if anything was removed or replaced.</summary>
+    public bool Changed => Removed > 0;
+
+    // inside a marked-content sequence of a hidden layer (with RemoveHiddenContent)
+    private bool _hidden;
+
+    private static readonly PdfName OC = PdfName.Get("OC");
+
     /// <summary>Marked content (structure key, MCID) from which something was removed.</summary>
     public HashSet<(int Key, int Mcid)> TouchedContent { get; } = new();
 
@@ -461,7 +568,12 @@ internal sealed class ContentRedactor
     /// <summary>Object numbers of images that were removed or replaced by a redacted copy.</summary>
     public HashSet<int> RemovedObjects { get; } = new();
 
-    private int Removed => _result.GlyphsRemoved + _result.ImagesRemoved + _result.ImagesModified + _result.PathsRemoved;
+    private int Removed => _result.GlyphsRemoved + _result.ImagesRemoved + _result.ImagesModified + _result.PathsRemoved + _result.FormsRemoved;
+
+    /// <summary>True if a <c>BDC</c> begins content of a hidden layer (<c>/OC</c> with a group or membership that is hidden).</summary>
+    private bool BeginsHiddenLayer(IReadOnlyList<PdfObject> operands, PdfDictionary? resources) =>
+        operands.Count >= 2 && operands[0] is PdfName { Value: "OC" }
+        && _document.IsHiddenContent(operands[1] is PdfName property ? resources?.GetDictionary(PdfName.Get("Properties"))?[property] : operands[1]);
 
     /// <summary>The MCID of a <c>BDC</c> (properties inline or in the resources), or null.</summary>
     private static int? Mcid(IReadOnlyList<PdfObject> operands, PdfDictionary? resources)
@@ -489,8 +601,10 @@ internal sealed class ContentRedactor
         var pathOps = new List<ContentOperation>();
         var usedNames = new HashSet<PdfName>();
         var replacedNames = new HashSet<PdfName>();
-        // marked content: the MCID in effect, to find the structure elements of what is removed
+        // marked content: the MCID in effect, to find the structure elements of what is removed, and whether it is in a
+        // hidden layer
         var marked = new BoundedStack<int>();
+        var hiddenStack = new BoundedStack<bool>();
         int mcid = -1, seen = Removed;
         void Note()
         {
@@ -510,12 +624,25 @@ internal sealed class ContentRedactor
                 case "BDC":
                     marked.Push(mcid);
                     mcid = Mcid(o, resources) ?? mcid;
+                    hiddenStack.Push(_hidden);
+                    if (RemoveHiddenContent && !_hidden && BeginsHiddenLayer(o, resources)) _hidden = true;
                     break;
                 case "BMC":
                     marked.Push(mcid);
+                    hiddenStack.Push(_hidden);
                     break;
                 case "EMC":
                     if (marked.TryPop(out int outer)) mcid = outer;
+                    if (hiddenStack.TryPop(out bool wasHidden)) _hidden = wasHidden;
+                    // whether the content from here on is in a hidden layer is unknown: it must not stay
+                    else if (hiddenStack.Lost && RemoveHiddenContent) throw TextWork.NestedTooDeeply(_page, "which content is in hidden layers cannot be determined");
+                    break;
+                case "sh":
+                    if (_hidden)
+                    {
+                        _result.PathsRemoved++;
+                        continue;
+                    }
                     break;
                 case "q":
                     stack.Push(gs.Clone());
@@ -568,6 +695,15 @@ internal sealed class ContentRedactor
                 case "Do":
                     if (o.Count >= 1 && o[0] is PdfName name && resources?.GetDictionary(PdfName.XObject)?.GetStream(name) is { } xobject)
                     {
+                        if (_hidden || RemoveHiddenContent && _document.IsHiddenContent(xobject[OC]))
+                        {
+                            // in a hidden layer: removed with everything it draws
+                            NoteReplaced(name, xobject, resources);
+                            if (xobject.GetName(PdfName.Subtype) == PdfName.Image) _result.ImagesRemoved++;
+                            else _result.FormsRemoved++;
+                            replacedNames.Add(name);
+                            continue;
+                        }
                         var replacement = RedactXObject(name, xobject, resources, gs.Ctm, depth);
                         if (replacement != name) replacedNames.Add(name);
                         if (replacement == null) continue; // removed
@@ -577,7 +713,8 @@ internal sealed class ContentRedactor
                     }
                     break;
                 case "BI":
-                    if (op.InlineImage != null && Covered(UnitSquare(gs.Ctm)) != Coverage.None)
+                    if (op.InlineImage != null && (_hidden || Covered(UnitSquare(gs.Ctm)) is var covered
+                        && (covered == Coverage.Full || covered == Coverage.Partial && !KeepPartlyCoveredImages)))
                     {
                         _result.ImagesRemoved++;
                         continue;
@@ -625,7 +762,7 @@ internal sealed class ContentRedactor
                 case "b*":
                 case "n":
                     foreach (var p in pathOps) WriteOperation(output, p);
-                    bool remove = op.Operator != "n" && _options.RemoveVectorGraphics && path.Count > 0 && Covered(Bounds(path)) == Coverage.Full;
+                    bool remove = op.Operator != "n" && path.Count > 0 && (_hidden || _options.RemoveVectorGraphics && Covered(Bounds(path)) == Coverage.Full);
                     if (remove) _result.PathsRemoved++;
                     if (remove) output.Write("n\n"u8);
                     else WriteOperation(output, op);
@@ -696,6 +833,13 @@ internal sealed class ContentRedactor
             if (part is not PdfString str) continue;
             if (decoder == null)
             {
+                if (_hidden)
+                {
+                    // without its font the width is unknown: the text after it may move, but hidden text must go
+                    changed = true;
+                    _result.GlyphsRemoved += str.Bytes.Length;
+                    continue;
+                }
                 FlushAdjust(newArray, ref pendingAdjust);
                 newArray.Add(str);
                 continue;
@@ -707,7 +851,7 @@ internal sealed class ContentRedactor
                 Count(1);
                 WorkLimit.Check();
                 double tx = (glyph.Width * gs.FontSize + gs.CharSpacing + (glyph.IsSingleByteSpace ? gs.WordSpacing : 0)) * gs.HorizontalScale;
-                bool remove = IsGlyphRedacted(glyph, gs, tm, tx);
+                bool remove = _hidden || IsGlyphRedacted(glyph, gs, tm, tx);
                 int length = Math.Min(glyph.Length, str.Bytes.Length - pos);
                 if (remove)
                 {
@@ -805,7 +949,7 @@ internal sealed class ContentRedactor
         if (xobject.GetName(PdfName.Subtype) == PdfName.Image)
         {
             var coverage = Covered(UnitSquare(ctm));
-            if (coverage == Coverage.None) return name;
+            if (coverage == Coverage.None || coverage == Coverage.Partial && KeepPartlyCoveredImages) return name;
             // the structure may refer to the image itself (an object reference with /StructParent)
             NoteReplaced(name, xobject, resources);
             if (coverage == Coverage.Full)
@@ -835,12 +979,13 @@ internal sealed class ContentRedactor
 
         var copy = new PdfStream(Array.Empty<byte>());
         foreach (var (key, value) in xobject)
-            if (key != PdfName.Length && key != PdfName.Filter && key != PdfName.DecodeParms) copy[key] = value.Clone();
+            if (!NotCopied.Contains(key)) copy[key] = value.Clone();
         var innerResources = (xobject.GetDictionary(PdfName.Resources) ?? resources).Clone() as PdfDictionary ?? new PdfDictionary();
         copy[PdfName.Resources] = innerResources;
         var before = Removed;
         // the MCIDs inside a form refer to its own /StructParents (without it, the form is part of the content around it)
         var outerKey = StructKey;
+        bool outerHidden = _hidden;
         StructKey = xobject.Get(PdfName.Get("StructParents")) is PdfNumber formKey ? formKey.IntValue : null;
         byte[] content;
         try
@@ -850,6 +995,7 @@ internal sealed class ContentRedactor
         finally
         {
             StructKey = outerKey;
+            _hidden = outerHidden;
         }
         if (Removed == before) return name;
         Count(GlyphsPerCopy);
@@ -858,6 +1004,15 @@ internal sealed class ContentRedactor
         copy.SetBytes(content, compress: true);
         return AddXObject(resources, _document.AddObject(copy));
     }
+
+    /// <summary>
+    /// Entries not copied to a redacted copy of an image or a form: those of the encoded data, the private data of the
+    /// application that made it and the XMP metadata, which can hold the original (a thumbnail, for example).
+    /// </summary>
+    private static readonly HashSet<PdfName> NotCopied = new()
+    {
+        PdfName.Length, PdfName.Filter, PdfName.DecodeParms, PdfName.Get("PieceInfo"), PdfName.Get("LastModified"), PdfName.Metadata,
+    };
 
     /// <summary>
     /// An XObject that is removed or replaced by a redacted copy: the structure may refer to it (an object reference
@@ -959,7 +1114,7 @@ internal sealed class ContentRedactor
         }
         var copy = new PdfStream(Array.Empty<byte>());
         foreach (var (key, value) in image)
-            if (key != PdfName.Length && key != PdfName.Filter && key != PdfName.DecodeParms) copy[key] = value.Clone();
+            if (!NotCopied.Contains(key)) copy[key] = value.Clone();
         if (jpxColorSpace != null)
         {
             // the decoded samples: 8 bits, the color space the image was painted with, no Decode array (ignored for JPEG 2000)

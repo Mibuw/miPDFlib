@@ -2,12 +2,43 @@
 
 ## Unreleased
 
+### Added
+
+- **Text redaction outside the pages:** `RedactText` now also replaces the matches in bookmark titles, the document
+  information, the XMP metadata of the document and of every object that has some, page labels and layer names (with
+  `RedactionOptions.OverlayText`, or removes them if it is null; a date that contains a match is removed, the
+  identification of PDF/A, PDF/UA and PDF/X stays). It removes embedded files whose name or description contains a
+  match, XFA forms whose data contains one, signatures whose signer name, reason, location or contact information
+  contains one, file attachment annotations and links whose file or address contains one, and bookmark links to such
+  addresses. `RedactionResult.DocumentTextsRedacted` and `AttachmentsRemoved` count them; `Warnings` names the
+  embedded files whose content is not searched and says whether the document has JavaScript.
+- **Removing hidden information** (`PdfDocument.RemoveHiddenInformation`, `HiddenInformationOptions`), like "Remove
+  hidden information" in Acrobat: metadata (the document information and XMP metadata except the title, the dates and
+  the identification of standards; the XMP metadata of all other objects), embedded files, active content, the
+  content of hidden layers and hidden annotations, content outside the crop box, private data of applications
+  (`/PieceInfo`) and thumbnails. The pages look as before; PDF/A and PDF/UA documents stay conforming (PDF/A-4f
+  without its embedded files becomes PDF/A-4). Returns the kinds of information removed.
+
+### Fixed
+
+- **Redaction in tagged documents:** the boxes and overlay texts are artifacts. They were content outside the logical
+  structure, which PDF/UA does not allow.
+- **Redaction and the logical structure:** a structure element left without content when an annotation or a form
+  field is removed goes too. A Form element without its widget does not conform to PDF/UA.
+- **Redaction, thumbnails and private data:** a redacted page loses its thumbnail and the private data of the
+  application that made it (`/PieceInfo`), and redacted copies of images and forms no longer take over those of the
+  original or its XMP metadata – they could show or hold the redacted content. The thumbnails in the XMP metadata of
+  the document are removed as well.
+- `RemoveActiveContent(removeEmbeddedFiles: true)` also removes the pop-ups and replies of the file attachment
+  annotations it removes: they referred to the annotation and so kept the embedded file in the saved document.
+
 ### Project
 
 - CI validates a document of every PDF/A and PDF/UA level miPDFlib creates with veraPDF on every push: PDF/A-1a to
-  4f, PDF/UA-1 and PDF/UA-2, alone, combined and signed, with text, a link, a list, a table, an image, form fields and
-  attachments (`tests/MiPdf.Conformance`). OpenSSL verifies the signatures of the signed ones, from the signed bytes
-  and the signature container that a script independent of miPDFlib takes from the file.
+  4f, PDF/UA-1 and PDF/UA-2, alone, combined, signed, and redacted without hidden information, with text, a link, a
+  list, a table, an image, form fields and attachments (`tests/MiPdf.Conformance`). OpenSSL verifies the signatures of
+  the signed ones, from the signed bytes and the signature container that a script independent of miPDFlib takes from
+  the file.
 
 ## 1.8.2
 

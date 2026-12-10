@@ -1,6 +1,7 @@
-// Writes a document for every PDF/A and PDF/UA level miPDFlib creates, and manifest.txt with the veraPDF flavours each
-// document must pass ("file flavour [flavour ...]"). CI validates them with veraPDF and the signatures of the signed
-// ones (*-signed.pdf, certificate signer.pem) with OpenSSL (.github/workflows/ci.yml, job conformance).
+// Writes a document for every PDF/A and PDF/UA level miPDFlib creates (also signed, and redacted and without hidden
+// information), and manifest.txt with the veraPDF flavours each document must pass ("file flavour [flavour ...]"). CI
+// validates them with veraPDF and the signatures of the signed ones (*-signed.pdf, certificate signer.pem) with OpenSSL
+// (.github/workflows/ci.yml, job conformance).
 // Usage: dotnet run --project tests/MiPdf.Conformance [output directory]
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -12,6 +13,7 @@ using MiPdf.Graphics;
 using MiPdf.Images;
 using MiPdf.Layout;
 using MiPdf.PdfA;
+using MiPdf.Redaction;
 using MiPdf.Signatures;
 
 string output = args.Length > 0 ? args[0] : "conformance-output";
@@ -20,10 +22,10 @@ string fontFile = new[] { @"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truet
     ?? throw new InvalidOperationException("No font to embed: install arial.ttf or DejaVuSans.ttf (fonts-dejavu-core).");
 
 var manifest = new StringBuilder();
-void Write(string name, PdfAConformance? pdfA, PdfUAConformance? pdfUA, string flavours, Func<byte[], byte[]>? sign = null)
+void Write(string name, PdfAConformance? pdfA, PdfUAConformance? pdfUA, string flavours, Func<byte[], byte[]>? change = null)
 {
     byte[] pdf = Create(name, pdfA, pdfUA, fontFile);
-    if (sign != null) pdf = sign(pdf);
+    if (change != null) pdf = change(pdf);
     File.WriteAllBytes(Path.Combine(output, name), pdf);
     manifest.Append(name).Append(' ').Append(flavours).Append('\n');
     Console.WriteLine($"{name}: {flavours}");
@@ -61,6 +63,24 @@ Func<byte[], byte[]> sign = pdf => PdfSigner.Sign(pdf, new CertificateSigner(cer
 Write("pdfa-2b-signed.pdf", PdfAConformance.PdfA2B, null, "2b", sign);
 Write("pdfa-4-signed.pdf", PdfAConformance.PdfA4, null, "4", sign);
 Write("pdfua-1-pdfa-2a-signed.pdf", PdfAConformance.PdfA2A, PdfUAConformance.PdfUA1, "ua1 2a", sign);
+
+// Redacted (text on the page, in a form field and in the title) and without hidden information (metadata, the
+// attachment): both change the content and the metadata, which must stay conforming
+Func<byte[], byte[]> redact = pdf =>
+{
+    using var doc = PdfDocument.Open(pdf);
+    var options = new RedactionOptions { OverlayText = "REDACTED", OverlayFont = PdfTrueTypeFont.FromFile(fontFile) };
+    doc.RedactText("Item 2", options: options);
+    doc.RedactText("Jane Doe", options: options);
+    doc.RedactText("test", options: options);
+    doc.RemoveHiddenInformation();
+    return doc.ToArray();
+};
+Write("pdfa-3b-redacted.pdf", PdfAConformance.PdfA3B, null, "3b", redact);
+// PDF/A-4f requires an embedded file: without its attachment the document identifies itself as PDF/A-4
+Write("pdfa-4f-redacted.pdf", PdfAConformance.PdfA4F, null, "4", redact);
+Write("pdfua-1-pdfa-2a-redacted.pdf", PdfAConformance.PdfA2A, PdfUAConformance.PdfUA1, "ua1 2a", redact);
+Write("pdfua-2-pdfa-4-redacted.pdf", PdfAConformance.PdfA4, PdfUAConformance.PdfUA2, "ua2 4", redact);
 
 File.WriteAllText(Path.Combine(output, "manifest.txt"), manifest.ToString());
 

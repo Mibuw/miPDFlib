@@ -1,1 +1,20 @@
 #nullable enable
+MiPdf.PdfDocument.RemoveHiddenInformation(MiPdf.Redaction.HiddenInformationOptions? options = null) -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.Redaction.HiddenInformationOptions
+MiPdf.Redaction.HiddenInformationOptions.HiddenInformationOptions() -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveActiveContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveActiveContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveAttachments.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveAttachments.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveCroppedContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveCroppedContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveHiddenContent.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveHiddenContent.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveMetadata.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveMetadata.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemovePrivateData.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemovePrivateData.set -> void
+MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.get -> bool
+MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.set -> void
+MiPdf.Redaction.RedactionResult.AttachmentsRemoved.get -> int
+MiPdf.Redaction.RedactionResult.DocumentTextsRedacted.get -> int

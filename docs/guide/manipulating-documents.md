@@ -149,6 +149,10 @@ the action. Embedded files stay, because electronic invoices and PDF/A-3 attachm
 `RemoveActiveContent(removeEmbeddedFiles: true)` removes them too. Save the document completely afterwards: an
 incremental update keeps the removed content in the earlier revision of the file.
 
+`RemoveHiddenInformation()` removes active content together with metadata, embedded files, hidden layers, content
+outside the crop box and other information the pages do not show (see
+[redaction](redaction.md#removing-hidden-information)).
+
 ## Stamps, watermarks, letterheads
 
 Every page (also of opened documents) has a canvas. Existing content is wrapped in `q … Q`, so it

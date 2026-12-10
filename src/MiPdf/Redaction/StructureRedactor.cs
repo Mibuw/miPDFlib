@@ -54,6 +54,8 @@ internal static class StructureRedactor
         if (removed.Count == 0 && matches == null) return;
         var pending = new Stack<PdfDictionary>();
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { root };
+        // elements whose last child was a reference to a removed object
+        var emptied = new List<PdfDictionary>();
         pending.Push(root);
         for (int visits = 0; pending.Count > 0 && visits < MaxVisits; visits++)
         {
@@ -64,17 +66,53 @@ internal static class StructureRedactor
             switch (node.Get(PdfName.K))
             {
                 case PdfArray kids:
+                    bool any = false;
                     for (int i = kids.Count - 1; i >= 0; i--)
                     {
-                        if (RefersToRemoved(kids[i], removed)) kids.RemoveAt(i);
+                        if (RefersToRemoved(kids[i], removed))
+                        {
+                            kids.RemoveAt(i);
+                            any = true;
+                        }
                         else if (kids[i].Resolve() is PdfDictionary kid && IsElement(kid) && visited.Add(kid)) pending.Push(kid);
                     }
+                    if (any && kids.Count == 0) emptied.Add(node);
                     break;
                 case PdfDictionary kid:
-                    if (RefersToRemoved(kid, removed)) node.Remove(PdfName.K);
+                    if (RefersToRemoved(kid, removed))
+                    {
+                        node.Remove(PdfName.K);
+                        emptied.Add(node);
+                    }
                     else if (IsElement(kid) && visited.Add(kid)) pending.Push(kid);
                     break;
             }
+        }
+        // an element without content (a Form element without its widget is not allowed by PDF/UA) goes too, and so
+        // does a parent that is left empty by that
+        foreach (var element in emptied) RemoveEmpty(element, root);
+    }
+
+    /// <summary>Removes an element that has no children from its parent, and the parents left empty by that.</summary>
+    private static void RemoveEmpty(PdfDictionary element, PdfDictionary root)
+    {
+        for (int depth = 0; depth < 64 && !ReferenceEquals(element, root); depth++)
+        {
+            if (element.Get(PdfName.K) is PdfArray { Count: > 0 } || element.Get(PdfName.K) is PdfDictionary or PdfNumber) return;
+            if (element.GetDictionary(PdfName.P) is not { } parent) return;
+            switch (parent.Get(PdfName.K))
+            {
+                case PdfArray kids:
+                    for (int i = kids.Count - 1; i >= 0; i--)
+                        if (ReferenceEquals(kids[i].Resolve(), element)) kids.RemoveAt(i);
+                    break;
+                case PdfDictionary only when ReferenceEquals(only, element):
+                    parent.Remove(PdfName.K);
+                    break;
+                default:
+                    return;
+            }
+            element = parent;
         }
     }
 

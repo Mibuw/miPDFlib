@@ -28,7 +28,7 @@ public sealed partial class PdfDocument
     /// The kinds of content removed, e.g. "JavaScript", "Launch", "URI (file:)", "XFA", "Screen annotation", "embedded
     /// files"; empty if the document had none.
     /// </returns>
-    public IReadOnlyList<string> RemoveActiveContent(bool removeEmbeddedFiles = false) => ActiveContent.Remove(this, removeEmbeddedFiles);
+    public IReadOnlyList<string> RemoveActiveContent(bool removeEmbeddedFiles = false) => ActiveContent.Remove(this, removeActions: true, removeEmbeddedFiles);
 }
 
 /// <summary>Finds and removes the active content of a document (<see cref="PdfDocument.RemoveActiveContent"/>).</summary>
@@ -42,32 +42,47 @@ internal static class ActiveContent
         Next = PdfName.Get("Next"), JavaScript = PdfName.Get("JavaScript"), Xfa = PdfName.Get("XFA"), N = PdfName.Get("N"),
         EmbeddedFiles = PdfName.Get("EmbeddedFiles"), Af = PdfName.Get("AF"), Collection = PdfName.Get("Collection");
 
-    public static IReadOnlyList<string> Remove(PdfDocument document, bool removeEmbeddedFiles)
+    private static readonly PdfName Irt = PdfName.Get("IRT");
+
+    /// <summary>
+    /// Removes the actions that are not allowed (with <paramref name="removeActions"/>) and the embedded files (with
+    /// <paramref name="removeEmbeddedFiles"/>) wherever they are; returns the kinds of content removed.
+    /// </summary>
+    public static IReadOnlyList<string> Remove(PdfDocument document, bool removeActions, bool removeEmbeddedFiles)
     {
         var removed = new SortedSet<string>(StringComparer.Ordinal);
-        var visited = new HashSet<PdfObject>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<PdfObject>();
-        pending.Push(document.Trailer);
-        // the page tree of a new document is written when it is saved: its pages are not reachable from the trailer yet
-        foreach (var page in document.Pages) pending.Push(page.Dictionary);
-        // every object reachable from the trailer and the pages, without recursion (actions can be chained deeply)
-        while (pending.Count > 0)
-        {
-            var item = pending.Pop();
-            if (item is PdfReference reference) item = reference.Resolve();
-            if (!visited.Add(item)) continue;
-            if (item is PdfDictionary dictionary)
-            {
-                Clean(dictionary, removed, removeEmbeddedFiles);
-                foreach (var (_, value) in dictionary) pending.Push(value);
-            }
-            else if (item is PdfArray array)
-                foreach (var value in array) pending.Push(value);
-        }
+        var gone = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
+        var numbers = new HashSet<int>();
+        foreach (var dictionary in ReachableObjects.Dictionaries(document))
+            Clean(dictionary, removed, removeActions, removeEmbeddedFiles, gone, numbers);
+        if (gone.Count > 0) RemoveDependents(document, gone, numbers);
         return removed.ToList();
     }
 
-    private static void Clean(PdfDictionary dictionary, SortedSet<string> removed, bool removeEmbeddedFiles)
+    private static void Clean(PdfDictionary dictionary, SortedSet<string> removed, bool removeActions, bool removeEmbeddedFiles,
+        HashSet<PdfDictionary> gone, HashSet<int> numbers)
+    {
+        if (removeActions) CleanActions(dictionary, removed);
+        if (dictionary.Get(PdfName.Annots) is PdfArray annotations)
+            for (int i = annotations.Count - 1; i >= 0; i--)
+                if (annotations.Get(i) is PdfDictionary annotation && annotation.GetName(PdfName.Subtype)?.Value is { } subtype
+                    && (removeActions && MediaAnnotations.Contains(subtype) || removeEmbeddedFiles && subtype == "FileAttachment"))
+                {
+                    gone.Add(annotation);
+                    if (annotations[i] is PdfReference r) numbers.Add(r.ObjectNumber);
+                    annotations.RemoveAt(i);
+                    removed.Add(subtype + " annotation");
+                }
+        if (removeEmbeddedFiles)
+            foreach (var key in new[] { EmbeddedFiles, Af, Collection })
+                if (dictionary.ContainsKey(key))
+                {
+                    dictionary.Remove(key);
+                    removed.Add("embedded files");
+                }
+    }
+
+    private static void CleanActions(PdfDictionary dictionary, SortedSet<string> removed)
     {
         foreach (var key in new[] { A, OpenAction })
             if (Forbidden(dictionary.Get(key)) is { } kind)
@@ -105,16 +120,33 @@ internal static class ActiveContent
             dictionary.Remove(Xfa);
             removed.Add("XFA");
         }
-        if (dictionary.Get(PdfName.Annots) is PdfArray annotations)
-            RemoveFrom(annotations, o => o is PdfDictionary annotation && annotation.GetName(PdfName.Subtype)?.Value is { } subtype
-                && (MediaAnnotations.Contains(subtype) || removeEmbeddedFiles && subtype == "FileAttachment") ? subtype + " annotation" : null, removed);
-        if (removeEmbeddedFiles)
-            foreach (var key in new[] { EmbeddedFiles, Af, Collection })
-                if (dictionary.ContainsKey(key))
-                {
-                    dictionary.Remove(key);
-                    removed.Add("embedded files");
-                }
+    }
+
+    /// <summary>
+    /// Removes the pop-ups and replies of removed annotations (their /Parent or /IRT would keep the annotation, and an
+    /// embedded file, in the file) and the references of the logical structure to all of them.
+    /// </summary>
+    private static void RemoveDependents(PdfDocument document, HashSet<PdfDictionary> gone, HashSet<int> numbers)
+    {
+        foreach (var page in document.Pages)
+        {
+            if (page.Dictionary.Get(PdfName.Annots) is not PdfArray annotations) continue;
+            for (bool more = true; more;)
+            {
+                more = false;
+                for (int i = annotations.Count - 1; i >= 0; i--)
+                    if (annotations.Get(i) is PdfDictionary annotation
+                        && (annotation.Get(PdfName.Parent) is PdfDictionary parent && gone.Contains(parent)
+                            || annotation.Get(Irt) is PdfDictionary replyTo && gone.Contains(replyTo)))
+                    {
+                        gone.Add(annotation);
+                        if (annotations[i] is PdfReference r) numbers.Add(r.ObjectNumber);
+                        annotations.RemoveAt(i);
+                        more = true;
+                    }
+            }
+        }
+        Redaction.StructureRedactor.Redact(document, Array.Empty<(int, int)>(), Array.Empty<int>(), numbers, null, new Redaction.RedactionResult());
     }
 
     /// <summary>The kind of an action that is not allowed; null for an allowed action or something else.</summary>

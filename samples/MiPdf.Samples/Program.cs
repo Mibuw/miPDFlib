@@ -243,18 +243,23 @@ static void ZugferdInvoice(string path)
 }
 
 // 9. Remove the IBAN permanently (the text is gone, not only covered). RedactText also removes comments and form
-//    fields that contain it and clears it from the tags. The payment QR code still encodes it: redact its area with
-//    page.Redact(...) as well if the document is passed on.
+//    fields that contain it, clears it from the tags and replaces it in bookmarks and metadata. The payment QR code
+//    still encodes it: redact its area with page.Redact(...) as well if the document is passed on. An embedded
+//    e-invoice would contain it too: RedactText does not search embedded files and names them in its warnings.
+//    RemoveHiddenInformation removes them, with the metadata and everything else the pages do not show.
 static void Redact(string source, string path)
 {
     using var doc = PdfDocument.Open(source);
     var iban = new Regex(@"[A-Z]{2}\d{2}(?: ?\d{4}){4} ?\d{0,2}");
     var result = doc.RedactText(iban, new RedactionOptions { OverlayText = "IBAN removed" });
+    foreach (var warning in result.Warnings) Console.WriteLine($"Redaction: {warning}");
+    var removed = doc.RemoveHiddenInformation();
     doc.Save(path);
 
     using var check = PdfDocument.Open(path);
-    bool gone = !iban.IsMatch(PdfTextExtractor.ExtractText(check));
-    Console.WriteLine($"Redaction: {result}, IBAN {(gone ? "no longer in the text" : "STILL PRESENT")}");
+    bool gone = !iban.IsMatch(PdfTextExtractor.ExtractText(check)) && check.Attachments.Count == 0;
+    Console.WriteLine($"Redaction: {result}, IBAN {(gone ? "no longer in the text" : "STILL PRESENT")}, " +
+        $"hidden information removed: {string.Join(", ", removed)}");
     if (!gone) throw new InvalidOperationException("The IBAN was not removed.");
 }
 

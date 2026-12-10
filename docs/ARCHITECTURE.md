@@ -92,7 +92,9 @@ by `ObjectImporter`, together with their structure elements.
   produces glyphs with their positions. Words, lines, reading order, columns and tables (`PdfLayoutAnalyzer`), the
   search and the visibility of text (`TextVisibility`) build on these glyphs.
 - Redaction (`MiPdf.Redaction`) uses the same glyph positions and rewrites the content streams without the glyphs,
-  image pixels and paths inside the areas, then removes the matching annotations, form fields and structure texts.
+  image pixels and paths inside the areas, then removes the matching annotations, form fields and structure texts, and
+  for text redaction the matches outside the pages (bookmarks, metadata, attachments). The removal of hidden
+  information rewrites the content streams the same way without hidden layers and content outside the crop box.
 - Rendering (`MiPdf.Rendering`) interprets all operators – paths, text in all modes, colors and color spaces,
   patterns, shadings, transparency groups, soft masks, blend modes, images, optional content – and paints them with
   its own anti-aliasing rasterizer and stroker.

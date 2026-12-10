@@ -43,7 +43,7 @@ network services, or make an invalid signature appear valid.
 | Signature wrapping / byte range manipulation | the validator requires the byte range to start at 0, to exclude exactly the `/Contents` string and reports whether a signature covers the whole file |
 | Backdated signatures, forged time-stamps | certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the signature is older; the claimed signing time is not used |
 | Changes after signing that cover the signed content (shadow, sneaky signature and evil annotation attacks) | reported as not permitted (`HasDisallowedChanges`): changes of signed signature fields, properties of form fields, and after a certification new signatures and annotations over text or images |
-| Redacted text kept elsewhere in the file | redaction also removes the texts of the logical structure, notes and form values that contain it (see the redaction guide) |
+| Redacted text kept elsewhere in the file | redaction also removes the texts of the logical structure, notes, form values and signatures that contain it, replaces it in bookmarks and metadata, removes attachments named after it, and drops thumbnails and private application data of redacted pages; `PdfDocument.RemoveHiddenInformation()` removes metadata, attachments, hidden layers, content outside the crop box and other information the pages do not show (see the redaction guide) |
 | Active content | JavaScript and other actions are never executed, also not when pages are rendered; there is no XML entity processing. `PdfDocument.RemoveActiveContent()` removes JavaScript, actions that start programs, open files or submit data, XFA and multimedia annotations from a document before it is passed on (embedded files on request) |
 | Active content created from PostScript | pdfmark in a print file can put JavaScript, launch and submit actions, XFA and media annotations into the converted PDF; they are removed unless `PostScriptOptions.AllowActiveContent` is set, and an `ActiveContentRemoved` diagnostic says what was removed |
 | Weak signature algorithms | `SignatureValidationResult.HasWeakAlgorithm` and an entry in `Errors` for SHA-1, MD5, RSA and DSA keys under 2,048 bits and elliptic curve keys under 256 bits, also in time-stamps; `DigestAlgorithm`, `SignatureAlgorithm` and `KeySize` name them |
@@ -72,8 +72,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - **Text for language models:** extract with `VisibleTextOnly = true` – by default all text is returned, as it is in
   the file, including text nobody sees on the page – and still treat the text of a document as data, not as
   instructions: visible text can carry instructions too.
-- **Documents passed on** to others (merged, imported pages, converted): call `RemoveActiveContent()` and save the
-  document completely – an incremental save keeps the earlier revision.
+- **Documents passed on** to others (merged, imported pages, converted): call `RemoveActiveContent()` – or
+  `RemoveHiddenInformation()`, which also removes metadata, attachments and hidden content – and save the document
+  completely: an incremental save keeps the earlier revision.
 - **Attachments:** save them under `PdfAttachment.SafeFileName`, never under `FileName`, and treat their content and
   MIME type as untrusted.
 - **Logging:** messages of the library are escaped; text the application takes from a document itself (field names,
