@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.9.0** (stable) – all planned feature areas are implemented and tested (1096 unit tests, real-world
+> Status: **1.9.0** (stable) – all planned feature areas are implemented and tested (1099 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.9

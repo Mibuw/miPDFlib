@@ -346,13 +346,15 @@ internal static class TableDetector
     }
 
     /// <summary>
-    /// The table of rows without rules: each row's cells are its words split at gaps of 1.5 em or more; the columns are
-    /// the stretches the cells of all rows cover, between the gaps they all leave free. A cell covering several columns
-    /// spans them.
+    /// The table of rows without rules: each row's cells are its words split at gaps of 1.5 em or more, and at narrower
+    /// gaps of 1 em or more that all rows leave free at the same place (an amount set flush right and a status set flush
+    /// left in the next column); the columns are the stretches the cells of all rows cover, between the gaps they all
+    /// leave free. A cell covering several columns spans them.
     /// </summary>
     public static LayoutTable FromRows(IReadOnlyList<TextLineInfo> rows)
     {
-        var rowCells = rows.Select(Cells).ToList();
+        var free = FreeStripes(rows);
+        var rowCells = rows.Select(r => Cells(r, free)).ToList();
         // the covered stretches of the x axis, from the rows with the most cells (a head cell spanning two columns does
         // not join them)
         int most = rowCells.Max(r => r.Count);
@@ -394,14 +396,37 @@ internal static class TableDetector
         return new LayoutTable(rowCells.Count, Math.Max(1, columns.Count), cells, hasRules: false);
     }
 
-    /// <summary>The cells of a line: its words split at gaps of 1.5 em or more.</summary>
-    private static List<(string Text, PdfRectangle Bounds)> Cells(TextLineInfo line)
+    /// <summary>
+    /// The stretches of the x axis of 1 em or more that no word of any row covers and that separate words in three rows
+    /// or more (words with letters or digits: the dots of leaders often leave such stretches between them by chance).
+    /// </summary>
+    private static List<(double Left, double Right)> FreeStripes(IReadOnlyList<TextLineInfo> rows)
+    {
+        var stripes = new List<(double Left, double Right)>();
+        var words = rows.SelectMany(r => r.Words).OrderBy(w => w.Bounds.Left).ToList();
+        if (rows.Count < 3 || words.Count == 0) return stripes;
+        double em = words.Select(w => w.FontSize).OrderBy(s => s).ElementAt(words.Count / 2);
+        double reach = words[0].Bounds.Right;
+        foreach (var word in words.Skip(1))
+        {
+            if (word.Bounds.Left - reach >= em) stripes.Add((reach, word.Bounds.Left));
+            reach = Math.Max(reach, word.Bounds.Right);
+        }
+        static bool Separates(TextLineInfo row, (double Left, double Right) stripe) =>
+            row.Words.Where(w => w.Bounds.Right <= stripe.Left + Tolerance).MaxBy(w => w.Bounds.Right) is { } before && before.Text.Any(char.IsLetterOrDigit)
+            && row.Words.Where(w => w.Bounds.Left >= stripe.Right - Tolerance).MinBy(w => w.Bounds.Left) is { } after && after.Text.Any(char.IsLetterOrDigit);
+        return stripes.Where(s => rows.Count(r => Separates(r, s)) >= 3).ToList();
+    }
+
+    /// <summary>The cells of a line: its words split at gaps of 1.5 em or more and at the free stripes of its table.</summary>
+    private static List<(string Text, PdfRectangle Bounds)> Cells(TextLineInfo line, List<(double Left, double Right)> free)
     {
         var cells = new List<(string Text, PdfRectangle Bounds)>();
         TextWord? previous = null;
         foreach (var word in line.Words)
         {
-            if (previous != null && word.Bounds.Left - previous.Bounds.Right < 1.5 * Math.Max(word.FontSize, previous.FontSize))
+            if (previous != null && word.Bounds.Left - previous.Bounds.Right < 1.5 * Math.Max(word.FontSize, previous.FontSize)
+                && !free.Any(s => s.Left >= previous.Bounds.Right - Tolerance && s.Right <= word.Bounds.Left + Tolerance))
             {
                 var (text, b) = cells[^1];
                 cells[^1] = (text + " " + word.Text, new PdfRectangle(b.Left, Math.Min(b.Bottom, word.Bounds.Bottom), word.Bounds.Right, Math.Max(b.Top, word.Bounds.Top)));

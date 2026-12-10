@@ -105,6 +105,66 @@ public class LayoutAnalysisTests
     }
 
     [Fact]
+    public void NumberedPageTitlesAreNotTakenForRunningHeaders()
+    {
+        // a report with one section per page: its titles differ only in their numbers, as running headers with page
+        // numbers do, and stand where those stand (all titles of reports of two pages and more were lost)
+        var doc = PdfDocument.Create();
+        var words = Body.Split(' ');
+        for (int number = 1; number <= 6; number++)
+        {
+            using var c = doc.AddPage(PageSize.A4).GetCanvas();
+            // a running header larger than the running text, its page number at the start or the end (as in journals)
+            c.DrawText(number % 2 == 0 ? $"{number} A. Author et al." : $"Results of the study {number}", PdfStandardFont.TimesItalic, 12, 50, 815);
+            c.DrawText($"Region {number} Quarterly Sales", PdfStandardFont.HelveticaBold, 18, 50, 780);
+            double y = 750;
+            for (int line = 0; line < 8; line++, y -= 13)
+                c.DrawText(string.Join(' ', words.Skip(line * 4 % 30).Take(6)), PdfStandardFont.TimesRoman, 10, 50, y);
+        }
+        using var reopened = Reopen(doc);
+        var pages = PdfLayoutAnalyzer.Analyze(reopened);
+        Assert.Equal(Enumerable.Range(1, 6).Select(n => $"Region {n} Quarterly Sales"),
+            pages.SelectMany(p => p.Blocks).Where(b => b.Kind == LayoutBlockKind.Heading).Select(b => b.Text));
+        Assert.All(pages, p => Assert.Equal(LayoutBlockKind.Header, p.Blocks.Single(b => b.Text.Contains("et al.") || b.Text.StartsWith("Results")).Kind));
+        Assert.Contains("# Region 6 Quarterly Sales", PdfLayoutExport.ToMarkdown(pages));
+    }
+
+    [Fact]
+    public void CountersAndRecordsInTheMarginsAreContent()
+    {
+        // a report of a page each with a narrow top margin: its title and first paragraph stand in the top tenth and
+        // count with the pages, but as counters ("001"), which page numbers are not; the running head numbers its pages
+        var doc = PdfDocument.Create();
+        var words = Body.Split(' ');
+        for (int number = 1; number <= 5; number++)
+        {
+            using var c = doc.AddPage(PageSize.A4).GetCanvas();
+            c.DrawText($"Annual review {number}", PdfStandardFont.TimesItalic, 9, 32, 830);
+            c.DrawText($"Benchmark Report {number:D3}", PdfStandardFont.HelveticaBold, 18, 32, 795);
+            c.DrawText($"Operational summary 1 for page {number:D3}. This report records account, owner and amount data.", PdfStandardFont.Helvetica, 9, 32, 775);
+            double y = 740;
+            for (int line = 0; line < 8; line++, y -= 13)
+                c.DrawText(string.Join(' ', words.Skip(line * 4 % 30).Take(8)), PdfStandardFont.TimesRoman, 9, 32, y);
+            // two rows of a table at the foot of one page, differing in their numbers: no footer
+            if (number == 5)
+            {
+                c.DrawText("Bracket 1 from 10,000 to 19,999", PdfStandardFont.TimesRoman, 9, 32, 70);
+                c.DrawText("Bracket 2 from 20,000 to 29,999", PdfStandardFont.TimesRoman, 9, 32, 45);
+            }
+        }
+        using var reopened = Reopen(doc);
+        var pages = PdfLayoutAnalyzer.Analyze(reopened);
+        var blocks = pages.SelectMany(p => p.Blocks).ToList();
+        Assert.Equal(Enumerable.Range(1, 5).Select(n => $"Benchmark Report {n:D3}"), blocks.Where(b => b.Kind == LayoutBlockKind.Heading).Select(b => b.Text));
+        Assert.Equal(5, blocks.Count(b => b.Kind == LayoutBlockKind.Paragraph && b.Text.StartsWith("Operational summary")));
+        Assert.All(pages, p => Assert.Equal(LayoutBlockKind.Header, p.Blocks.Single(b => b.Text.StartsWith("Annual review")).Kind));
+        Assert.Equal(new[] { LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph }, blocks.Where(b => b.Text.StartsWith("Bracket")).Select(b => b.Kind));
+        string markdown = PdfLayoutExport.ToMarkdown(pages);
+        Assert.Contains("# Benchmark Report 005", markdown);
+        Assert.Contains("Bracket 2 from 20,000 to 29,999", markdown);
+    }
+
+    [Fact]
     public void BlocksFollowTheColumns()
     {
         var doc = PdfDocument.Create();

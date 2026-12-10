@@ -75,6 +75,14 @@ or redacting a PDF/A, PDF/UA or PDF/X document with text in a standard font, whi
   application that made it (`/PieceInfo`), and redacted copies of images and forms no longer take over those of the
   original or its XMP metadata – they could show or hold the redacted content. The thumbnails in the XMP metadata of
   the document are removed as well.
+- **Layout analysis and Markdown of numbered pages:** blocks at the top or the bottom of the pages that repeat with
+  numbers other than the page number changing are content, not headers or footers. The titles of reports with a page
+  each ("Region 2 Sales", "Report 002") and a first paragraph that also stood in the top tenth of the page were left
+  out of documents of two pages or more. Only page numbers change in a running header or footer ("2 A. Author et al.",
+  "Form W-4 (2026) Page 3"); a counter with leading zeros ("002") is no page number.
+- **Tables without rules:** columns set closer together than 1.5 em are split where no row crosses the gap between
+  them and the gap separates words in three rows or more. An amount set flush right next to a status set flush left
+  was read as one column; result tables of scientific papers and timetables lost columns the same way.
 - `RemoveActiveContent(removeEmbeddedFiles: true)` also removes the pop-ups and replies of the file attachment
   annotations it removes: they referred to the annotation and so kept the embedded file in the saved document.
 - Signature validation: a signature whose time-stamp is invalid is checked for changes after signing too

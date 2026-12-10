@@ -160,6 +160,32 @@ public class TableDetectionTests
     }
 
     [Fact]
+    public void ColumnsCloserThanUsualAreSplitWhereNoRowCrossesThem()
+    {
+        // an amount set flush right and a status set flush left in the next column, 1.4 em apart in every row (the two
+        // columns were read as one)
+        var doc = PdfDocument.Create();
+        using (var c = doc.AddPage(PageSize.A4).GetCanvas())
+        {
+            void Row(double y, string account, string owner, string amount, string status)
+            {
+                c.DrawText(account, Font, 10, 70, y);
+                c.DrawText(owner, Font, 10, 195, y);
+                c.DrawText(amount, Font, 10, 410 - Font.GetTextWidth(amount, 10), y);
+                c.DrawText(status, Font, 10, 424, y);
+            }
+            Row(660, "Account", "Owner", "Amount", "Status");
+            for (int row = 1; row <= 4; row++)
+                Row(660 - 24 * row, $"ACC-001-0{row}", $"Owner 0{row + 1}", (1000 + row * 37.25).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), row % 4 == 0 ? "Review" : "Approved");
+        }
+        using var reopened = Reopen(doc);
+        var t = Assert.Single(PdfLayoutAnalyzer.Analyze(reopened.GetPage(1)).Blocks).Table!;
+        Assert.Equal((5, 4), (t.RowCount, t.ColumnCount));
+        Assert.Equal(new[] { "ACC-001-04", "Owner 05", "1149.00", "Review" }, t.Cells.Where(c => c.Row == 4).Select(c => c.Text));
+        Assert.All(t.Cells, c => Assert.Equal(1, c.ColumnSpan));
+    }
+
+    [Fact]
     public void FramesOfAPageLayoutAreNoTable()
     {
         // an address frame over two rows and two columns of the grid that the other frames make

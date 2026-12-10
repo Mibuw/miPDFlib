@@ -70,7 +70,7 @@ foreach (var page in PdfLayoutAnalyzer.Analyze(document))
 | `ListItem` | a bullet or a number ("1.", "a)", "(iv)") at the start, with its indented further lines |
 | `Table` (with `Table`) | a grid of rules with text in its cells (see below), or consecutive rows of cells separated by wide gaps, with a bold head row |
 | `Caption` | "Figure 3.", "Table 1:", "Abbildung 2", "Tabelle 1" … at the start |
-| `Header`, `Footer` | blocks in the top or bottom tenth of the page that repeat on the pages of the document (with their numbers left out), page numbers, and a smaller outermost line |
+| `Header`, `Footer` | blocks in the top or bottom tenth of the page that repeat on the pages of the document with only their page numbers changing ("2 A. Author et al.", "Title 3", "Form W-4 (2026) Page 3"), page numbers, and a smaller outermost line. Blocks whose other numbers change stay content: the titles of numbered pages ("Region 1 Sales", "Report 001" – a counter with leading zeros is no page number) and the text of pages that hold one record each |
 | `Other` | text outside the flow of the page, such as a stamp running up the margin |
 
 `Analyze(page)` analyses a single page; `Analyze(document)` also finds headers and footers by their repetition and
@@ -103,8 +103,9 @@ columns whose rules divide only the head are split where a clear gap runs along 
 a table: the fields of a form and the frames of a page layout (an address frame over several rows and columns) are left
 to the other blocks. A line running through several tables side by side is split between them.
 
-Tables without rules are read from their rows: each row's cells are separated by gaps of 1.5 em or more, and the
-columns are the stretches the cells of the fullest rows cover.
+Tables without rules are read from their rows: each row's cells are separated by gaps of 1.5 em or more, and by
+narrower gaps of 1 em or more that no row crosses and that separate words in at least three rows (an amount set flush
+right next to a status set flush left); the columns are the stretches the cells of the fullest rows cover.
 
 The rules themselves are available through `PdfGraphicsExtractor.ExtractRules(page)` – horizontal and vertical
 `PdfRule`s with their ends, thickness and whether they are the edge of a filled area.

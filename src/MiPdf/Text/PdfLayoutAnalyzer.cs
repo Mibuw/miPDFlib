@@ -424,13 +424,16 @@ public static class PdfLayoutAnalyzer
 
     /// <summary>
     /// Headers and footers: blocks in the top or bottom tenth of the page that are a page number, or (in a document)
-    /// whose text, with the digits left out, recurs at the same end of at least two pages and of 40 % of them.
+    /// whose text, with the digits left out, recurs at the same end of at least two pages and of 40 % of them, where
+    /// only page numbers differ from page to page ("2 A. Author et al.", "Title 3", "Form W-4 (2026) Page 3"). Blocks
+    /// whose other numbers differ are content: the titles of numbered pages ("Region 1 Sales", "Report 001") and the
+    /// text of pages that each hold one record.
     /// </summary>
     private static void ClassifyMargins(IReadOnlyList<(PageLayout Layout, PdfPage Page, List<(LayoutBlock Block, List<Line> Lines)> Blocks)> pages, bool singlePage)
     {
         static string Key(string text) => Regex.Replace(Regex.Replace(text.ToLowerInvariant(), @"\d+", "#"), @"\s+", " ").Trim();
 
-        var candidates = new List<(LayoutBlock Block, bool Top, string Key)>();
+        var candidates = new List<(LayoutBlock Block, bool Top, string Key, int Page)>();
         foreach (var (layout, page, blocks) in pages)
         {
             var box = page.CropBox;
@@ -447,20 +450,54 @@ public static class PdfLayoutAnalyzer
                 // the outermost line of the page, set smaller than the running text (also on a single page)
                 else if (lines.Count == 1 && block.FontSize < 0.9 * layout.BodyFontSize && ReferenceEquals(block, top ? topmost : bottommost))
                     block.Kind = kind;
-                else candidates.Add((block, top, Key(block.Text)));
+                else candidates.Add((block, top, Key(block.Text), layout.PageNumber));
             }
         }
         if (singlePage) return;
         int needed = Math.Max(2, (int)Math.Ceiling(0.4 * pages.Count));
         foreach (var group in candidates.GroupBy(c => (c.Top, c.Key)))
         {
-            if (group.Count() < needed) continue;
-            foreach (var (block, top, _) in group)
+            var members = group.ToList();
+            if (members.Select(m => m.Page).Distinct().Count() < needed) continue;
+            if (!OnlyPageNumbersDiffer(members.Select(m => (m.Block.Text.Trim(), m.Page)).ToList())) continue;
+            foreach (var (block, top, _, _) in members)
             {
                 block.Kind = top ? LayoutBlockKind.Header : LayoutBlockKind.Footer;
                 block.Level = 0;
             }
         }
+    }
+
+    private static readonly Regex Digits = new(@"[0-9]+", RegexOptions.CultureInvariant);  // only what int.Parse reads
+    private static readonly Regex Edge = new(@"^\W{0,3}$", RegexOptions.CultureInvariant);
+    private static readonly Regex PageLabel = new(@"(?:page|seite|p\.|s\.)\s*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// True if every number that differs between the texts (which differ in nothing else) is a page number: the page
+    /// plus the same offset on all pages, at most four digits without a leading zero (a counter such as "001" is no page
+    /// number), at the start or the end of the text or after "page".
+    /// </summary>
+    private static bool OnlyPageNumbersDiffer(List<(string Text, int Page)> texts)
+    {
+        var numbers = texts.Select(t => Digits.Matches(t.Text)).ToList();
+        int count = numbers[0].Count;
+        if (numbers.Any(n => n.Count != count)) return false;
+        for (int i = 0; i < count; i++)
+        {
+            if (numbers.All(n => n[i].Value == numbers[0][i].Value)) continue;
+            int? offset = null;
+            for (int t = 0; t < texts.Count; t++)
+            {
+                var number = numbers[t][i];
+                string text = texts[t].Text, before = text[..number.Index];
+                bool placed = Edge.IsMatch(before) || Edge.IsMatch(text[(number.Index + number.Length)..]) || PageLabel.IsMatch(before);
+                if (!placed || number.Length > 4 || number.Length > 1 && number.Value[0] == '0') return false;
+                int value = int.Parse(number.Value, System.Globalization.CultureInfo.InvariantCulture) - texts[t].Page;
+                if (offset != null && value != offset) return false;
+                offset = value;
+            }
+        }
+        return true;
     }
 
     /// <summary>Heading levels: the distinct sizes of the headings, largest first; bold headings at the size of the running text come last.</summary>
