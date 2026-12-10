@@ -47,7 +47,8 @@ In a tagged document the boxes are artifacts, as PDF/UA requires. In a PDF/A, PD
 it redaction throws a `PdfException` (from 1.9.0) before anything is redacted. Without overlay text no font is used.
 
 `RedactText` also searches the text outside the page content, wherever it is on the page: annotations whose text
-(contents, author, subject, rich text, the name or description of an attached file, the address of a link) contains a
+(contents, author, subject, rich text, the name or description of an attached file, the address of a link, also
+percent-encoded as in "M%C3%BCller") contains a
 match, form fields whose value or tool tip contains one, and signatures whose signer name, reason, location or contact
 information contains one are removed (`RemoveAnnotations`); every text of a structure element that contains a match is
 removed, and a structure element left without content goes too.

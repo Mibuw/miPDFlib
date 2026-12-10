@@ -81,8 +81,7 @@ internal static class DocumentTextRedactor
                 item.SetText(PdfName.Title, redacted);
                 result.DocumentTextsRedacted++;
             }
-            if (item.Get(A) is PdfDictionary action && action.GetName(PdfName.S)?.Value == "URI"
-                && action.GetText(PdfName.URI) is { } uri && matches(uri))
+            if (item.Get(A) is PdfDictionary action && UriMatches(action, matches))
             {
                 item.Remove(A);
                 result.DocumentTextsRedacted++;
@@ -161,6 +160,14 @@ internal static class DocumentTextRedactor
         if (entries.Count == 0) names.Remove(EmbeddedFiles);
         else names[EmbeddedFiles] = NameTree.Write(entries);
     }
+
+    /// <summary>
+    /// True if the address of a URI action contains a match, as it is or percent-decoded: a URI is 7-bit ASCII, so an
+    /// "ä" or a space in it is written as %C3%A4 or %20.
+    /// </summary>
+    internal static bool UriMatches(PdfDictionary action, Func<string, bool> matches) =>
+        action.GetName(PdfName.S)?.Value == "URI" && action.GetText(PdfName.URI) is { } uri
+        && (matches(uri) || Uri.UnescapeDataString(uri) is var decoded && decoded != uri && matches(decoded));
 
     /// <summary>True if the name, the file names or the description of a file specification contain a match.</summary>
     internal static bool FileMatches(PdfDictionary spec, string? name, Func<string, bool> matches) =>

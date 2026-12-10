@@ -83,6 +83,9 @@ or redacting a PDF/A, PDF/UA or PDF/X document with text in a standard font, whi
 - **Tables without rules:** columns set closer together than 1.5 em are split where no row crosses the gap between
   them and the gap separates words in three rows or more. An amount set flush right next to a status set flush left
   was read as one column; result tables of scientific papers and timetables lost columns the same way.
+- **Redaction of web addresses:** `RedactText` also finds the text in the percent-encoded address of a link on a page
+  or of a bookmark ("Müller" written as M%C3%BCller, a space as %20, as a URI in PDF is 7-bit ASCII). Such a link was
+  left in the document, with the text in it.
 - `RemoveActiveContent(removeEmbeddedFiles: true)` also removes the pop-ups and replies of the file attachment
   annotations it removes: they referred to the annotation and so kept the embedded file in the saved document.
 - Signature validation: a signature whose time-stamp is invalid is checked for changes after signing too

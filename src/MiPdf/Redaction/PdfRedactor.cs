@@ -374,8 +374,7 @@ public static class PdfRedactor
         var dictionary = annotation.Dictionary;
         if (AnnotationTexts.Any(key => dictionary.GetText(key) is { } t && matches(t))) return true;
         if (dictionary.Get(PdfName.Get("FS")) is PdfDictionary spec && DocumentTextRedactor.FileMatches(spec, null, matches)) return true;
-        return dictionary.Get(PdfName.Get("A")) is PdfDictionary action && action.GetName(PdfName.S)?.Value == "URI"
-            && action.GetText(PdfName.URI) is { } uri && matches(uri);
+        return dictionary.Get(PdfName.Get("A")) is PdfDictionary action && DocumentTextRedactor.UriMatches(action, matches);
     }
 
     /// <summary>Removes the permissions (/Perms of the catalog: DocMDP, UR3) that refer to a removed signature.</summary>

@@ -17,11 +17,12 @@ public class DocumentTextRedactionTests
 {
     /// <summary>
     /// True if the text is anywhere in the file: in its bytes, in a string of any object (hex strings and UTF-16
-    /// included) or in the decoded data of any stream (Latin-1, UTF-8 or UTF-16).
+    /// included) or in the decoded data of any stream (Latin-1, UTF-8, UTF-16, or percent-encoded UTF-8 as in a URI).
     /// </summary>
     internal static bool Contains(byte[] pdf, string text)
     {
-        var patterns = new[] { Encoding.Latin1.GetBytes(text), Encoding.UTF8.GetBytes(text), Encoding.BigEndianUnicode.GetBytes(text) };
+        string percent = string.Concat(Encoding.UTF8.GetBytes(text).Select(b => b is > 0x20 and < 0x7F ? ((char)b).ToString() : $"%{b:X2}"));
+        var patterns = new[] { Encoding.Latin1.GetBytes(text), Encoding.UTF8.GetBytes(text), Encoding.BigEndianUnicode.GetBytes(text), Encoding.ASCII.GetBytes(percent) };
         bool In(byte[] data) => patterns.Any(p => data.AsSpan().IndexOf(p) >= 0);
         if (In(pdf)) return true;
         var doc = PdfDocument.Open(pdf);
@@ -126,6 +127,29 @@ public class DocumentTextRedactionTests
         Assert.Contains("pdf:Keywords=\", Vertrag\"", xmp);
         Assert.Equal(2, reopened.GetPdfAIdentification()!.Part);
     }
+
+    [Fact]
+    public void TextInPercentEncodedAddressesIsFound()
+    {
+        // a URI is 7-bit ASCII: "ü" and the space are written as %C3%BC and %20 (a random test found the name left in a
+        // link of the page)
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        using (var c = page.GetCanvas()) c.DrawText(Kept, PdfStandardFont.Helvetica, 12, 72, 700);
+        page.AddLink(new PdfRectangle(400, 100, 500, 120), "https://example.com/Jürgen Müller");
+        doc.Outlines.AddChild("Profil", page).Dictionary[PdfName.Get("A")] =
+            new PdfDictionary { [PdfName.S] = PdfName.Get("URI"), [PdfName.URI] = new PdfString("mailto:J%C3%BCrgen%20M%C3%BCller@example.com") };
+        var opened = PdfDocument.Open(doc.ToArray());
+        Assert.True(Contains(opened.ToArray(), "Jürgen Müller"));
+
+        var result = opened.RedactText("Jürgen Müller");
+        Assert.Equal((1, 1), (result.AnnotationsRemoved, result.DocumentTextsRedacted));
+        var saved = opened.ToArray();
+        Assert.False(Contains(saved, "Jürgen Müller"));
+        Assert.Contains(Kept, PdfDocument.Open(saved).GetPage(1).ExtractText());
+    }
+
+    private const string Kept = "Stays on the page";
 
     [Fact]
     public void ThePatternIsReplacedWithTheOverlayTextAndDatesStayDates()
