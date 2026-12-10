@@ -121,13 +121,13 @@
       "miPDFlib.PostScript": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.2, )"
+          "miPDFlib": "[1.8.3, )"
         }
       },
       "miPDFlib.Rendering": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.2, )"
+          "miPDFlib": "[1.8.3, )"
         }
       }
     },
@@ -268,13 +268,13 @@
       "miPDFlib.PostScript": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.2, )"
+          "miPDFlib": "[1.8.3, )"
         }
       },
       "miPDFlib.Rendering": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.2, )"
+          "miPDFlib": "[1.8.3, )"
         }
       }
     }
