@@ -133,6 +133,8 @@ app.MapPost("/validate", async (IFormFile file, CancellationToken aborted) =>
                 r.SigningTime,                    // claimed by the signer, not proven
                 r.TimestampTime,
                 r.IsTimestampTrusted,
+                r.ContentTimestampTime,           // the document existed then: the signature was made after it
+                r.IsContentTimestampTrusted,
                 r.DigestAlgorithm,                // e.g. "SHA-256"
                 r.SignatureAlgorithm,             // e.g. "RSA", "ECDSA", "ML-DSA-65"
                 r.KeySize,

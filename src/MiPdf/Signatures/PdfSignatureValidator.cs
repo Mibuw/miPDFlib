@@ -93,6 +93,35 @@ public sealed class SignatureValidationResult
     public bool? IsTimestampTrusted { get; internal set; }
 
     /// <summary>
+    /// Time of a verified content time-stamp: a time-stamp of the signed content that the signer included before signing
+    /// (signed attribute content-time-stamp). The content existed at that time, so the signature was made after it. A
+    /// content time-stamp of a trusted authority (<see cref="IsContentTimestampTrusted"/>) after the revocation or
+    /// expiry of the signer certificate proves that the signature was made afterwards: it fails (<see cref="Verdict"/>).
+    /// </summary>
+    public DateTimeOffset? ContentTimestampTime { get; init; }
+
+    /// <summary>
+    /// True if the content time-stamp (<see cref="ContentTimestampTime"/>) comes from a trusted time-stamping authority:
+    /// its certificate chains to the trust anchors at <see cref="ValidationTime"/> and is meant for time-stamping. Null if
+    /// there is no content time-stamp or the chain is not checked.
+    /// </summary>
+    public bool? IsContentTimestampTrusted { get; internal set; }
+
+    /// <summary>
+    /// The time the signature provably existed (<see cref="ValidationTime"/>) lies before its content time-stamp
+    /// (<see cref="ContentTimestampTime"/>): the time-stamps contradict each other.
+    /// </summary>
+    internal bool TimestampOrderFailure { get; set; }
+
+    /// <summary>When the signer certificate was revoked, as far as the revocation data that were checked say.</summary>
+    internal DateTimeOffset? SignerRevokedAt { get; set; }
+
+    /// <summary>The authority of the content time-stamp and the certificates of its token.</summary>
+    internal X509Certificate2? ContentTimestampSigner { get; init; }
+
+    internal X509Certificate2Collection? ContentTimestampCertificates { get; init; }
+
+    /// <summary>
     /// The time at which the certificate chain was checked (null if not checked): the time of a trusted time-stamp
     /// that proves the signature existed then – its own time-stamp or a later document time-stamp – otherwise the time
     /// of validation. The claimed <see cref="SigningTime"/> is never used: a certificate that has expired since is
@@ -443,8 +472,17 @@ public static class PdfSignatureValidator
             var (status, details) = EmbeddedRevocation.Evaluate(result.SignerCertificate!, pool, options.TrustedRoots.Cast<X509Certificate2>().ToList(), ocsps, crls, time);
             result.Revocation = status;
             result.RevocationDetails = details;
+            if (RevocationTimeOf(result.SignerCertificate!, details) is { } revoked && !(result.SignerRevokedAt <= revoked))
+                result.SignerRevokedAt = revoked;
         }
     }
+
+    /// <summary>
+    /// When <paramref name="certificate"/> was revoked according to <paramref name="details"/> – also a revocation after
+    /// the time they were evaluated at; null if they show none.
+    /// </summary>
+    private static DateTimeOffset? RevocationTimeOf(X509Certificate2 certificate, IEnumerable<CertificateRevocation> details) =>
+        details.FirstOrDefault(d => d.Certificate.RawData.AsSpan().SequenceEqual(certificate.RawData))?.RevocationTime;
 
     private static SignatureValidationResult Verify(string fieldName, PdfDictionary sig, PdfFileData file)
     {
@@ -490,9 +528,9 @@ public static class PdfSignatureValidator
         var weak = new List<string>();
         string? digestName = null, signatureName = null;
         (string Kind, int Bits)? key = null;
-        X509Certificate2? signer = null, timestampSigner = null;
-        X509Certificate2Collection? timestampCertificates = null;
-        DateTimeOffset? signingTime = claimed, timestamp = null;
+        X509Certificate2? signer = null, timestampSigner = null, contentTimestampSigner = null;
+        X509Certificate2Collection? timestampCertificates = null, contentTimestampCertificates = null;
+        DateTimeOffset? signingTime = claimed, timestamp = null, contentTimestamp = null;
         var embedded = new List<X509Certificate2>();
         SignatureFailure? failure = null;
         bool parsed = false;
@@ -544,6 +582,31 @@ public static class PdfSignatureValidator
                 foreach (var attr in signerInfo.SignedAttributes)
                     if (attr.Oid.Value == "1.2.840.113549.1.9.5" && attr.Values.Count > 0)
                         signingTime ??= new Pkcs9SigningTime(attr.Values[0].RawData).SigningTime;
+                // content time-stamps: the signed content existed at their time (the latest one proves the most)
+                foreach (var attr in signerInfo.SignedAttributes)
+                {
+                    if (attr.Oid.Value != CmsBuilder.OidContentTimestamp || attr.Values.Count == 0 || subFilter == "adbe.pkcs7.sha1") continue;
+                    if (!Rfc3161TimestampToken.TryDecode(attr.Values[0].RawData, out var token, out _) || token.AsSignedCms().SignerInfos.Count == 0)
+                    {
+                        errors.Add("The content time-stamp cannot be read.");
+                        continue;
+                    }
+                    if (SignatureAlgorithms.PostQuantumUnsupported(token.AsSignedCms().SignerInfos[0].SignatureAlgorithm.Value) is { } reason)
+                    {
+                        errors.Add("The content time-stamp cannot be verified: " + reason);
+                        continue;
+                    }
+                    if (CmsVerifier.DigestName(token.TokenInfo.HashAlgorithmId.Value) is not { } algorithm
+                        || !token.VerifySignatureForHash(Digest(algorithm), token.TokenInfo.HashAlgorithmId, out var authority))
+                    {
+                        errors.Add("The content time-stamp does not match the signed content.");
+                        continue;
+                    }
+                    if (contentTimestamp != null && token.TokenInfo.Timestamp <= contentTimestamp) continue;
+                    contentTimestamp = token.TokenInfo.Timestamp;
+                    contentTimestampSigner = authority;
+                    contentTimestampCertificates = token.AsSignedCms().Certificates;
+                }
                 Rfc3161TimestampToken? stamp = null;
                 foreach (var attr in signerInfo.UnsignedAttributes)
                 {
@@ -599,6 +662,9 @@ public static class PdfSignatureValidator
             TimestampTime = timestamp,
             TimestampSigner = timestampSigner,
             TimestampCertificates = timestampCertificates,
+            ContentTimestampTime = contentTimestamp,
+            ContentTimestampSigner = contentTimestampSigner,
+            ContentTimestampCertificates = contentTimestampCertificates,
             Reason = sig.GetText(PdfName.Get("Reason")),
             Location = sig.GetText(PdfName.Get("Location")),
             CertificationLevel = certification,
@@ -722,8 +788,25 @@ public static class PdfSignatureValidator
                         proven = stamped;
                     }
                 }
+                if (result.ContentTimestampTime is { } content && result.ContentTimestampSigner is { } contentAuthority)
+                {
+                    // checked when the signature provably existed: the content time-stamp is part of it
+                    var tokenCertificates = result.ContentTimestampCertificates?.Cast<X509Certificate2>() ?? Enumerable.Empty<X509Certificate2>();
+                    bool contentTrusted = CheckChain(contentAuthority, tokenCertificates.Concat(dssCerts), data, options, time, timeStamping: true,
+                        proven != null, "Content time-stamp authority", errors) == null;
+                    result.IsContentTimestampTrusted = contentTrusted;
+                    if (!contentTrusted)
+                        errors.Add("The content time-stamp is not from a trusted time-stamping authority, so it does not prove when the content existed.");
+                    else if (proven is { } existed && content > existed)
+                    {
+                        result.TimestampOrderFailure = true;
+                        errors.Add($"The content time-stamp ({content:u}) is later than the time-stamp that proves when the signature existed ({existed:u}).");
+                    }
+                }
+                var online = new List<CertificateRevocation>();
                 problem = CheckChain(signer, result.Certificates.Concat(dssCerts), data, options, time, timeStamping: false, proven != null,
-                    "Certificate chain", errors);
+                    "Certificate chain", errors, online);
+                result.SignerRevokedAt = RevocationTimeOf(signer, online);
             }
             result.SetTrusted(problem == null);
             result.ChainProblem = problem;
@@ -741,7 +824,8 @@ public static class PdfSignatureValidator
     /// validation data count where no responder answers. Returns null if the chain is trusted, otherwise why not.
     /// </summary>
     private static SignatureVerdictReason? CheckChain(X509Certificate2 certificate, IEnumerable<X509Certificate2> extra, StoredRevocation stored,
-        SignatureValidationOptions options, DateTimeOffset time, bool timeStamping, bool proven, string what, List<string> errors)
+        SignatureValidationOptions options, DateTimeOffset time, bool timeStamping, bool proven, string what, List<string> errors,
+        List<CertificateRevocation>? revocation = null)
     {
         bool online = options.RevocationMode == X509RevocationMode.Online;
         var source = options.RevocationSource ?? DefaultRevocationSource.Value;
@@ -783,7 +867,7 @@ public static class PdfSignatureValidator
                     errors.Add($"{what}: the certificates were checked at the time of validation, because no trusted time-stamp proves that the signature is older.");
                 return ChainProblem(chain, certificate, time, options.TrustedRoots);
             }
-            return online ? CheckRevocationOnline(chain, source, stored, options, time, what, errors) : null;
+            return online ? CheckRevocationOnline(chain, source, stored, options, time, what, errors, revocation) : null;
         }
         finally
         {
@@ -832,7 +916,7 @@ public static class PdfSignatureValidator
     /// 5.2.5: issued at or after it, or valid until after it).
     /// </summary>
     private static SignatureVerdictReason? CheckRevocationOnline(X509Chain chain, IRevocationSource source, StoredRevocation stored,
-        SignatureValidationOptions options, DateTimeOffset time, string what, List<string> errors)
+        SignatureValidationOptions options, DateTimeOffset time, string what, List<string> errors, List<CertificateRevocation>? revocation)
     {
         var certificates = chain.ChainElements.Select(e => e.Certificate).ToList();
         var anchors = options.TrustedRoots.Cast<X509Certificate2>().ToList();
@@ -859,6 +943,7 @@ public static class PdfSignatureValidator
             if (withStored == RevocationStatus.Revoked || withStored == RevocationStatus.Good && !storedTooOld) (status, details) = (withStored, storedDetails);
             else if (storedTooOld) details = storedDetails;
         }
+        revocation?.AddRange(details);
         if (status == RevocationStatus.Good) return null;
         errors.Add(status == RevocationStatus.Revoked
             ? $"{what}: revoked: " + string.Join(", ", details.Where(d => d.Status == RevocationStatus.Revoked).Select(d => $"{d.Certificate.Subject} ({d.RevocationTime:u})"))

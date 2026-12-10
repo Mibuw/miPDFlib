@@ -9,6 +9,7 @@ internal static class CmsBuilder
 {
     internal const string OidSigningCertificateV2 = "1.2.840.113549.1.9.16.2.47";
     internal const string OidTimestampToken = "1.2.840.113549.1.9.16.2.14";
+    internal const string OidContentTimestamp = "1.2.840.113549.1.9.16.2.20";
 
     public static string DigestOid(HashAlgorithmName name) => name.Name switch
     {
@@ -34,13 +35,26 @@ internal static class CmsBuilder
     /// unsigned attributes and the optional signature time-stamp.
     /// </summary>
     public static byte[] SignDigest(byte[] documentDigest, IExternalSigner signer, PdfSignatureOptions options, DateTimeOffset signingTime,
-        out bool timestamped, out string? timestampError)
+        out bool timestamped, out List<string> warnings)
     {
-        timestampError = null;
+        warnings = new List<string>();
         var certificate = signer.Certificate;
         var digest = options.DigestAlgorithm;
         DigestOid(digest); // rejects unsupported algorithms before anything is signed
-        var attributes = CmsUtil.CreateSignedAttributes(documentDigest, certificate, options.Format, signingTime, options.AdditionalSignedAttributes);
+        var signedAttributes = options.AdditionalSignedAttributes.ToList();
+        if (options.ContentTimestampClient != null)
+        {
+            // taken before signing: the document existed then, so the signature is younger
+            try
+            {
+                signedAttributes.Add(CmsUtil.CreateContentTimestamp(documentDigest, options.ContentTimestampClient, digest));
+            }
+            catch (Exception ex) when (options.TimestampOptional && ex is not OutOfMemoryException)
+            {
+                warnings.Add("Content time-stamp failed, signed without content time-stamp: " + ex.Message);
+            }
+        }
+        var attributes = CmsUtil.CreateSignedAttributes(documentDigest, certificate, options.Format, signingTime, signedAttributes);
         byte[] cms;
         if (SignatureAlgorithms.MLDsaOid(certificate) != null)
         {
@@ -69,7 +83,7 @@ internal static class CmsBuilder
             }
             catch (Exception ex) when (options.TimestampOptional && ex is not OutOfMemoryException)
             {
-                timestampError = ex.Message;
+                warnings.Add("Time-stamp failed, signed without time-stamp: " + ex.Message);
             }
         }
         return cms;

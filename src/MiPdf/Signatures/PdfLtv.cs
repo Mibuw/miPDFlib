@@ -167,10 +167,11 @@ public static class PdfLtv
             var certs = new List<X509Certificate2>();
             foreach (var c in cms.Certificates) certs.Add(c);
             if (cms.SignerInfos.Count > 0 && cms.SignerInfos[0].Certificate is { } signerCert) certs.Insert(0, signerCert);
+            // the authorities of the signature time-stamps and of the content time-stamps
             foreach (var info in cms.SignerInfos.Cast<SignerInfo>())
-            foreach (var attr in info.UnsignedAttributes)
+            foreach (var attr in info.UnsignedAttributes.Cast<CryptographicAttributeObject>().Concat(info.SignedAttributes.Cast<CryptographicAttributeObject>()))
             {
-                if (attr.Oid.Value != CmsBuilder.OidTimestampToken) continue;
+                if (attr.Oid.Value is not (CmsBuilder.OidTimestampToken or CmsBuilder.OidContentTimestamp)) continue;
                 foreach (var value in attr.Values)
                 {
                     try
@@ -181,7 +182,7 @@ public static class PdfLtv
                     }
                     catch (CryptographicException ex)
                     {
-                        warnings.Add($"{field}: signature time-stamp cannot be decoded ({ex.Message}).");
+                        warnings.Add($"{field}: {(attr.Oid.Value == CmsBuilder.OidTimestampToken ? "signature" : "content")} time-stamp cannot be decoded ({ex.Message}).");
                     }
                 }
             }

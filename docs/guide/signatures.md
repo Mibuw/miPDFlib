@@ -40,6 +40,7 @@ PdfSigningResult result = PdfSigner.SignFile("archive.pdf", "archive-signed.pdf"
 | `RsaPadding` | RSA keys: `RSASignaturePadding.Pkcs1` (default, PKCS#1 v1.5) or `RSASignaturePadding.Pss` (RSASSA-PSS, MGF1 with the digest algorithm, salt length = digest length) |
 | `FieldName` | existing empty signature field to sign, or name of the new field (default `Signature1`, `Signature2`, ...) |
 | `TimestampClient` | time-stamp authority (B-T level) |
+| `ContentTimestampClient` | from 1.9.0: time-stamp authority for a content time-stamp, see [content time-stamps](#content-time-stamps) |
 | `Certification` | certify the document (DocMDP): `NoChanges`, `FormFilling`, `FormFillingAndAnnotations` |
 | `FieldLock` | form fields locked by this signature (FieldMDP): `PdfFieldLock.All()`, `Include(..)`, `Exclude(..)` |
 | `Appearance` | text template (`{name}`, `{date}`, `{reason}`, `{location}`, `{contact}`), image (left, background or image only), font, colors |
@@ -166,6 +167,24 @@ Field names are fully qualified (`"address.street"`); unknown names are rejected
 combined with `Certification` (both references are written, DocMDP first) and works with deferred signing.
 `PdfFieldLock.All()` and `Exclude(..)` also lock fields that are added later.
 
+## Content time-stamps
+
+From 1.9.0 a signature can contain a content time-stamp: a time-stamp of the document taken before signing, included
+as a signed attribute (content-time-stamp, ETSI EN 319 122-1). It proves that the document existed at that time, so the
+signature was made after it – the signature time-stamp proves the opposite bound, that the signature existed at its
+time:
+
+```csharp
+var tsa = new HttpTimestampClient("http://timestamp.digicert.com");
+var signed = PdfSigner.Sign(pdf, certificate, new PdfSignatureOptions { ContentTimestampClient = tsa, TimestampClient = tsa });
+```
+
+A validator uses it to tell that a signature was made after its certificate was revoked or had expired: such a
+signature fails instead of being indeterminate (see [accepting a signature](#accepting-a-signature)). It does not
+change the PAdES level. In two-step signing, add it with
+`CmsUtil.CreateContentTimestamp(prepared.GetDocumentDigest(), tsa, prepared.DigestAlgorithm)` to the attributes of
+`CmsUtil.CreateSignedAttributes`. `TimestampOptional` applies to it as well.
+
 ## Time-stamp failover and optional time-stamps
 
 ```csharp
@@ -272,6 +291,7 @@ files of any size.
 | `CoversWholeDocument` | no incremental updates after this signature; otherwise `GetSignedRevision` returns the signed version |
 | `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
 | `TimestampTime`, `IsTimestampTrusted` | verified signature time-stamp or document time-stamp; whether its authority is trusted (when `CheckCertificateChain` is set) |
+| `ContentTimestampTime`, `IsContentTimestampTrusted` | from 1.9.0: verified [content time-stamp](#content-time-stamps) – the signature was made after it – and whether its authority is trusted |
 | `IsCertificateTrusted`, `ValidationTime` | chain built against the system store or `TrustedRoots` at `ValidationTime` (when `CheckCertificateChain` is set, see [time of validation](#time-of-validation)); chain problems are listed in `Errors` but do not change `IsIntegrityValid` |
 | `DigestAlgorithm`, `SignatureAlgorithm`, `KeySize`, `HasWeakAlgorithm` | the algorithms of the signature ("SHA-256", "RSA", 2048 or "SHA-512", "ML-DSA-65"), and whether it or its time-stamp uses one that is no longer secure (see [weak algorithms](#weak-algorithms)) |
 | `HasQuantumVulnerableAlgorithm`, `IsProtectedByQuantumSafeTimestamp` | whether the signature or its time-stamp uses an algorithm a quantum computer could break, and whether a later post-quantum document time-stamp covers it (see [post-quantum cryptography](#post-quantum-cryptography)) |
@@ -301,7 +321,7 @@ foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")
 | `Verdict` | Meaning |
 |---|---|
 | `Passed` | the signature is intact; the document was not changed afterwards in a way the signature does not permit; the certificate chain leads to a trust anchor; no certificate of the chain was revoked or had expired at the time the signature provably existed, and the revocation status of the chain is known; no weak algorithm is used |
-| `Failed` | the signature is proven invalid |
+| `Failed` | the signature is proven invalid – also when a content time-stamp proves that it was made after its certificate was revoked or had expired |
 | `Indeterminate` | the signature is not known to be invalid, but not every check could be completed: do not rely on it as it is |
 
 `VerdictReason` says why a signature did not pass; the first reason found is reported, a reason for `Failed` before
@@ -318,8 +338,11 @@ the others. The corresponding sub-indication of ETSI EN 319 102-1 is in brackets
 | `ChainNotChecked` | `Indeterminate` | `CheckCertificateChain` is off, so whoever made the certificate is unknown |
 | `CertificateNotTrusted` | `Indeterminate` | the chain does not lead to the trust store or to `TrustedRoots` (NO_CERTIFICATE_CHAIN_FOUND) |
 | `CertificateChainInvalid` | `Indeterminate` | another error of the chain, for example a time-stamping authority without the time-stamping purpose (CERTIFICATE_CHAIN_GENERAL_FAILURE, CHAIN_CONSTRAINTS_FAILURE) |
-| `CertificateRevoked` | `Indeterminate` | a certificate of the chain was revoked before the time the signature provably existed (REVOKED_NO_POE, REVOKED_CA_NO_POE) |
-| `CertificateExpired` | `Indeterminate` | a certificate of the chain had expired at that time (OUT_OF_BOUNDS_NO_POE) |
+| `CertificateRevoked` | `Failed` | a trusted content time-stamp after the revocation of the signer certificate proves that the signature was made afterwards (REVOKED) |
+| `CertificateExpired` | `Failed` | a trusted content time-stamp after the expiry of the signer certificate proves that the signature was made afterwards (EXPIRED) |
+| `CertificateRevoked` | `Indeterminate` | otherwise: a certificate of the chain was revoked before the time the signature provably existed (REVOKED_NO_POE, REVOKED_CA_NO_POE) |
+| `CertificateExpired` | `Indeterminate` | otherwise: a certificate of the chain had expired at that time (OUT_OF_BOUNDS_NO_POE) |
+| `TimestampOrderFailure` | `Indeterminate` | the content time-stamp is later than the time-stamp that proves when the signature existed (TIMESTAMP_ORDER_FAILURE) |
 | `RevocationUnknown` | `Indeterminate` | no revocation data cover that time, and the revocation mode did not obtain them either (TRY_LATER) |
 | `WeakAlgorithm` | `Indeterminate` | SHA-1, MD5, MD2 or a short key, see [weak algorithms](#weak-algorithms) (CRYPTO_CONSTRAINTS_FAILURE_NO_POE) |
 
@@ -335,8 +358,11 @@ without it.
 
 Where the verdict differs from ETSI EN 319 102-1:
 
-- Content time-stamps are not evaluated. A revoked or expired certificate therefore gives `Indeterminate`, never
-  TOTAL-FAILED with REVOKED or EXPIRED: these need proof that the signature was made after the revocation or expiry.
+- A revoked certificate gives `Failed` only where the revocation time is known – from the validation data in the
+  document or from online checking through the revocation source. A revocation the operating system reports with
+  `X509RevocationMode.Offline` gives `Indeterminate`.
+- The algorithms of a content time-stamp are not checked: it can only make a signature fail, never pass, and it is
+  covered by the signature.
 - When an algorithm became weak is not taken into account: a weak algorithm gives `Indeterminate`, also when an
   archive time-stamp from before protects the signature.
 - Changes after signing that are not permitted give `Failed`, as in Adobe Acrobat; ETSI EN 319 102-1 has no
@@ -445,7 +471,9 @@ options.TrustedRoots.Add(timestampRoot);              // time-stamping authoriti
 ```
 
 Without `CheckCertificateChain`, the authorities are not checked: every cryptographically valid time-stamp counts for
-`Level` and for the time of the revocation check.
+`Level` and for the time of the revocation check. A [content time-stamp](#content-time-stamps) counts only with
+`CheckCertificateChain` and a trusted authority (`IsContentTimestampTrusted`); its authority is checked at the time the
+signature provably existed.
 
 ### Online revocation checking
 

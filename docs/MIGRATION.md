@@ -136,7 +136,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 | HSM / external | `IExternalSignature` | `signature.ComputeHash += ..` / `IPdfExternalSigner` | `IExternalSigner.SignHash(hash, alg)` (ML-DSA keys: `SignData(data)`) |
 | Deferred signing | `IExternalSignatureContainer` + `SignDeferred` | `PdfSignature.ReplaceEmptySignature` | `PrepareExternalSignature` + `CompleteExternalSignature` |
 | CAdES/PAdES | `CryptoStandard.CADES` | `CryptographicStandard.CADES` | `Format = PdfSignatureFormat.PAdES` (default) |
-| Time-stamp | `new TSAClientBouncyCastle(url)` | `signature.TimeStampServer = new TimeStampServer(uri)` | `TimestampClient = new HttpTimestampClient(url)` |
+| Time-stamp | `new TSAClientBouncyCastle(url)` | `signature.TimeStampServer = new TimeStampServer(uri)` | `TimestampClient = new HttpTimestampClient(url)`; from 1.9.0 a content time-stamp of the document before signing with `ContentTimestampClient` |
 | Visible signature | `signer.GetSignatureAppearance().SetPageRect(..)` | `signature.Bounds`, `Appearance.Normal.Graphics` | `Rectangle = new PdfRectangle(..)`, `Appearance = new PdfSignatureAppearance { .. }` |
 | Certify | `signer.SetCertificationLevel(..)` | `signature.Certificated = true` | `Certification = CertificationLevel.FormFilling` |
 | Lock fields (FieldMDP) | `signer.SetFieldLockDict(new PdfSigFieldLock()..)` | – | `FieldLock = PdfFieldLock.Include("name", "date")` |

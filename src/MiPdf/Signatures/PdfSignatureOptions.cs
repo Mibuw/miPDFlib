@@ -182,6 +182,15 @@ public sealed class PdfSignatureOptions
     /// <summary>Time-stamp authority for a signature time-stamp (PAdES B-T).</summary>
     public ITimestampClient? TimestampClient { get; set; }
 
+    /// <summary>
+    /// Time-stamp authority for a content time-stamp: a time-stamp of the document taken before signing and included in
+    /// the signature as a signed attribute (content-time-stamp, ETSI EN 319 122-1). It proves that the document existed
+    /// at that time, so the signature was made after it; a validator can then tell that a signature was made after its
+    /// certificate was revoked or had expired. It does not change the PAdES level – for B-T set
+    /// <see cref="TimestampClient"/>, which may be the same authority. <see cref="TimestampOptional"/> applies to it too.
+    /// </summary>
+    public ITimestampClient? ContentTimestampClient { get; set; }
+
     /// <summary>Makes this a certification (author) signature with the given DocMDP permissions.</summary>
     public CertificationLevel? Certification { get; set; }
 
@@ -202,7 +211,8 @@ public sealed class PdfSignatureOptions
     public int SignatureSize { get; set; }
 
     /// <summary>
-    /// If the time-stamp authority fails, sign without time-stamp (level B-B) instead of throwing.
+    /// If the time-stamp authority fails, sign without time-stamp (level B-B) – or without content time-stamp
+    /// (<see cref="ContentTimestampClient"/>) – instead of throwing.
     /// <see cref="PdfSigner.SignDetailed(byte[], IExternalSigner, PdfSignatureOptions?)"/> reports the reached level.
     /// </summary>
     public bool TimestampOptional { get; set; }

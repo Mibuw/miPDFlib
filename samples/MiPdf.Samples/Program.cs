@@ -156,6 +156,7 @@ static void Sign(string source, string path)
         Rectangle = new PdfRectangle(350, 60, 545, 115),
         Appearance = new PdfSignatureAppearance { Border = PdfColor.Blue },
         // TimestampClient = new HttpTimestampClient("http://timestamp.digicert.com"),
+        // ContentTimestampClient = new HttpTimestampClient("http://timestamp.digicert.com"), // the document existed before signing
     });
     File.WriteAllBytes(path, signed);
 

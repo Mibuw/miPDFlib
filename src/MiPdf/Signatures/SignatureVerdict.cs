@@ -29,8 +29,9 @@ public enum SignatureVerdict
 
     /// <summary>
     /// TOTAL-FAILED: the signature is invalid – it cannot be read, the signed bytes or the signature value do not match,
-    /// the document was changed afterwards in a way the signature does not permit, or the signature existed before its
-    /// certificate became valid.
+    /// the document was changed afterwards in a way the signature does not permit, the signature existed before its
+    /// certificate became valid, or a content time-stamp proves that it was made after its certificate was revoked or
+    /// had expired.
     /// </summary>
     Failed,
 }
@@ -100,13 +101,17 @@ public enum SignatureVerdictReason
     /// <summary>
     /// Indeterminate: the signer certificate or a CA certificate of its chain was revoked before the time the signature
     /// provably existed – the time of a trusted time-stamp, otherwise the time of validation – so it cannot be shown
-    /// that the signature was made before the revocation (REVOKED_NO_POE, REVOKED_CA_NO_POE).
+    /// that the signature was made before the revocation (REVOKED_NO_POE, REVOKED_CA_NO_POE). Failed if a trusted
+    /// content time-stamp (<see cref="SignatureValidationResult.ContentTimestampTime"/>) after the revocation of the
+    /// signer certificate proves that the signature was made afterwards (REVOKED).
     /// </summary>
     CertificateRevoked,
 
     /// <summary>
     /// Indeterminate: a certificate of the chain had expired at the time the signature provably existed – the time of a
-    /// trusted time-stamp, otherwise the time of validation (OUT_OF_BOUNDS_NO_POE).
+    /// trusted time-stamp, otherwise the time of validation (OUT_OF_BOUNDS_NO_POE). Failed if a trusted content
+    /// time-stamp (<see cref="SignatureValidationResult.ContentTimestampTime"/>) after the expiry of the signer
+    /// certificate proves that the signature was made afterwards (EXPIRED).
     /// </summary>
     CertificateExpired,
 
@@ -117,6 +122,13 @@ public enum SignatureVerdictReason
     /// validation data need <see cref="X509RevocationMode.Online"/> to pass.
     /// </summary>
     RevocationUnknown,
+
+    /// <summary>
+    /// Indeterminate: the content time-stamp (<see cref="SignatureValidationResult.ContentTimestampTime"/>) is later
+    /// than the trusted time-stamp that proves when the signature existed – the signature cannot be older than the
+    /// content it signs (TIMESTAMP_ORDER_FAILURE).
+    /// </summary>
+    TimestampOrderFailure,
 
     /// <summary>
     /// Indeterminate: the signature or its time-stamp uses an algorithm that is no longer secure
@@ -157,9 +169,17 @@ internal static class SignatureVerdictRules
         if (result.SignerCertificate is not { } signer) return (indeterminate, SignatureVerdictReason.SignerCertificateNotFound);
         if (result.HasDisallowedChanges) return (failed, SignatureVerdictReason.DisallowedChanges);
         if (result.ChainProblem == SignatureVerdictReason.CertificateNotYetValid) return (failed, SignatureVerdictReason.CertificateNotYetValid);
+        // ETSI EN 319 102-1, 5.2.6.4: a trusted content time-stamp after the revocation or the expiry of the signer
+        // certificate proves that the signature was made afterwards
+        if (result.IsContentTimestampTrusted == true && result.ContentTimestampTime is { } existed)
+        {
+            if (result.SignerRevokedAt is { } revoked && existed > revoked) return (failed, SignatureVerdictReason.CertificateRevoked);
+            if (existed.UtcDateTime > signer.NotAfter.ToUniversalTime()) return (failed, SignatureVerdictReason.CertificateExpired);
+        }
         if (result.Revocation == RevocationStatus.Revoked) return (indeterminate, SignatureVerdictReason.CertificateRevoked);
         if (!options.CheckCertificateChain) return (indeterminate, SignatureVerdictReason.ChainNotChecked);
         if (result.ChainProblem is { } problem) return (indeterminate, problem);
+        if (result.TimestampOrderFailure) return (indeterminate, SignatureVerdictReason.TimestampOrderFailure);
         if (!IsRevocationKnown(result, signer, options)) return (indeterminate, SignatureVerdictReason.RevocationUnknown);
         if (result.HasWeakAlgorithm) return (indeterminate, SignatureVerdictReason.WeakAlgorithm);
         return (SignatureVerdict.Passed, SignatureVerdictReason.None);

@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1072 unit tests, real-world
+> Status: **1.8.3** (stable) – all planned feature areas are implemented and tested (1081 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 > This page describes the main branch, which also has the changes for 1.9 below.
 
@@ -46,6 +46,8 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
   (metadata, attachments, active content, hidden layers, content outside the crop box, private data, thumbnails).
 - **Overall verdict of a signature** – `Verdict` (`Passed`, `Failed`, `Indeterminate`) and `VerdictReason` after
   ETSI EN 319 102-1; online revocation checking falls back on the validation data stored in the document.
+- **Content time-stamps** – a time-stamp of the document taken before signing; a signature it proves to be made after
+  its certificate was revoked or had expired fails.
 
 ### New in 1.8
 
@@ -103,7 +105,7 @@ All changes: [CHANGELOG](https://github.com/Mibuw/miPDFlib/blob/main/CHANGELOG.m
 | **PostScript / EPS** | separate package **miPDFlib.PostScript**: PostScript to PDF (LanguageLevel 3 with fonts, images, patterns, shadings, pdfmark) and EPS graphics placed as vectors; sandboxed interpreter, managed code only; active content from pdfmark (JavaScript, launch actions) removed by default |
 | **Forms** | read/fill/create AcroForm fields (text, check box with styles, radio, combo, list, push button with image, signature) with appearance generation, flattening, merging; FDF/XFDF import and export; XFA data |
 | **Encryption** | open and create encrypted PDFs: AES-256, AES-128, RC4; passwords and permissions, or encryption for the certificates of recipients |
-| **Signatures** | PAdES B-B/B-T/**B-LT/B-LTA** (CAdES detached, signing-certificate-v2, DSS with OCSP/CRL), custom signed attributes, handwritten ink appearances, TSA failover, RFC 3161 time-stamps, document time-stamps, visible signatures, certification (DocMDP), field locks (FieldMDP), **HSM/cloud signers**, deferred two-step signing, multiple signatures, verification with an overall verdict after ETSI EN 319 102-1 (passed, failed or indeterminate: certificate trust and revocation at a time proven by trusted time-stamps, changes after signing, weak algorithms), **ML-DSA** post-quantum signatures with .NET 10 (verification; signing experimental), check of what a quantum computer could break |
+| **Signatures** | PAdES B-B/B-T/**B-LT/B-LTA** (CAdES detached, signing-certificate-v2, DSS with OCSP/CRL), custom signed attributes, handwritten ink appearances, TSA failover, RFC 3161 time-stamps, content time-stamps, document time-stamps, visible signatures, certification (DocMDP), field locks (FieldMDP), **HSM/cloud signers**, deferred two-step signing, multiple signatures, verification with an overall verdict after ETSI EN 319 102-1 (passed, failed or indeterminate: certificate trust and revocation at a time proven by trusted time-stamps, changes after signing, weak algorithms), **ML-DSA** post-quantum signatures with .NET 10 (verification; signing experimental), check of what a quantum computer could break |
 | **PDF/A** | PDF/A-1a/1b, 2a/2b/2u, 3a/3b/3u, 4/4e/4f output (XMP, sRGB or print output intent) and a basic conformance checker |
 | **PDF/X** | PDF/X-1a:2003, PDF/X-3:2003 and PDF/X-4 output with an ICC printing condition, `TrimBox` and RGB mapped to sRGB, also combined with PDF/A; checker for what the part does not allow |
 | **Accessibility** | tagged PDF, **PDF/UA-1** and **PDF/UA-2**: automatic tagging by the layout engine (headings, paragraphs, tables, figures, artifacts), manual tagging API, PDF/UA checker |

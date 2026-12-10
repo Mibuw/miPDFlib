@@ -18,6 +18,11 @@ MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.get -> bool
 MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.set -> void
 MiPdf.Redaction.RedactionResult.AttachmentsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.DocumentTextsRedacted.get -> int
+MiPdf.Signatures.PdfSignatureOptions.ContentTimestampClient.get -> MiPdf.Signatures.ITimestampClient?
+MiPdf.Signatures.PdfSignatureOptions.ContentTimestampClient.set -> void
+MiPdf.Signatures.SignatureValidationResult.ContentTimestampTime.get -> System.DateTimeOffset?
+MiPdf.Signatures.SignatureValidationResult.ContentTimestampTime.init -> void
+MiPdf.Signatures.SignatureValidationResult.IsContentTimestampTrusted.get -> bool?
 MiPdf.Signatures.SignatureValidationResult.Verdict.get -> MiPdf.Signatures.SignatureVerdict
 MiPdf.Signatures.SignatureValidationResult.VerdictReason.get -> MiPdf.Signatures.SignatureVerdictReason
 MiPdf.Signatures.SignatureVerdict
@@ -38,4 +43,6 @@ MiPdf.Signatures.SignatureVerdictReason.IntegrityFailure = 2 -> MiPdf.Signatures
 MiPdf.Signatures.SignatureVerdictReason.None = 0 -> MiPdf.Signatures.SignatureVerdictReason
 MiPdf.Signatures.SignatureVerdictReason.RevocationUnknown = 12 -> MiPdf.Signatures.SignatureVerdictReason
 MiPdf.Signatures.SignatureVerdictReason.SignerCertificateNotFound = 6 -> MiPdf.Signatures.SignatureVerdictReason
-MiPdf.Signatures.SignatureVerdictReason.WeakAlgorithm = 13 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.TimestampOrderFailure = 13 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.WeakAlgorithm = 14 -> MiPdf.Signatures.SignatureVerdictReason
+static MiPdf.Signatures.CmsUtil.CreateContentTimestamp(byte[]! documentDigest, MiPdf.Signatures.ITimestampClient! tsa, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> System.Security.Cryptography.AsnEncodedData!

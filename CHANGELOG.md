@@ -28,6 +28,13 @@
   provably existed, the revocation status is known (from validation data that cover that time, or online) and no
   weak algorithm is used. `ToString()` shows the verdict and its reason after the field name (for example
   `Signature1: FAILED (IntegrityFailure), …`) instead of "valid" or "INVALID".
+- **Content time-stamps** (`PdfSignatureOptions.ContentTimestampClient`; `CmsUtil.CreateContentTimestamp` for two-step
+  signing): a time-stamp of the document taken before signing, included as a signed attribute (content-time-stamp,
+  ETSI EN 319 122-1). The validator verifies it and checks its authority (`ContentTimestampTime`,
+  `IsContentTimestampTrusted`): a signature that it proves to be made after its certificate was revoked or had expired
+  fails (`CertificateRevoked`, `CertificateExpired`), and one whose content time-stamp is later than the time-stamp
+  that proves when the signature existed is indeterminate (`TimestampOrderFailure`). `PdfLtv` adds the validation
+  data of its authority too.
 
 ### Changed
 

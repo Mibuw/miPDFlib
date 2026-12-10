@@ -1,5 +1,6 @@
 using System.Formats.Asn1;
 using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
 
 namespace MiPdf.Signatures;
@@ -32,6 +33,26 @@ public static class CmsUtil
         var hash = hashAlgorithm ?? HashAlgorithmName.SHA256;
         var token = tsa.GetTimestampToken(CmsBuilder.Hash(hash, GetSignatureValue(cms)), hash);
         return AddUnsignedAttribute(cms, CmsBuilder.OidTimestampToken, token);
+    }
+
+    /// <summary>
+    /// Requests a content time-stamp of the document from <paramref name="tsa"/> and returns it as the signed attribute
+    /// content-time-stamp (ETSI EN 319 122-1), for <see cref="CreateSignedAttributes"/> in two-step signing. It proves
+    /// that the document existed at its time, so the signature made afterwards is younger. Signing in one step, set
+    /// <see cref="PdfSignatureOptions.ContentTimestampClient"/> instead.
+    /// </summary>
+    /// <param name="documentDigest">Digest of the signed byte ranges (<see cref="PreparedSignature.GetDocumentDigest"/>).</param>
+    /// <param name="tsa">The time-stamp authority.</param>
+    /// <param name="hashAlgorithm">The algorithm of <paramref name="documentDigest"/> (<see cref="PreparedSignature.DigestAlgorithm"/>).</param>
+    /// <exception cref="PdfException">The authority returned a token that is invalid or does not time-stamp the digest.</exception>
+    public static AsnEncodedData CreateContentTimestamp(byte[] documentDigest, ITimestampClient tsa, HashAlgorithmName hashAlgorithm)
+    {
+        var token = tsa.GetTimestampToken(documentDigest, hashAlgorithm);
+        // a token that does not prove the document would make the signed attribute invalid for good
+        if (!Rfc3161TimestampToken.TryDecode(token, out var decoded, out _)
+            || !decoded.VerifySignatureForHash(documentDigest, new Oid(CmsBuilder.DigestOid(hashAlgorithm)), out _))
+            throw new PdfException("The time-stamp authority returned an invalid content time-stamp.");
+        return new AsnEncodedData(CmsBuilder.OidContentTimestamp, token);
     }
 
     /// <summary>Returns the signature value (the encrypted digest) of the first SignerInfo.</summary>
