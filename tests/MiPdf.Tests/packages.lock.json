@@ -69,8 +69,8 @@
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "4jEv/lXDuQkh60lPU3hlwASErXdv1ZMKmsxVuBfZWiVKT5Q2QGo58kTa6rN519+PU+m4Hsj1m3yT8fN+Xw0XZw=="
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag=="
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -115,19 +115,19 @@
       "miPDFlib": {
         "type": "Project",
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "[10.0.15, )"
+          "System.Security.Cryptography.Pkcs": "[10.0.16, )"
         }
       },
       "miPDFlib.PostScript": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.0, )"
+          "miPDFlib": "[1.8.3, )"
         }
       },
       "miPDFlib.Rendering": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.0, )"
+          "miPDFlib": "[1.8.3, )"
         }
       }
     },
@@ -181,10 +181,10 @@
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "hJw6ERV3MBPjI/nhGPAUQMLBhc0xu2UPxcUuKPgrhsGiV0uKEcZknXICvo14PL+v37U9SdZFCUYo19qbkvLg3A==",
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA==",
         "dependencies": {
-          "System.Formats.Asn1": "10.0.15"
+          "System.Formats.Asn1": "10.0.16"
         }
       },
       "Microsoft.CodeCoverage": {
@@ -207,16 +207,16 @@
       },
       "System.Formats.Asn1": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "v74r4sIPf6jj80nBIISv4duxjrEvuyAOPQFHb7EePO7elvjfjGsdMpG8lbTm1nG+osyvXLg80A9qsygaTfsjrQ=="
+        "resolved": "10.0.16",
+        "contentHash": "FZ6x92fgHOP4GqR057MnW0iIJUUwPhgCnjZ098JMeZHkQKRTEJlsVTjcLzYpbI8AYbQuJjrb6OT9nNnwGvLKCQ=="
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "4jEv/lXDuQkh60lPU3hlwASErXdv1ZMKmsxVuBfZWiVKT5Q2QGo58kTa6rN519+PU+m4Hsj1m3yT8fN+Xw0XZw==",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
         "dependencies": {
-          "Microsoft.Bcl.Cryptography": "10.0.15",
-          "System.Formats.Asn1": "10.0.15"
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "System.Formats.Asn1": "10.0.16"
         }
       },
       "xunit.abstractions": {
@@ -262,19 +262,19 @@
       "miPDFlib": {
         "type": "Project",
         "dependencies": {
-          "System.Security.Cryptography.Pkcs": "[10.0.15, )"
+          "System.Security.Cryptography.Pkcs": "[10.0.16, )"
         }
       },
       "miPDFlib.PostScript": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.0, )"
+          "miPDFlib": "[1.8.3, )"
         }
       },
       "miPDFlib.Rendering": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.0, )"
+          "miPDFlib": "[1.8.3, )"
         }
       }
     }

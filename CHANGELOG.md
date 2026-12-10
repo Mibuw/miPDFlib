@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.3
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.3. A maintenance release:
+on .NET 8, miPDFlib no longer brings in a package version with a known vulnerability. Nothing else changes; the public
+API is the same as in 1.8.2.
+
+### Changed
+
+- miPDFlib depends on System.Security.Cryptography.Pkcs 10.0.16 (before: 10.0.15). On .NET 8, version 10.0.15 brings
+  in Microsoft.Bcl.Cryptography 10.0.15, which has a known vulnerability
+  ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg)); NuGet's audit reports it as NU1903.
+  Applications on .NET 8 that stay on miPDFlib 1.8.2 or earlier can reference Microsoft.Bcl.Cryptography 10.0.16
+  directly; on .NET 10 the package is not used.
+
 ## 1.8.2
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.8.2. It adds PDF/A level A,
