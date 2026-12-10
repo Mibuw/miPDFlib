@@ -27,7 +27,14 @@ public enum RevocationStatus
 /// revocation happened after signing and the status is therefore <see cref="RevocationStatus.Good"/>.</param>
 /// <param name="IsFresh">The evidence was issued at or after the time of signing, so it covers that time.</param>
 public sealed record CertificateRevocation(X509Certificate2 Certificate, RevocationStatus Status, string? Source,
-    DateTimeOffset? IssuedAt, DateTimeOffset? RevocationTime, bool IsFresh);
+    DateTimeOffset? IssuedAt, DateTimeOffset? RevocationTime, bool IsFresh)
+{
+    /// <summary>
+    /// The evidence covers the time of signing (ETSI EN 319 102-1, 5.2.5): it was issued at or after that time, or its
+    /// next update is after it.
+    /// </summary>
+    internal bool CoversValidationTime { get; init; }
+}
 
 /// <summary>Evaluates OCSP responses and CRLs stored in a document (DSS, adbe-revocationInfoArchival).</summary>
 internal static class EmbeddedRevocation
@@ -39,7 +46,7 @@ internal static class EmbeddedRevocation
     internal const int MaxItems = 1000;
 
     internal sealed record SingleResponse(string HashOid, byte[] IssuerNameHash, byte[] IssuerKeyHash, BigInteger Serial,
-        int Status, DateTimeOffset? RevocationTime, DateTimeOffset ThisUpdate);
+        int Status, DateTimeOffset? RevocationTime, DateTimeOffset ThisUpdate, DateTimeOffset? NextUpdate);
 
     internal sealed class Ocsp
     {
@@ -55,6 +62,7 @@ internal static class EmbeddedRevocation
         public required byte[] Der { get; init; }
         public required byte[] Issuer { get; init; }
         public DateTimeOffset ThisUpdate { get; init; }
+        public DateTimeOffset? NextUpdate { get; set; }
         public Dictionary<BigInteger, DateTimeOffset> Revoked { get; } = new();
     }
 
@@ -88,18 +96,18 @@ internal static class EmbeddedRevocation
         IReadOnlyList<Ocsp> ocsps, IReadOnlyList<Crl> crls, DateTimeOffset time)
     {
         // all evidence that is validly signed and concerns this certificate: (source, issued at, revocation time)
-        var evidence = new List<(string Source, DateTimeOffset IssuedAt, DateTimeOffset? Revoked)>();
+        var evidence = new List<(string Source, DateTimeOffset IssuedAt, DateTimeOffset? Revoked, DateTimeOffset? NextUpdate)>();
         var serial = new BigInteger(certificate.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
         foreach (var ocsp in ocsps)
         {
             var matching = ocsp.Responses.Where(r => r.Serial == serial && r.Status is 0 or 1 && MatchesIssuer(r, certificate, issuer)).ToList();
             if (matching.Count == 0 || !IsAuthorisedResponse(ocsp, issuer, pool)) continue;
-            foreach (var r in matching) evidence.Add(("OCSP", r.ThisUpdate, r.Status == 1 ? r.RevocationTime ?? DateTimeOffset.MinValue : null));
+            foreach (var r in matching) evidence.Add(("OCSP", r.ThisUpdate, r.Status == 1 ? r.RevocationTime ?? DateTimeOffset.MinValue : null, r.NextUpdate));
         }
         foreach (var crl in crls)
         {
             if (!crl.Issuer.AsSpan().SequenceEqual(certificate.IssuerName.RawData) || CertificateSignature.VerifySigned(crl.Der, issuer) != true) continue;
-            evidence.Add(("CRL", crl.ThisUpdate, crl.Revoked.TryGetValue(serial, out var revoked) ? revoked : null));
+            evidence.Add(("CRL", crl.ThisUpdate, crl.Revoked.TryGetValue(serial, out var revoked) ? revoked : null, crl.NextUpdate));
         }
 
         // a revocation is final: any evidence of a revocation before the time of signing wins
@@ -109,7 +117,10 @@ internal static class EmbeddedRevocation
         if (evidence.Count == 0) return new CertificateRevocation(certificate, RevocationStatus.Unknown, null, null, null, false);
         var best = evidence.OrderByDescending(e => e.IssuedAt).First();
         var later = evidence.Where(e => e.Revoked.HasValue).Select(e => e.Revoked).Min();
-        return new CertificateRevocation(certificate, RevocationStatus.Good, best.Source, best.IssuedAt, later, best.IssuedAt >= time);
+        return new CertificateRevocation(certificate, RevocationStatus.Good, best.Source, best.IssuedAt, later, best.IssuedAt >= time)
+        {
+            CoversValidationTime = evidence.Any(e => e.IssuedAt >= time || e.NextUpdate > time),
+        };
     }
 
     private static bool MatchesIssuer(SingleResponse response, X509Certificate2 certificate, X509Certificate2 issuer)
@@ -192,7 +203,9 @@ internal static class EmbeddedRevocation
                 if (statusTag.TagValue == 1) revocationTime = single.ReadSequence(statusTag).ReadGeneralizedTime();
                 else single.ReadEncodedValue();
                 var thisUpdate = single.ReadGeneralizedTime();
-                result.Responses.Add(new SingleResponse(hashOid, nameHash, keyHash, serial, statusTag.TagValue, revocationTime, thisUpdate));
+                DateTimeOffset? nextUpdate = single.HasData && single.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0, true))
+                    ? single.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true)).ReadGeneralizedTime() : null;
+                result.Responses.Add(new SingleResponse(hashOid, nameHash, keyHash, serial, statusTag.TagValue, revocationTime, thisUpdate, nextUpdate));
             }
             basic.ReadEncodedValue(); // signatureAlgorithm
             basic.ReadEncodedValue(); // signature
@@ -220,7 +233,7 @@ internal static class EmbeddedRevocation
             tbs.ReadSequence(); // signature algorithm
             byte[] issuer = tbs.ReadEncodedValue().ToArray();
             var crl = new Crl { Der = data, Issuer = issuer, ThisUpdate = ReadTime(tbs) };
-            if (tbs.HasData && IsTime(tbs.PeekTag())) ReadTime(tbs); // nextUpdate
+            if (tbs.HasData && IsTime(tbs.PeekTag())) crl.NextUpdate = ReadTime(tbs);
             if (tbs.HasData && tbs.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
             {
                 var revoked = tbs.ReadSequence();

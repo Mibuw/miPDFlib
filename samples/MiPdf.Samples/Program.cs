@@ -160,13 +160,19 @@ static void Sign(string source, string path)
     File.WriteAllBytes(path, signed);
 
     // Check the certificate chain too. The demo certificate is self-signed, so it is trusted explicitly here; real
-    // certificates are checked against the system trust store or the trust anchors in TrustedRoots. Without a
-    // time-stamp of a trusted authority the certificate is checked at the time of validation (ValidationTime).
+    // certificates are checked against the system trust store or the trust anchors in TrustedRoots, and need
+    // revocation data (PAdES B-LT) or RevocationMode = X509RevocationMode.Online to pass. Without a time-stamp of a
+    // trusted authority the certificate is checked at the time of validation (ValidationTime).
     var options = new SignatureValidationOptions { CheckCertificateChain = true, TrustedRoots = { certificate } };
     foreach (var result in PdfSignatureValidator.Validate(signed, options))
+    {
         Console.WriteLine($"{result}, trusted={result.IsCertificateTrusted} (checked at {result.ValidationTime:u}), " +
             $"{result.DigestAlgorithm} with {result.SignatureAlgorithm} {result.KeySize} bits, weak={result.HasWeakAlgorithm}, " +
             $"quantum-vulnerable={result.HasQuantumVulnerableAlgorithm}");
+        // the verdict combines all checks: Passed, Failed or Indeterminate, with the reason in VerdictReason
+        if (result.Verdict != SignatureVerdict.Passed)
+            throw new InvalidOperationException($"The signature did not pass: {result.Verdict} ({result.VerdictReason})");
+    }
 
     // Inventory for the move to post-quantum cryptography: what a quantum computer could break in this document
     using var document = PdfDocument.Open(signed);

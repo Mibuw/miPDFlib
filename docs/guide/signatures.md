@@ -254,11 +254,11 @@ byte[] stamped = PdfSigner.AddDocumentTimestamp(signedPdf, new HttpTimestampClie
 ## Verifying signatures
 
 ```csharp
-var options = new SignatureValidationOptions { CheckCertificateChain = true };   // optional
+var options = new SignatureValidationOptions { CheckCertificateChain = true, RevocationMode = X509RevocationMode.Online };
 foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf"), options))
 {
-    Console.WriteLine($"{r.FieldName}: valid={r.IsIntegrityValid}, signer={r.SignerName}, " +
-                      $"whole document={r.CoversWholeDocument}, timestamp={r.TimestampTime}, trusted={r.IsCertificateTrusted}");
+    Console.WriteLine($"{r.FieldName}: {r.Verdict} ({r.VerdictReason}), signer={r.SignerName}, " +
+                      $"whole document={r.CoversWholeDocument}, timestamp={r.TimestampTime}");
 }
 ```
 
@@ -267,6 +267,7 @@ files of any size.
 
 | Property | Meaning |
 |---|---|
+| `Verdict`, `VerdictReason` | the overall result – `Passed`, `Failed` or `Indeterminate` – and why (see [accepting a signature](#accepting-a-signature)) |
 | `IsIntegrityValid` | signed bytes unchanged, message digest and signature value correct (RSA PKCS#1 v1.5 and PSS, ECDSA, ML-DSA with .NET 10), byte range excludes exactly the container |
 | `CoversWholeDocument` | no incremental updates after this signature; otherwise `GetSignedRevision` returns the signed version |
 | `SigningTime` | the signing time the signer claims (`/M` or the signing-time attribute); never used to check the certificate |
@@ -284,28 +285,70 @@ files of any size.
 ### Accepting a signature
 
 Each property answers one question, and none of them alone says that a signature can be relied on:
-`IsIntegrityValid` says that the signed bytes are unchanged, not who signed them, whether the algorithms are still
-secure or what was changed afterwards. A decision to accept a signature combines them, with the certificate chain
-checked:
+`IsIntegrityValid` says that the signed bytes are unchanged – not who signed them, whether a certificate was revoked,
+whether the algorithms are still secure or what was changed afterwards. `Verdict` combines all checks into one
+result, following the validation of ETSI EN 319 102-1 (TOTAL-PASSED, TOTAL-FAILED, INDETERMINATE):
 
 ```csharp
-var options = new SignatureValidationOptions { CheckCertificateChain = true };
+var options = new SignatureValidationOptions { CheckCertificateChain = true, RevocationMode = X509RevocationMode.Online };
 foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf"), options))
 {
-    bool accepted = r.IsIntegrityValid                   // signed bytes and signature value correct
-        && r.IsCertificateTrusted == true                // chain to a trust anchor at ValidationTime
-        && !r.HasWeakAlgorithm                           // no SHA-1, MD5 or short keys
-        && !r.HasDisallowedChanges                       // later changes only as permitted
-        && r.Revocation != RevocationStatus.Revoked;     // not revoked according to the stored validation data
-    Console.WriteLine($"{r.FieldName}: accepted={accepted}");
+    if (r.Verdict == SignatureVerdict.Passed) Console.WriteLine($"{r.FieldName}: signed by {r.SignerName}");
+    else Console.WriteLine($"{r.FieldName}: {r.Verdict} – {r.VerdictReason}");   // e.g. "Indeterminate – CertificateRevoked"
 }
 ```
 
-Add what your application requires beyond that: a trusted time-stamp (`IsTimestampTrusted`) or a minimum PAdES
-level (`Level`), revocation data that confirms the certificates (`Revocation == RevocationStatus.Good`, or
-[online revocation checking](#online-revocation-checking)), or the trust anchors of the EU trusted lists for
-qualified signatures ([signatures from EU trusted list CAs](#signatures-from-eu-trusted-list-cas)). miPDFlib does not
-evaluate the qualification rules of eIDAS; for a legally binding validation use EU DSS as well.
+| `Verdict` | Meaning |
+|---|---|
+| `Passed` | the signature is intact; the document was not changed afterwards in a way the signature does not permit; the certificate chain leads to a trust anchor; no certificate of the chain was revoked or had expired at the time the signature provably existed, and the revocation status of the chain is known; no weak algorithm is used |
+| `Failed` | the signature is proven invalid |
+| `Indeterminate` | the signature is not known to be invalid, but not every check could be completed: do not rely on it as it is |
+
+`VerdictReason` says why a signature did not pass; the first reason found is reported, a reason for `Failed` before
+the others. The corresponding sub-indication of ETSI EN 319 102-1 is in brackets.
+
+| `VerdictReason` | `Verdict` | Meaning |
+|---|---|---|
+| `FormatFailure` | `Failed` | the signature cannot be read, or the byte range does not exclude exactly the signature value (FORMAT_FAILURE) |
+| `IntegrityFailure` | `Failed` | the signed bytes were changed or the signature value is wrong (HASH_FAILURE, SIG_CRYPTO_FAILURE) |
+| `DisallowedChanges` | `Failed` | the document was changed after signing in a way the signature does not permit, see [changes after signing](#changes-after-signing) |
+| `CertificateNotYetValid` | `Failed` | the signature existed before its certificate became valid (NOT_YET_VALID) |
+| `AlgorithmNotSupported` | `Indeterminate` | the algorithm cannot be verified here, for example ML-DSA with the .NET 8 build |
+| `SignerCertificateNotFound` | `Indeterminate` | the signature does not contain its certificate (NO_SIGNING_CERTIFICATE_FOUND) |
+| `ChainNotChecked` | `Indeterminate` | `CheckCertificateChain` is off, so whoever made the certificate is unknown |
+| `CertificateNotTrusted` | `Indeterminate` | the chain does not lead to the trust store or to `TrustedRoots` (NO_CERTIFICATE_CHAIN_FOUND) |
+| `CertificateChainInvalid` | `Indeterminate` | another error of the chain, for example a time-stamping authority without the time-stamping purpose (CERTIFICATE_CHAIN_GENERAL_FAILURE, CHAIN_CONSTRAINTS_FAILURE) |
+| `CertificateRevoked` | `Indeterminate` | a certificate of the chain was revoked before the time the signature provably existed (REVOKED_NO_POE, REVOKED_CA_NO_POE) |
+| `CertificateExpired` | `Indeterminate` | a certificate of the chain had expired at that time (OUT_OF_BOUNDS_NO_POE) |
+| `RevocationUnknown` | `Indeterminate` | no revocation data cover that time, and the revocation mode did not obtain them either (TRY_LATER) |
+| `WeakAlgorithm` | `Indeterminate` | SHA-1, MD5 or a short key, see [weak algorithms](#weak-algorithms) (CRYPTO_CONSTRAINTS_FAILURE_NO_POE) |
+
+The time the signature provably existed is that of a trusted time-stamp – its own, or a later document time-stamp –
+otherwise the time of validation (see [time of validation](#time-of-validation)). A signature can only pass with
+`CheckCertificateChain` and a known revocation status of its chain: from validation data in the document (PAdES
+B-LT and B-LTA) that were issued at or after that time or are valid until after it (their `nextUpdate`, the default
+of ETSI EN 319 102-1), or with [online revocation checking](#online-revocation-checking). A signer certificate that is
+itself a trust anchor needs no revocation data. With online checking, the revocation status comes from the responders
+alone: validate archived documents, whose responders may no longer answer, with the default `RevocationMode` instead,
+so that their stored validation data count.
+
+Where the verdict differs from ETSI EN 319 102-1:
+
+- Content time-stamps are not evaluated. A revoked or expired certificate therefore gives `Indeterminate`, never
+  TOTAL-FAILED with REVOKED or EXPIRED: these need proof that the signature was made after the revocation or expiry.
+- When an algorithm became weak is not taken into account: a weak algorithm gives `Indeterminate`, also when an
+  archive time-stamp from before protects the signature.
+- Changes after signing that are not permitted give `Failed`, as in Adobe Acrobat; ETSI EN 319 102-1 has no
+  sub-indication for them, and EU DSS reports them as warnings with its default validation policy.
+- No signature policy or formal validation policy is evaluated; the constraints are the ones described here.
+
+As in ETSI EN 319 102-1, a signature time-stamp that is invalid is left out: the signature is checked without it.
+`IsIntegrityValid` is false then and `Errors` says why, but the verdict does not fail because of it.
+
+Add what your application requires beyond that, such as a trusted time-stamp (`IsTimestampTrusted`), a minimum PAdES
+level (`Level`) or the trust anchors of the EU trusted lists for qualified signatures
+([signatures from EU trusted list CAs](#signatures-from-eu-trusted-list-cas)). miPDFlib does not evaluate the
+qualification rules of eIDAS; for a legally binding validation use EU DSS as well.
 
 ### Weak algorithms
 
@@ -314,8 +357,7 @@ for signatures (ETSI TS 119 312, BSI TR-02102-1): a forger may have been able to
 checks the signature, its time-stamp and document time-stamps; for each weak algorithm it sets `HasWeakAlgorithm` and
 adds an entry to `Errors`, such as "The signature uses SHA-1, which is no longer secure for signatures".
 `IsIntegrityValid` stays true when the signed bytes are intact – documents signed years ago can still be checked –
-so include `HasWeakAlgorithm` in the decision whether to accept the signature
-([accepting a signature](#accepting-a-signature)):
+and `Verdict` is `Indeterminate` with the reason `WeakAlgorithm` ([accepting a signature](#accepting-a-signature)):
 
 ```csharp
 foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")))
@@ -411,7 +453,8 @@ certificates of the chain, and issuer certificates the document lacks, through `
 The URLs come from the certificates of the document, so by default an `HttpRevocationSource` is used that connects
 to public internet addresses only (see [long-term validation](#long-term-validation-pades-b-lt-and-b-lta)); for an
 internal CA, set a source with `AllowPrivateNetworks` or `AllowedHosts`. A revoked certificate, or one whose status
-cannot be obtained, makes `IsCertificateTrusted` false. The operating system never downloads anything for a
+cannot be obtained, makes `IsCertificateTrusted` false, and `Verdict` `Indeterminate` with the reason
+`CertificateRevoked` or `RevocationUnknown`. The operating system never downloads anything for a
 certificate of a document – in no revocation mode – so the chain is built from the certificates in the signature, in
 the Document Security Store and in the trust store.
 
@@ -468,8 +511,11 @@ The validator evaluates the OCSP responses and CRLs of the Document Security Sto
   that time. Right after signing this is usually false: OCSP responders and CRLs publish data that is hours or
   days old. For archiving, add the validation data again after a grace period (for example a day later with
   `PdfLtv.AddValidationData` or `MakeLta`).
-- `IsIntegrityValid` is not affected; a signature is valid if `IsIntegrityValid`, `IsCertificateTrusted` and a
-  `Revocation` other than `Revoked` all hold. For online checking, see [online revocation checking](#online-revocation-checking).
+- `IsIntegrityValid` is not affected. `Verdict` takes the revocation status into account: a signature passes only if
+  the evidence for every certificate covers the decisive time – issued at or after it, or with a `nextUpdate` after
+  it – and is `Indeterminate` with the reason `CertificateRevoked` if a certificate was revoked before it (see
+  [accepting a signature](#accepting-a-signature)). For online checking, see
+  [online revocation checking](#online-revocation-checking).
 - With `CheckCertificateChain`, only time-stamps of trusted authorities count for the decisive time (see
   [time of validation](#time-of-validation)).
 - Tested with real DigiCert OCSP responses and CRLs (time-stamping chain with three certificates).
@@ -478,7 +524,8 @@ The validator evaluates the OCSP responses and CRLs of the Document Security Sto
 
 A signature that does not cover the whole file (`CoversWholeDocument` false) was followed by incremental updates.
 The signed bytes stay intact, so `IsIntegrityValid` is still true; `ChangesAfterSigning` lists what the later
-revisions changed, and whether each change is permitted:
+revisions changed, and whether each change is permitted. A change that is not permitted makes `HasDisallowedChanges`
+true and `Verdict` `Failed` with the reason `DisallowedChanges`:
 
 ```csharp
 foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed-and-filled.pdf")))

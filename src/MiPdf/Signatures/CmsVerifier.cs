@@ -38,8 +38,9 @@ internal static class CmsVerifier
     {
         var signerInfo = cms.SignerInfos[0];
         var digestAlgorithm = DigestName(signerInfo.DigestAlgorithm.Value)
-            ?? throw new CryptographicException($"Unsupported digest algorithm {signerInfo.DigestAlgorithm.Value}.");
-        var certificate = signerInfo.Certificate ?? throw new CryptographicException("The signer certificate is not included.");
+            ?? throw new SignatureCheckException(SignatureFailure.Unsupported, $"Unsupported digest algorithm {signerInfo.DigestAlgorithm.Value}.");
+        var certificate = signerInfo.Certificate
+            ?? throw new SignatureCheckException(SignatureFailure.NoSignerCertificate, "The signer certificate is not included.");
         var documentDigest = digest(digestAlgorithm);
 
         var (signedAttributes, signatureAlgorithm, signature) = ReadSignerInfo(encoded);
@@ -48,13 +49,13 @@ internal static class CmsVerifier
         {
             // no signed attributes: the signature is over the digest of the content itself
             if (SignatureAlgorithms.IsPostQuantum(SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithm.Value).Name))
-                throw new CryptographicException("Post-quantum signatures without signed attributes are not supported.");
+                throw new SignatureCheckException(SignatureFailure.Unsupported, "Post-quantum signatures without signed attributes are not supported.");
             signedHash = documentDigest;
         }
         else
         {
             var messageDigest = SingleAttribute(signerInfo, OidMessageDigest)
-                ?? throw new CryptographicException("The message digest attribute is missing.");
+                ?? throw new SignatureCheckException(SignatureFailure.Format, "The message digest attribute is missing.");
             var expected = new AsnReader(messageDigest, AsnEncodingRules.BER).ReadOctetString();
             if (!CryptographicOperations.FixedTimeEquals(expected, documentDigest))
                 throw new CryptographicException("The message digest does not match the signed data.");
@@ -76,7 +77,7 @@ internal static class CmsVerifier
         foreach (var attribute in signerInfo.SignedAttributes)
         {
             if (attribute.Oid.Value != oid) continue;
-            if (value != null || attribute.Values.Count != 1) throw new CryptographicException($"The attribute {oid} must occur exactly once.");
+            if (value != null || attribute.Values.Count != 1) throw new SignatureCheckException(SignatureFailure.Format, $"The attribute {oid} must occur exactly once.");
             value = attribute.Values[0].RawData;
         }
         return value;

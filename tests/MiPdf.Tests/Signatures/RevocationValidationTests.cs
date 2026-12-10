@@ -25,6 +25,9 @@ internal sealed class SignedRevocationSource(TestPki pki) : IRevocationSource
 
     public DateTimeOffset IssuedAt { get; init; } = DateTimeOffset.UtcNow.AddSeconds(2);
 
+    /// <summary>The nextUpdate of OCSP responses (null = none).</summary>
+    public DateTimeOffset? NextUpdate { get; init; }
+
     public IReadOnlyList<X509Certificate2> GetIssuers(X509Certificate2 certificate) =>
         certificate.IssuerName.Name == pki.Ca.SubjectName.Name ? new[] { pki.Ca } : Array.Empty<X509Certificate2>();
 
@@ -56,6 +59,8 @@ internal sealed class SignedRevocationSource(TestPki pki) : IRevocationSource
                     using (tbs.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, true))) tbs.WriteGeneralizedTime(at, omitFractionalSeconds: true);
                 else tbs.WriteNull(new Asn1Tag(TagClass.ContextSpecific, 0));
                 tbs.WriteGeneralizedTime(IssuedAt, omitFractionalSeconds: true);
+                if (NextUpdate is { } next)
+                    using (tbs.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true))) tbs.WriteGeneralizedTime(next, omitFractionalSeconds: true);
             }
         }
         byte[] tbsDer = tbs.Encode();

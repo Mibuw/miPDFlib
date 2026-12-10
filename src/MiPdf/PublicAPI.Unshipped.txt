@@ -18,3 +18,24 @@ MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.get -> bool
 MiPdf.Redaction.HiddenInformationOptions.RemoveThumbnails.set -> void
 MiPdf.Redaction.RedactionResult.AttachmentsRemoved.get -> int
 MiPdf.Redaction.RedactionResult.DocumentTextsRedacted.get -> int
+MiPdf.Signatures.SignatureValidationResult.Verdict.get -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureValidationResult.VerdictReason.get -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Failed = 2 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Indeterminate = 0 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdict.Passed = 1 -> MiPdf.Signatures.SignatureVerdict
+MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.AlgorithmNotSupported = 5 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateChainInvalid = 9 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateExpired = 11 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateNotTrusted = 8 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateNotYetValid = 4 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.CertificateRevoked = 10 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.ChainNotChecked = 7 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.DisallowedChanges = 3 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.FormatFailure = 1 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.IntegrityFailure = 2 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.None = 0 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.RevocationUnknown = 12 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.SignerCertificateNotFound = 6 -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureVerdictReason.WeakAlgorithm = 13 -> MiPdf.Signatures.SignatureVerdictReason

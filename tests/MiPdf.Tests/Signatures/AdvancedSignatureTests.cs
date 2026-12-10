@@ -27,11 +27,18 @@ internal sealed class FakeTsa : ITimestampClient
 
     public int Calls { get; private set; }
 
+    /// <summary>The time in the tokens (default: now).</summary>
+    public DateTimeOffset? Time { get; init; }
+
+    /// <summary>Time-stamps a different hash, so the token does not match what it should prove.</summary>
+    public bool WrongImprint { get; init; }
+
     public byte[] GetTimestampToken(byte[] hash, HashAlgorithmName hashAlgorithm)
     {
         Calls++;
+        if (WrongImprint) hash = hash.Select(b => (byte)~b).ToArray();
         var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4.5"), new Oid(CmsBuilder.DigestOid(hashAlgorithm)), hash,
-            new byte[] { (byte)(Calls + 1) }, DateTimeOffset.UtcNow);
+            new byte[] { (byte)(Calls + 1) }, Time ?? DateTimeOffset.UtcNow);
         var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
         var signer = new CmsSigner(_certificate) { IncludeOption = X509IncludeOption.EndCertOnly, DigestAlgorithm = new Oid(CmsBuilder.DigestOid(HashAlgorithmName.SHA256)) };
         signer.SignedAttributes.Add(new AsnEncodedData(CmsBuilder.OidSigningCertificateV2, CmsBuilder.SigningCertificateV2(_certificate)));

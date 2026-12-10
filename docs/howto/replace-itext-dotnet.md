@@ -74,10 +74,13 @@ signing (`IExternalSignatureContainer` + `SignDeferred`) is `PdfSigner.PrepareEx
 // iText: SignatureUtil.ReadSignatureData(name).VerifySignatureIntegrityAndAuthenticity() + certificate verification
 var options = new SignatureValidationOptions { CheckCertificateChain = true };   // system trust store, or TrustedRoots
 foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-signed.pdf"), options))
-    Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
-                      $"whole document {result.CoversWholeDocument}, disallowed changes {result.HasDisallowedChanges}, " +
-                      $"weak algorithm {result.HasWeakAlgorithm}");
+    Console.WriteLine($"{result.FieldName}: {result.Verdict} ({result.VerdictReason}), integrity {result.IsIntegrityValid}, " +
+                      $"trusted {result.IsCertificateTrusted}, whole document {result.CoversWholeDocument}, " +
+                      $"disallowed changes {result.HasDisallowedChanges}, weak algorithm {result.HasWeakAlgorithm}");
 ```
+
+`Verdict` combines the checks into one result after ETSI EN 319 102-1: `Passed`, `Failed` or `Indeterminate`, with
+the reason in `VerdictReason` – see [Accepting a signature](../guide/signatures.md#accepting-a-signature).
 
 The certificates are checked at the time of validation unless a time-stamp of a trusted authority proves that the
 signature is older; the signing time a signature states is not used. Changes made after signing are listed in

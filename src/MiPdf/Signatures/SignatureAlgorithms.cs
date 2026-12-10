@@ -144,7 +144,7 @@ internal static class SignatureAlgorithms
     public static bool? VerifyPostQuantum(X509Certificate2 signer, string oid, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature)
     {
         if (!IsPostQuantum(SignatureName(oid).Name)) return null;
-        if (PostQuantumUnsupported(oid) is { } reason) throw new CryptographicException(reason);
+        if (PostQuantumUnsupported(oid) is { } reason) throw new SignatureCheckException(SignatureFailure.Unsupported, reason);
 #if NET10_0_OR_GREATER
         // the raw public key (RFC 9881) – the import of certificates and SubjectPublicKeyInfo is still experimental in .NET 10
         if (signer.PublicKey.Oid.Value != oid) throw new CryptographicException("The certificate has no key for this ML-DSA parameter set.");

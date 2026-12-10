@@ -140,7 +140,7 @@ segments; `ImageExtractionOptions.Timeout` and `MaxImages`, 60 seconds and 100,0
 | Certify | `signer.SetCertificationLevel(..)` | `signature.Certificated = true` | `Certification = CertificationLevel.FormFilling` |
 | Lock fields (FieldMDP) | `signer.SetFieldLockDict(new PdfSigFieldLock()..)` | – | `FieldLock = PdfFieldLock.Include("name", "date")` |
 | Doc time-stamp | `signer.Timestamp(tsa, name)` | `PdfSignature.AddTimeStamp` | `PdfSigner.AddDocumentTimestamp(pdf, tsa)` |
-| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing, weak algorithms (`HasWeakAlgorithm`) – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
+| Verify | `SignatureUtil` + `PdfPKCS7.VerifySignatureIntegrityAndAuthenticity()` | `loadedDoc.Form.Fields[..] as PdfLoadedSignatureField` + `ValidateSignature()` | `PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true })`: an overall verdict (`Verdict`: passed, failed or indeterminate, with `VerdictReason`) from integrity, trust of the certificate at a time proven by a trusted time-stamp, revocation, changes after signing, weak algorithms (`HasWeakAlgorithm`) – see [Verifying signatures](guide/signatures.md#verifying-signatures) |
 
 ## PDF/A
 

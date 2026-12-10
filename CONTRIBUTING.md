@@ -18,7 +18,8 @@ Everyone taking part in issues, discussions and pull requests is expected to fol
   [Discussions](https://github.com/Mibuw/miPDFlib/discussions) (*Q&A* and *Ideas*).
 
 There is no guaranteed response time for bugs and feature requests; the project is maintained alongside other
-work. Security reports are answered within the times given in [SECURITY.md](SECURITY.md).
+work – see [SUPPORT.md](SUPPORT.md) for the guideline. Security reports are answered within the times given in
+[SECURITY.md](SECURITY.md).
 
 ## Pull requests
 

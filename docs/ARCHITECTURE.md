@@ -125,7 +125,8 @@ by `ObjectImporter`, together with their structure elements.
   through an `IRevocationSource`, whose HTTP client refuses private networks (`SafeHttp`). The claimed signing time
   is never trusted; only a trusted time-stamp moves the validation time. `ChangeAnalyzer` compares the signed
   revision with every later one and classifies each change as permitted or not (DocMDP, FieldMDP, content that could
-  hide the signed content).
+  hide the signed content). `SignatureVerdictRules` derives the overall verdict of each result from these checks
+  (passed, failed or indeterminate, after ETSI EN 319 102-1).
 
 ## Limits
 

@@ -117,13 +117,17 @@ public sealed class QuantumSafetyTests : IDisposable
         {
             Assert.True(result.IsIntegrityValid, string.Join("; ", result.Errors));
             Assert.Empty(result.Errors);
+            Assert.Equal(SignatureVerdictReason.ChainNotChecked, result.VerdictReason);
         }
         else
         {
             Assert.False(result.IsIntegrityValid);
             // "can only be verified with the .NET 10 build" or "cannot be verified on this platform"
             Assert.Contains(result.Errors, e => e.Contains("ML-DSA-65 signatures can", StringComparison.Ordinal));
+            // not verifiable here is not invalid
+            Assert.Equal(SignatureVerdictReason.AlgorithmNotSupported, result.VerdictReason);
         }
+        Assert.Equal(SignatureVerdict.Indeterminate, result.Verdict);
         using var doc = PdfDocument.Open(signed);
         Assert.Empty(doc.CheckQuantumSafety());
     }

@@ -103,11 +103,16 @@ the CMS container returned by the service. See [Signatures](../guide/signatures.
 ```csharp
 var options = new SignatureValidationOptions { CheckCertificateChain = true };   // system trust store
 foreach (var result in PdfSignatureValidator.Validate(File.ReadAllBytes("contract-lta.pdf"), options))
-    Console.WriteLine($"{result.FieldName}: integrity {result.IsIntegrityValid}, trusted {result.IsCertificateTrusted}, " +
-                      $"level {result.Level}, whole document {result.CoversWholeDocument}, " +
+    Console.WriteLine($"{result.FieldName}: {result.Verdict} ({result.VerdictReason}), integrity {result.IsIntegrityValid}, " +
+                      $"trusted {result.IsCertificateTrusted}, level {result.Level}, whole document {result.CoversWholeDocument}, " +
                       $"time-stamp {result.TimestampTime} (trusted authority: {result.IsTimestampTrusted}), " +
                       $"weak algorithm {result.HasWeakAlgorithm}");
 ```
+
+`Verdict` is the overall result after ETSI EN 319 102-1: `Passed` only if the signature is intact, the chain is
+trusted, no certificate was revoked or had expired and the revocation status is known – here from the validation
+data that B-LT and B-LTA added. `Failed` means the signature is invalid; `Indeterminate` that a check could not be
+completed, and `VerdictReason` says which – see [Accepting a signature](../guide/signatures.md#accepting-a-signature).
 
 With the chain check, the certificates are checked at the time of validation unless a time-stamp of a trusted
 authority proves that the signature is older (`ValidationTime`), and only such time-stamps count for the level. If

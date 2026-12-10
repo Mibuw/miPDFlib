@@ -18,6 +18,13 @@
   content of hidden layers and hidden annotations, content outside the crop box, private data of applications
   (`/PieceInfo`) and thumbnails. The pages look as before; PDF/A and PDF/UA documents stay conforming (PDF/A-4f
   without its embedded files becomes PDF/A-4). Returns the kinds of information removed.
+- **Overall verdict of a signature** (`SignatureValidationResult.Verdict`, `VerdictReason`): `Passed`, `Failed` or
+  `Indeterminate`, following the validation of ETSI EN 319 102-1, with the reason – for example
+  `IntegrityFailure`, `DisallowedChanges`, `CertificateNotTrusted`, `CertificateRevoked`, `RevocationUnknown` or
+  `WeakAlgorithm`. A signature passes only if it is intact, was not changed afterwards in a way it does not permit,
+  its chain leads to a trusted certificate, no certificate was revoked or had expired at the time the signature
+  provably existed, the revocation status is known (from validation data that cover that time, or online) and no
+  weak algorithm is used. `ToString()` starts with the verdict instead of "valid" or "INVALID".
 
 ### Fixed
 
@@ -31,6 +38,8 @@
   the document are removed as well.
 - `RemoveActiveContent(removeEmbeddedFiles: true)` also removes the pop-ups and replies of the file attachment
   annotations it removes: they referred to the annotation and so kept the embedded file in the saved document.
+- Signature validation: a signature whose time-stamp is invalid is checked for changes after signing too
+  (`ChangesAfterSigning`); before, the list stayed empty for it.
 
 ### Project
 
@@ -39,6 +48,7 @@
   list, a table, an image, form fields and attachments (`tests/MiPdf.Conformance`). OpenSSL verifies the signatures of
   the signed ones, from the signed bytes and the signature container that a script independent of miPDFlib takes from
   the file.
+- [SUPPORT.md](SUPPORT.md) says where to get help and what response times to expect.
 
 ## 1.8.3
 

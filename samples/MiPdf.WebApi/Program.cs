@@ -114,12 +114,15 @@ app.MapPost("/validate", async (IFormFile file, CancellationToken aborted) =>
         try
         {
             // the certificate chains are checked against the trust store of the machine; nothing is downloaded for the
-            // certificates of an upload (RevocationMode.Online would fetch revocation data from public addresses only)
+            // certificates of an upload (RevocationMode.Online would fetch revocation data from public addresses only),
+            // so only documents with validation data (PAdES B-LT, B-LTA) can pass
             var options = new SignatureValidationOptions { CheckCertificateChain = true };
             return Results.Ok(PdfSignatureValidator.Validate(pdf, options).Select(r => new
             {
                 r.FieldName,
                 r.SignerName,
+                Verdict = r.Verdict.ToString(),             // Passed, Failed or Indeterminate
+                VerdictReason = r.VerdictReason.ToString(), // why it did not pass, e.g. "RevocationUnknown"
                 r.IsIntegrityValid,
                 r.IsCertificateTrusted,
                 r.ValidationTime,                 // the time the chain was checked at: now, or proven by a trusted time-stamp

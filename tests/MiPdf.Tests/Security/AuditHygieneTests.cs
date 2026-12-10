@@ -53,7 +53,7 @@ public class AuditHygieneTests
 
         var result = new SignatureValidationResult { FieldName = forged, SubFilter = "ETSI.CAdES.detached", Errors = [forged] };
         Assert.Equal(escaped, Assert.Single(result.Errors));
-        Assert.StartsWith(escaped + ": INVALID", result.ToString());
+        Assert.StartsWith(escaped + ": INDETERMINATE", result.ToString());   // not created by the validator
 
         // other text, including letters and symbols outside ASCII, is left as it is
         Assert.Equal("Größe – 10 € (ä)", new PdfException("Größe – 10 € (ä)").Message);

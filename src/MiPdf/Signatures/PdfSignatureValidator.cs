@@ -19,8 +19,35 @@ public sealed class SignatureValidationResult
     /// <summary>True for a document time-stamp (/SubFilter ETSI.RFC3161) rather than a signature.</summary>
     public bool IsDocumentTimestamp => SubFilter == "ETSI.RFC3161";
 
-    /// <summary>The signed bytes are unchanged and the cryptographic signature is valid.</summary>
+    /// <summary>
+    /// The overall result: <see cref="SignatureVerdict.Passed"/> only if every check passed – the signature is intact,
+    /// the document was not changed afterwards in a way the signature does not permit, the certificate chain leads to a
+    /// trusted certificate, no certificate was revoked or had expired, the revocation status is known and no weak
+    /// algorithm is used. <see cref="SignatureVerdict.Failed"/> if the signature is proven invalid,
+    /// <see cref="SignatureVerdict.Indeterminate"/> otherwise; <see cref="VerdictReason"/> says why. It follows the
+    /// validation of ETSI EN 319 102-1 (see the guide for the differences): this is what to check before relying on a
+    /// signature, rather than <see cref="IsIntegrityValid"/> alone.
+    /// </summary>
+    public SignatureVerdict Verdict { get; internal set; }
+
+    /// <summary>Why the signature did not pass (<see cref="Verdict"/>); <see cref="SignatureVerdictReason.None"/> if it passed.</summary>
+    public SignatureVerdictReason VerdictReason { get; internal set; }
+
+    /// <summary>
+    /// The signed bytes are unchanged and the cryptographic signature is valid. Also false if a time-stamp of the
+    /// signature is invalid; <see cref="Verdict"/> does not use such a time-stamp, but does not fail the signature
+    /// because of it (ETSI EN 319 102-1, 5.5.4).
+    /// </summary>
     public bool IsIntegrityValid { get; init; }
+
+    /// <summary>Why the signature itself could not be verified; null if it is intact.</summary>
+    internal SignatureFailure? Failure { get; init; }
+
+    /// <summary>Why the certificate chain is not trusted (<see cref="IsCertificateTrusted"/>); null if it is or was not checked.</summary>
+    internal SignatureVerdictReason? ChainProblem { get; set; }
+
+    /// <summary>The chain check also checked the revocation status (<see cref="SignatureValidationOptions.RevocationMode"/>).</summary>
+    internal bool RevocationChecked { get; set; }
 
     /// <summary>The signature covers the complete file (no later incremental updates).</summary>
     public bool CoversWholeDocument { get; init; }
@@ -203,11 +230,12 @@ public sealed class SignatureValidationResult
     public byte[]? GetUnsignedAttribute(string oid) => Cms == null || IsDocumentTimestamp ? null : CmsUtil.GetUnsignedAttribute(Cms, oid);
 
     /// <summary>
-    /// Returns a one-line summary (field, validity, signer, coverage, time-stamp and errors), for logging; control
-    /// characters from the document are written as <c>\uXXXX</c>.
+    /// Returns a one-line summary (field, verdict and its reason, signer, coverage, time-stamp and errors), for logging;
+    /// control characters from the document are written as <c>\uXXXX</c>.
     /// </summary>
     public override string ToString() => LogText.Escape(
-        $"{FieldName}: {(IsIntegrityValid ? "valid" : "INVALID")}, signer={SignerName}, whole document={CoversWholeDocument}" +
+        $"{FieldName}: {Verdict.ToString().ToUpperInvariant()}{(VerdictReason == SignatureVerdictReason.None ? "" : $" ({VerdictReason})")}" +
+        $", signer={SignerName}, whole document={CoversWholeDocument}" +
         (HasTimestamp ? $", timestamp={TimestampTime:O}" : "") + (Errors.Count > 0 ? " – " + string.Join("; ", Errors) : ""));
 }
 
@@ -311,6 +339,7 @@ public static class PdfSignatureValidator
                     FieldName = field.FullName,
                     SubFilter = sig.GetName(PdfName.SubFilter)?.Value ?? "",
                     Errors = new List<string> { "The signature cannot be evaluated (damaged data): " + ex.Message },
+                    Failure = SignatureFailure.Format,
                 });
             }
         }
@@ -343,6 +372,7 @@ public static class PdfSignatureValidator
             result.IsProtectedByQuantumSafeTimestamp = LaterTimestamps(results, result, options)
                 .Any(r => SignatureAlgorithms.IsPostQuantum(r.SignatureAlgorithm) && !r.HasQuantumVulnerableAlgorithm);
         EvaluateRevocation(dss, dssCerts, results, options);
+        foreach (var result in results) (result.Verdict, result.VerdictReason) = SignatureVerdictRules.Decide(result, options);
         return results;
     }
 
@@ -417,9 +447,8 @@ public static class PdfSignatureValidator
         if (br == null || br.Length != 4 || br.Any(v => v < 0) || br[0] != 0 || br[1] > br[2] || br[2] + br[3] > file.Length)
         {
             errors.Add("Invalid /ByteRange.");
-            return new SignatureValidationResult { FieldName = fieldName, SubFilter = subFilter, Errors = errors, SigningTime = claimed };
+            return new SignatureValidationResult { FieldName = fieldName, SubFilter = subFilter, Errors = errors, SigningTime = claimed, Failure = SignatureFailure.Format };
         }
-        // the signed data are the two ranges; they are hashed in place, without copying them
         // the signed data are the two ranges; they are hashed in place (or read in blocks), without copying them
         byte[] Digest(HashAlgorithmName algorithm)
         {
@@ -429,9 +458,9 @@ public static class PdfSignatureValidator
             return hash.GetHashAndReset();
         }
         // the excluded range must be exactly the /Contents hex string
-        if (sig.GetString(PdfName.Contents) is not { } contentsString || br[2] - br[1] != contentsString.Bytes.Length * 2 + 2
-            || file.ReadByte(br[1]) != '<' || file.ReadByte(br[2] - 1) != '>')
-            errors.Add("The byte range does not exclude exactly the signature contents.");
+        bool byteRangeExact = sig.GetString(PdfName.Contents) is { } contentsString && br[2] - br[1] == contentsString.Bytes.Length * 2 + 2
+            && file.ReadByte(br[1]) == '<' && file.ReadByte(br[2] - 1) == '>';
+        if (!byteRangeExact) errors.Add("The byte range does not exclude exactly the signature contents.");
         bool coversWhole = br[2] + br[3] == file.Length || IsOnlyTrailingWhitespace(file, br[2] + br[3]);
 
         bool integrity = false, quantumVulnerable = false;
@@ -442,11 +471,14 @@ public static class PdfSignatureValidator
         X509Certificate2Collection? timestampCertificates = null;
         DateTimeOffset? signingTime = claimed, timestamp = null;
         var embedded = new List<X509Certificate2>();
+        SignatureFailure? failure = null;
+        bool parsed = false;
         try
         {
             if (subFilter == "ETSI.RFC3161")
             {
                 if (!Rfc3161TimestampToken.TryDecode(contents, out var token, out _)) throw new CryptographicException("Invalid time-stamp token.");
+                parsed = true;
                 digestName = SignatureAlgorithms.DigestName(token.TokenInfo.HashAlgorithmId.Value);
                 var tokenSigner = token.AsSignedCms().SignerInfos.Count > 0 ? token.AsSignedCms().SignerInfos[0] : null;
                 signatureName = tokenSigner == null ? null : SignatureAlgorithms.SignatureName(tokenSigner.SignatureAlgorithm.Value).Name;
@@ -454,9 +486,10 @@ public static class PdfSignatureValidator
                 weak.AddRange(SignatureAlgorithms.Weaknesses("The document time-stamp", "time-stamping authority",
                     tokenSigner == null ? [digestName] : [digestName, .. SignatureAlgorithms.Digests(tokenSigner)], key));
                 quantumVulnerable = SignatureAlgorithms.IsQuantumVulnerable(signatureName);
-                if (SignatureAlgorithms.PostQuantumUnsupported(tokenSigner?.SignatureAlgorithm.Value) is { } reason) throw new CryptographicException(reason);
+                if (SignatureAlgorithms.PostQuantumUnsupported(tokenSigner?.SignatureAlgorithm.Value) is { } reason)
+                    throw new SignatureCheckException(SignatureFailure.Unsupported, reason);
                 var hashAlgorithm = CmsVerifier.DigestName(token.TokenInfo.HashAlgorithmId.Value)
-                    ?? throw new CryptographicException($"Unsupported digest algorithm {token.TokenInfo.HashAlgorithmId.Value}.");
+                    ?? throw new SignatureCheckException(SignatureFailure.Unsupported, $"Unsupported digest algorithm {token.TokenInfo.HashAlgorithmId.Value}.");
                 integrity = token.VerifySignatureForHash(Digest(hashAlgorithm), token.TokenInfo.HashAlgorithmId, out signer);
                 embedded.AddRange(token.AsSignedCms().Certificates);
                 timestamp = token.TokenInfo.Timestamp;
@@ -466,6 +499,7 @@ public static class PdfSignatureValidator
             {
                 var cms = new SignedCms();
                 cms.Decode(contents);
+                parsed = true;
                 var signerInfo = cms.SignerInfos[0];
                 signer = signerInfo.Certificate;
                 embedded.AddRange(cms.Certificates);
@@ -479,6 +513,7 @@ public static class PdfSignatureValidator
                 {
                     // the SHA-1 digest of the document is the signed content
                     if (!cms.ContentInfo.Content.AsSpan().SequenceEqual(Digest(HashAlgorithmName.SHA1))) errors.Add("Document digest mismatch.");
+                    if (signer == null) throw new SignatureCheckException(SignatureFailure.NoSignerCertificate, "The signer certificate is not included.");
                     signerInfo.CheckSignature(verifySignatureOnly: true);
                 }
                 else CmsVerifier.Verify(cms, contents, Digest); // message digest and signature value
@@ -522,7 +557,11 @@ public static class PdfSignatureValidator
         {
             integrity = false;
             errors.Add("Signature verification failed: " + ex.Message);
+            failure = ex is SignatureCheckException check ? check.Failure : parsed ? SignatureFailure.Integrity : SignatureFailure.Format;
         }
+        // problems of a signature time-stamp are not failures of the signature: it is only not used as proof of time
+        if (!byteRangeExact) failure = SignatureFailure.Format;
+        else if (!integrity) failure ??= SignatureFailure.Integrity;
 
         return new SignatureValidationResult
         {
@@ -550,6 +589,7 @@ public static class PdfSignatureValidator
             Cms = contents,
             Certificates = embedded,
             SignatureDictionary = sig,
+            Failure = failure,
         };
     }
 
@@ -559,9 +599,10 @@ public static class PdfSignatureValidator
     /// </summary>
     private static void AnalyzeChanges(List<SignatureValidationResult> results, PdfFileData file, string? password, X509Certificate2? certificate)
     {
-        var certification = results.FirstOrDefault(r => r.CertificationLevel != null && r.IsIntegrityValid)?.CertificationLevel;
+        // signatures that are intact themselves, also if a time-stamp of theirs is invalid
+        var certification = results.FirstOrDefault(r => r.CertificationLevel != null && r.Failure == null)?.CertificationLevel;
         PdfDocument? saved = null;
-        foreach (var result in results.Where(r => r.IsIntegrityValid && !r.CoversWholeDocument))
+        foreach (var result in results.Where(r => r.Failure == null && !r.CoversWholeDocument))
         {
             try
             {
@@ -634,11 +675,11 @@ public static class PdfSignatureValidator
             var errors = new List<string>();
             var proven = LaterTimestamps(results, result, options).Select(r => r.TimestampTime).Min();
             var time = proven ?? now;
+            SignatureVerdictReason? problem;
             if (result.IsDocumentTimestamp)
             {
-                bool trusted = CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: true, proven != null, "Time-stamp authority", errors);
-                result.SetTrusted(trusted);
-                result.IsTimestampTrusted = trusted;
+                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: true, proven != null, "Time-stamp authority", errors);
+                result.IsTimestampTrusted = problem == null;
             }
             else
             {
@@ -646,7 +687,7 @@ public static class PdfSignatureValidator
                 {
                     var tokenCertificates = result.TimestampCertificates?.Cast<X509Certificate2>() ?? Enumerable.Empty<X509Certificate2>();
                     bool authorityTrusted = CheckChain(authority, tokenCertificates.Concat(dssCerts), options, time, timeStamping: true, proven != null,
-                        "Signature time-stamp authority", errors);
+                        "Signature time-stamp authority", errors) == null;
                     result.IsTimestampTrusted = authorityTrusted;
                     if (!authorityTrusted)
                         errors.Add("The signature time-stamp is not from a trusted time-stamping authority, so it does not prove when the signature was made.");
@@ -656,9 +697,12 @@ public static class PdfSignatureValidator
                         proven = stamped;
                     }
                 }
-                result.SetTrusted(CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: false, proven != null,
-                    "Certificate chain", errors));
+                problem = CheckChain(signer, result.Certificates.Concat(dssCerts), options, time, timeStamping: false, proven != null,
+                    "Certificate chain", errors);
             }
+            result.SetTrusted(problem == null);
+            result.ChainProblem = problem;
+            result.RevocationChecked = problem == null && options.RevocationMode != X509RevocationMode.NoCheck;
             result.ValidationTime = time;
             result.AddErrors(errors);
         }
@@ -668,9 +712,10 @@ public static class PdfSignatureValidator
     /// Builds the chain of <paramref name="certificate"/> at <paramref name="time"/> from the certificates of the
     /// document and the trust anchors. The operating system downloads nothing (the URLs in the certificates of a
     /// document are untrusted); with <see cref="X509RevocationMode.Online"/>, missing issuers and the revocation status
-    /// are fetched through <see cref="SignatureValidationOptions.RevocationSource"/>.
+    /// are fetched through <see cref="SignatureValidationOptions.RevocationSource"/>. Returns null if the chain is
+    /// trusted, otherwise why not.
     /// </summary>
-    private static bool CheckChain(X509Certificate2 certificate, IEnumerable<X509Certificate2> extra, SignatureValidationOptions options,
+    private static SignatureVerdictReason? CheckChain(X509Certificate2 certificate, IEnumerable<X509Certificate2> extra, SignatureValidationOptions options,
         DateTimeOffset time, bool timeStamping, bool proven, string what, List<string> errors)
     {
         bool online = options.RevocationMode == X509RevocationMode.Online;
@@ -711,9 +756,9 @@ public static class PdfSignatureValidator
                 errors.Add($"{what}: " + string.Join(", ", chain.ChainStatus.Select(s => s.StatusInformation.Trim())));
                 if (!proven && chain.ChainStatus.Any(s => s.Status == X509ChainStatusFlags.NotTimeValid))
                     errors.Add($"{what}: the certificates were checked at the time of validation, because no trusted time-stamp proves that the signature is older.");
-                return false;
+                return ChainProblem(chain, certificate, time, options.TrustedRoots);
             }
-            return !online || CheckRevocationOnline(chain, source, options, time, what, errors);
+            return online ? CheckRevocationOnline(chain, source, options, time, what, errors) : null;
         }
         finally
         {
@@ -722,10 +767,44 @@ public static class PdfSignatureValidator
     }
 
     /// <summary>
-    /// The revocation status of a chain at <paramref name="time"/>, from OCSP responses (or else CRLs) fetched through
-    /// <paramref name="source"/>; false (with an error) if a certificate is revoked or its status is unknown.
+    /// Why a chain that could not be built is not trusted, from the status of its certificates up to a trust anchor
+    /// (ETSI EN 319 102-1, 5.2.6: no chain found, revoked, out of the validity period, other failures).
     /// </summary>
-    private static bool CheckRevocationOnline(X509Chain chain, IRevocationSource source, SignatureValidationOptions options, DateTimeOffset time,
+    private static SignatureVerdictReason ChainProblem(X509Chain chain, X509Certificate2 certificate, DateTimeOffset time, X509Certificate2Collection anchors)
+    {
+        const X509ChainStatusFlags untrusted = X509ChainStatusFlags.UntrustedRoot | X509ChainStatusFlags.PartialChain | X509ChainStatusFlags.ExplicitDistrust;
+        const X509ChainStatusFlags outOfTime = X509ChainStatusFlags.NotTimeValid | X509ChainStatusFlags.NotTimeNested;
+        const X509ChainStatusFlags revocation = X509ChainStatusFlags.Revoked | X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation;
+        var flags = X509ChainStatusFlags.NoError;
+        bool anchored = false;
+        foreach (var element in chain.ChainElements)
+        {
+            foreach (var status in element.ChainElementStatus) flags |= status.Status;
+            if (anchors.Cast<X509Certificate2>().Any(anchor => anchor.RawData.AsSpan().SequenceEqual(element.Certificate.RawData)))
+            {
+                anchored = true;
+                break;
+            }
+        }
+        // above a trust anchor that is not self-signed the chain may be missing or untrusted: that does not count
+        if (anchored) flags &= ~(X509ChainStatusFlags.UntrustedRoot | X509ChainStatusFlags.PartialChain);
+        else foreach (var status in chain.ChainStatus) flags |= status.Status;
+
+        if ((flags & untrusted) != 0) return SignatureVerdictReason.CertificateNotTrusted;
+        if ((flags & ~(outOfTime | revocation)) != 0) return SignatureVerdictReason.CertificateChainInvalid;
+        if ((flags & X509ChainStatusFlags.Revoked) != 0) return SignatureVerdictReason.CertificateRevoked;
+        if ((flags & outOfTime) != 0)
+            return certificate.NotBefore.ToUniversalTime() > time.UtcDateTime ? SignatureVerdictReason.CertificateNotYetValid : SignatureVerdictReason.CertificateExpired;
+        if ((flags & revocation) != 0) return SignatureVerdictReason.RevocationUnknown;
+        return SignatureVerdictReason.CertificateChainInvalid;
+    }
+
+    /// <summary>
+    /// The revocation status of a chain at <paramref name="time"/>, from OCSP responses (or else CRLs) fetched through
+    /// <paramref name="source"/>; null if it is good, otherwise (with an error) whether a certificate is revoked or its
+    /// status is unknown.
+    /// </summary>
+    private static SignatureVerdictReason? CheckRevocationOnline(X509Chain chain, IRevocationSource source, SignatureValidationOptions options, DateTimeOffset time,
         string what, List<string> errors)
     {
         var certificates = chain.ChainElements.Select(e => e.Certificate).ToList();
@@ -744,12 +823,12 @@ public static class PdfSignatureValidator
                     if (EmbeddedRevocation.ParseCrl(der) is { } crl) crls.Add(crl);
         }
         var (status, details) = EmbeddedRevocation.Evaluate(certificates[0], certificates, anchors, ocsps, crls, time);
-        if (status == RevocationStatus.Good) return true;
+        if (status == RevocationStatus.Good) return null;
         errors.Add(status == RevocationStatus.Revoked
             ? $"{what}: revoked: " + string.Join(", ", details.Where(d => d.Status == RevocationStatus.Revoked).Select(d => $"{d.Certificate.Subject} ({d.RevocationTime:u})"))
             : $"{what}: the revocation status is unknown (no OCSP response or CRL could be obtained and verified): "
               + string.Join(", ", details.Where(d => d.Status == RevocationStatus.Unknown).Select(d => d.Certificate.Subject)));
-        return false;
+        return status == RevocationStatus.Revoked ? SignatureVerdictReason.CertificateRevoked : SignatureVerdictReason.RevocationUnknown;
     }
 
     /// <summary>The result of a request of a revocation source, or null if it failed (unreachable, refused, malformed).</summary>
