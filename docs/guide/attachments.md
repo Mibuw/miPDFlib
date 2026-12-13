@@ -62,6 +62,17 @@ Reading: `FacturX.GetInvoiceXml(doc)` and `FacturX.GetProfile(doc)` (also finds 
 Creating the CII XML itself (invoice content) is up to the application. The PDF/A-3b output is validated with
 veraPDF; check the XML with a ZUGFeRD/XRechnung validator (e.g. Mustang, KoSIT validator).
 
+### Blazor WebAssembly
+
+Use `pdf.ToArray()` and `PdfDocument.Open(byte[])` to save and reopen PDFs in browser memory. For a hybrid
+invoice, load fonts with `PdfTrueTypeFont.FromBytes` and pass the CII XML bytes directly to `FacturX.Attach`.
+No JavaScript interop or extra configuration is required.
+
+New file identifiers use 16 random bytes. Embedded files and file attachment annotations keep their MD5
+checksums. In the browser miPDFlib computes them in managed code following [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321).
+Other platforms use .NET's MD5 implementation. Encryption and digital signatures still depend on platform
+cryptography support.
+
 ### Does the visible invoice match the XML?
 
 ```csharp

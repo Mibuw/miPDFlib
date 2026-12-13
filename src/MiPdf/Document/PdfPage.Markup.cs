@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using MiPdf.Fonts;
 using MiPdf.Graphics;
 using MiPdf.Objects;
@@ -267,7 +266,7 @@ public sealed partial class PdfPage
         var parameters = new PdfDictionary();
         parameters.Set(PdfName.Get("Size"), data.Length);
         parameters[PdfName.Get("ModDate")] = new PdfString(PdfDate.Format(DateTimeOffset.Now));
-        parameters[PdfName.Get("CheckSum")] = new PdfString(MD5.HashData(data), hex: true);
+        parameters[PdfName.Get("CheckSum")] = new PdfString(EmbeddedFileMd5.Compute(data), hex: true);
         stream[PdfName.Get("Params")] = parameters;
         var streamRef = Document.AddObject(stream);
         var spec = new PdfDictionary(PdfName.Get("Filespec"));

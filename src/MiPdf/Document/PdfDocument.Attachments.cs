@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using MiPdf.Objects;
 
 namespace MiPdf;
@@ -167,7 +166,7 @@ public sealed partial class PdfDocument
         var date = new PdfString(PdfDate.Format(modificationDate ?? DateTimeOffset.Now));
         parameters[PdfName.Get("ModDate")] = date;
         parameters[PdfName.Get("CreationDate")] = date.Clone();
-        parameters[PdfName.Get("CheckSum")] = new PdfString(MD5.HashData(data), hex: true);
+        parameters[PdfName.Get("CheckSum")] = new PdfString(EmbeddedFileMd5.Compute(data), hex: true);
         stream[PdfName.Get("Params")] = parameters;
         var streamRef = AddObject(stream);
 

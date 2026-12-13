@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Blazor WebAssembly:** Saving a PDF, embedding a file (including a Factur-X invoice) and adding a file
+  attachment annotation no longer fail when .NET's MD5 implementation is unavailable in the browser.
+  New file identifiers use 16 random bytes. Embedded files keep their MD5 checksums.
+
 ## 1.9.0
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.0. It adds the redaction

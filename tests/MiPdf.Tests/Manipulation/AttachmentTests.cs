@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using MiPdf.Fonts;
 using MiPdf.Invoicing;
@@ -10,6 +11,38 @@ public class AttachmentTests
 {
     private const string Cii = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rsm:CrossIndustryInvoice " +
         "xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\"><rsm:ExchangedDocument/></rsm:CrossIndustryInvoice>";
+
+    [Fact]
+    public void ManagedChecksumsMatchDotNetAtBlockAndPaddingBoundaries()
+    {
+        var random = new Random(1321);
+        foreach (int length in new[] { 0, 1, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129, 1_000_000 })
+        {
+            var data = new byte[length];
+            random.NextBytes(data);
+            Assert.Equal(MD5.HashData(data), EmbeddedFileMd5.ComputeManaged(data));
+        }
+    }
+
+    [Fact]
+    public void InvoiceAndAnnotationChecksumsCoverTheOriginalBytes()
+    {
+        using var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var xml = Encoding.UTF8.GetBytes(Cii);
+        byte[] binary = [0, 128, 255, 0];
+        FacturX.Attach(doc, xml, FacturXProfile.EN16931);
+        page.AddFileAttachmentAnnotation(10, 30, "test.bin", binary);
+
+        using var reopened = PdfDocument.Open(doc.ToArray());
+        Assert.Equal(xml, FacturX.GetInvoiceXml(reopened));
+        Assert.Equal(MD5.HashData(xml), Checksum(reopened.GetAttachment("factur-x.xml")!.FileSpec));
+        var annotation = Assert.Single(reopened.GetPage(1).Annotations);
+        Assert.Equal(MD5.HashData(binary), Checksum(annotation.Dictionary.GetDictionary(PdfName.Get("FS"))!));
+
+        static byte[] Checksum(PdfDictionary spec) => spec.GetDictionary(PdfName.Get("EF"))!.GetStream(PdfName.F)!
+            .GetDictionary(PdfName.Get("Params"))!.GetString(PdfName.Get("CheckSum"))!.Bytes;
+    }
 
     [Fact]
     public void AddReadAndRemoveAttachments()
