@@ -103,7 +103,7 @@ Sample ASP.NET Core web API with Dockerfile: [samples/MiPdf.WebApi](https://gith
 - [Security](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/security.md): passwords, permissions, AES/RC4 encryption
 - [Signatures](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/signatures.md): PAdES signing, HSM/external signers, time-stamps, verification
 - [Accessibility / PDF/UA](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/accessibility.md): tagged PDF, PDF/UA, checker
-- [Attachments and e-invoices](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/attachments.md): embedded files, ZUGFeRD / Factur-X
+- [Attachments and e-invoices](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/attachments.md): embedded files, ZUGFeRD / Factur-X, [Blazor WebAssembly](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/attachments.md#blazor-webassembly)
 - [Barcodes](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/barcodes.md): QR, EPC payment codes, Data Matrix, PDF417, Code 128, EAN
 - [Rendering](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/rendering.md): pages to PNG or pixels (package miPDFlib.Rendering)
 - [PostScript and EPS](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/postscript.md): PostScript to PDF, EPS graphics (package miPDFlib.PostScript)

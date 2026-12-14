@@ -36,6 +36,26 @@ public class DocumentRoundTripTests
         Assert.Contains("page 2", Encoding.ASCII.GetString(doc.GetPage(2).GetContentBytes()));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResavingPreservesOnlyThePermanentFileIdentifier(bool incremental)
+    {
+        using var original = CreateSample();
+        using var doc = PdfDocument.Open(original.ToArray());
+        var ids = doc.Trailer.GetArray(PdfName.ID)!;
+        var first = ids.GetString(0)!.Bytes;
+        Assert.Equal(16, first.Length);
+        Assert.Equal(first, ids.GetString(1)!.Bytes);
+
+        doc.Info.Title = "Revised";
+        using var revised = PdfDocument.Open(doc.ToArray(new PdfSaveOptions { Incremental = incremental }));
+        var updated = revised.Trailer.GetArray(PdfName.ID)!;
+        Assert.Equal(first, updated.GetString(0)!.Bytes);
+        Assert.Equal(16, updated.GetString(1)!.Bytes.Length);
+        Assert.NotEqual(first, updated.GetString(1)!.Bytes);
+    }
+
     [Fact]
     public void ObjectStreamsProduceSmallerFiles()
     {

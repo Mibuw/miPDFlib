@@ -212,8 +212,7 @@ internal sealed class PdfFileWriter
 
     private static PdfArray BuildId(PdfDictionary source)
     {
-        var seed = Encoding.UTF8.GetBytes($"{DateTime.UtcNow.Ticks}-{Guid.NewGuid()}");
-        var fresh = new PdfString(MD5.HashData(seed), hex: true);
+        var fresh = new PdfString(RandomNumberGenerator.GetBytes(16), hex: true);
         if (source.GetArray(PdfName.ID) is { Count: >= 1 } existing && existing.Get(0) is PdfString first)
             return new PdfArray(first, fresh);
         return new PdfArray(fresh, fresh);
