@@ -49,15 +49,111 @@ public class FacturXConsistencyTests
 
     internal static byte[] Xml(string guideline = "urn:cen.eu:en16931:2017") => Encoding.UTF8.GetBytes(En16931.Replace("{0}", guideline));
 
+    /// <summary>
+    /// The invoice with payment data: Leitweg-ID (BT-10), payment reference (BT-83), BIC (BT-86), the buyer's account
+    /// for a direct debit (BT-91) and a due date 14 days after the issue date (BT-9).
+    /// </summary>
+    private static byte[] PaymentXml() => Encoding.UTF8.GetBytes(En16931.Replace("{0}", "urn:cen.eu:en16931:2017")
+        .Replace("<ram:ApplicableHeaderTradeAgreement>",
+            "<ram:ApplicableHeaderTradeAgreement><ram:BuyerReference>04011000-12345-34</ram:BuyerReference>")
+        .Replace("<ram:InvoiceCurrencyCode>", "<ram:PaymentReference>RE 2026-0042 KD 4711</ram:PaymentReference><ram:InvoiceCurrencyCode>")
+        .Replace("<ram:TypeCode>58</ram:TypeCode>",
+            "<ram:TypeCode>59</ram:TypeCode><ram:PayerPartyDebtorFinancialAccount><ram:IBANID>DE75512108001245126199</ram:IBANID></ram:PayerPartyDebtorFinancialAccount>")
+        .Replace("</ram:PayeePartyCreditorFinancialAccount>",
+            "</ram:PayeePartyCreditorFinancialAccount><ram:PayeeSpecifiedCreditorFinancialInstitution><ram:BICID>COBADEFFXXX</ram:BICID></ram:PayeeSpecifiedCreditorFinancialInstitution>")
+        .Replace("<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+            "<ram:SpecifiedTradePaymentTerms><ram:DueDateDateTime><udt:DateTimeString format=\"102\">20261116</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms><ram:SpecifiedTradeSettlementHeaderMonetarySummation>"));
+
+    private static readonly string[] GermanInvoice =
+    {
+        "Example Seller GmbH - USt-IdNr. DE 123 456 789",
+        "Example Buyer AG",
+        "Rechnung Nr. 2026-0042 vom 02.11.2026",
+        "Netto 1.000,00 EUR",
+        "USt 19 % 190,00 EUR",
+        "Gesamtbetrag 1.190,00 EUR",
+    };
+
     /// <summary>A visible invoice with the given lines, the XML embedded, saved and reopened.</summary>
-    private static PdfDocument Invoice(params string[] lines)
+    private static PdfDocument Invoice(params string[] lines) => Invoice(Xml(), lines);
+
+    private static PdfDocument Invoice(byte[] xml, params string[] lines)
     {
         var doc = PdfDocument.Create();
         using (var canvas = doc.AddPage().GetCanvas())
             for (int i = 0; i < lines.Length; i++)
                 canvas.DrawText(lines[i], PdfStandardFont.Helvetica, 10, 72, 760 - i * 16);
-        FacturX.Attach(doc, Xml(), FacturXProfile.EN16931);
+        FacturX.Attach(doc, xml, FacturXProfile.EN16931);
         return PdfDocument.Open(doc.ToArray());
+    }
+
+    [Fact]
+    public void PaymentDataOfADirectDebitAreFound()
+    {
+        // the buyer's IBAN is masked, as on most direct debit invoices, and not checked
+        var doc = Invoice(PaymentXml(), [.. GermanInvoice,
+            "Leitweg-ID: 04011000-12345-34",
+            "Der Betrag wird innerhalb von 14 Tagen von Ihrem Konto DE75 **** **** **** 6199 eingezogen.",
+            "Verwendungszweck: RE 2026-0042 KD 4711",
+            "Unser Konto: IBAN DE02 1203 0000 0000 2020 51, BIC COBADEFF"]);
+        Assert.Empty(FacturX.CheckConsistency(doc));
+    }
+
+    [Fact]
+    public void DifferingPaymentDataAreReported()
+    {
+        var doc = Invoice(PaymentXml(), [.. GermanInvoice,
+            "Zahlbar innerhalb von 30 Tagen.",
+            "Verwendungszweck: RE 2026-0042 KD 4712",
+            "IBAN DE02 1203 0000 0000 2020 51, BIC DEUTDEFF"]);
+        Assert.Equal(new[] { "BT-9", "BT-10", "BT-83", "BT-86" }, FacturX.CheckConsistency(doc).Select(f => f.BusinessTerm));
+    }
+
+    [Theory]
+    [InlineData("Fällig am 16.11.2026")]
+    [InlineData("Payable by November 16, 2026")]
+    [InlineData("14 Tage netto")]
+    [InlineData("zahlbar binnen 14 Tg. ohne Abzug")]
+    [InlineData("Net 14 days")]
+    [InlineData("Paiement à 14 jours")]
+    public void TheDueDateIsFoundAsADateOrATermInDays(string line)
+    {
+        var findings = FacturX.CheckConsistency(Invoice(PaymentXml(), [.. GermanInvoice, line]));
+        Assert.DoesNotContain(findings, f => f.BusinessTerm == "BT-9");
+        Assert.Contains(FacturX.CheckConsistency(Invoice(PaymentXml(), [.. GermanInvoice, "114 Tage"])), f => f.BusinessTerm == "BT-9");
+    }
+
+    [Fact]
+    public void TheVatIdentifierOrTheTaxNumberIsEnough()
+    {
+        string[] withoutTaxIds = [.. GermanInvoice.Skip(1), "Example Seller GmbH"];
+        Assert.DoesNotContain(FacturX.CheckConsistency(Invoice([.. withoutTaxIds, "Steuernummer 201/113/40209"])),
+            f => f.BusinessTerm is "BT-31" or "BT-32");
+        Assert.Equal(new[] { "BT-31", "BT-32" }, FacturX.CheckConsistency(Invoice(withoutTaxIds))
+            .Select(f => f.BusinessTerm).Where(t => t is "BT-31" or "BT-32"));
+    }
+
+    [Theory]
+    // Factur-X and ZUGFeRD 2.1 and later, as an element and as an attribute
+    [InlineData(FacturX.NamespaceUri, "<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>", FacturXProfile.EN16931)]
+    [InlineData(FacturX.NamespaceUri, "<fx:ConformanceLevel>basic wl</fx:ConformanceLevel>", FacturXProfile.BasicWL)]
+    [InlineData(FacturX.NamespaceUri, "", FacturXProfile.XRechnung, "fx:ConformanceLevel=\"XRECHNUNG\"")]
+    [InlineData("urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0#", "<fx:ConformanceLevel>EN16931</fx:ConformanceLevel>", FacturXProfile.EN16931)]
+    [InlineData("urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#", "<fx:ConformanceLevel>COMFORT</fx:ConformanceLevel>", FacturXProfile.EN16931)]
+    [InlineData("urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#", "", FacturXProfile.Extended, "fx:ConformanceLevel=\"EXTENDED\"")]
+    [InlineData("urn:example:other#", "<fx:ConformanceLevel>EN 16931</fx:ConformanceLevel>", null)]
+    [InlineData(FacturX.NamespaceUri, "<fx:ConformanceLevel>PREMIUM</fx:ConformanceLevel>", null)]
+    public void TheProfileIsReadFromTheMetadataOfEveryZugferdVersion(string ns, string element, FacturXProfile? expected, string attribute = "")
+    {
+        var doc = PdfDocument.Create();
+        doc.AddPage();
+        doc.SetXmpMetadata(Encoding.UTF8.GetBytes(
+            "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+            $"<rdf:Description rdf:about=\"\" xmlns:fx=\"{ns}\" {attribute}><fx:DocumentType>INVOICE</fx:DocumentType>{element}</rdf:Description>" +
+            "</rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>"));
+        using var reopened = PdfDocument.Open(doc.ToArray());
+        Assert.Equal(expected, FacturX.GetProfile(reopened));
     }
 
     [Fact]

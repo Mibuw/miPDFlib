@@ -172,16 +172,17 @@ instead of a hybrid PDF – check the recipient's requirements.
 
 ```csharp
 using var doc = PdfDocument.Open("incoming.pdf");
-byte[]? xml = FacturX.GetInvoiceXml(doc);          // also finds zugferd-invoice.xml (ZUGFeRD 2.0)
-FacturXProfile? profile = FacturX.GetProfile(doc);
+byte[]? xml = FacturX.GetInvoiceXml(doc);          // also the XML of ZUGFeRD 2.0 and 1.0
+FacturXProfile? profile = FacturX.GetProfile(doc);  // from the XMP metadata, every ZUGFeRD version
 
-// does the visible invoice show the same invoice number, date, IBAN and totals as the XML?
+// does the visible invoice show the same invoice number, dates, IBAN, payment reference and totals as the XML?
 foreach (var finding in FacturX.CheckConsistency(doc))
     Console.WriteLine(finding);
 ```
 
 The XML is the legally binding part of the invoice. `CheckConsistency` reports values of the XML that do not appear
-in the visible PDF – a different IBAN in the PDF, for example, is a reason to look closer before paying.
+in the visible PDF – a different IBAN or payment reference in the PDF, for example, is a reason to look closer
+before paying.
 
 ## 5. Signing the invoice (optional)
 

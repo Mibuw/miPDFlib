@@ -1,12 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.9.1
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.1. A maintenance release:
+miPDFlib works in Blazor WebAssembly, and the checks of incoming e-invoices are more precise – `CheckConsistency`
+compares more values of the XML with the visible invoice and no longer reports the masked account of a direct debit,
+and `GetProfile` reads the profile of every ZUGFeRD version. The public API is the same as in 1.9.0.
 
 ### Fixed
 
 - **Blazor WebAssembly:** Saving a PDF, embedding a file (including a Factur-X invoice) and adding a file
   attachment annotation no longer fail when .NET's MD5 implementation is unavailable in the browser.
-  New file identifiers use 16 random bytes. Embedded files keep their MD5 checksums.
+  New file identifiers use 16 random bytes. Embedded files keep their MD5 checksums. Contributed by @ipax77 (#26).
+- **E-invoices – direct debit:** `FacturX.CheckConsistency` compared every IBAN of the XML with the visible invoice,
+  also the buyer's account debited by direct debit (BT-91), and reported it as the payment account (BT-84) when the
+  invoice showed it masked, as most do ("DE75 **** **** **** 6199"). Only the payee's account is checked now.
+- **E-invoices – VAT identifier or tax number:** `CheckConsistency` reported the seller VAT identifier (BT-31) of an
+  invoice that states the tax number instead, as German invoices may (§ 14 (4) UStG). Of the VAT identifier and the
+  tax number (BT-32) one is enough now; both are reported if neither appears.
+- **E-invoices – profile of older ZUGFeRD versions:** `FacturX.GetProfile` returned null for ZUGFeRD 1.0 and 2.0
+  invoices, whose XMP metadata use their own namespaces, and for metadata that state the conformance level as an
+  attribute (`fx:ConformanceLevel="EN 16931"`) – both valid XMP. It reads all of them now, ignores case and spaces in
+  the level ("EN16931") and gives `EN16931` for the ZUGFeRD 1.0 level COMFORT.
+
+### Changed
+
+- **E-invoices – more values compared:** `CheckConsistency` also looks for the payment due date (BT-9; found as a
+  date or as a term in days from the issue date, "zahlbar innerhalb von 14 Tagen", "net 14 days"), the buyer
+  reference (BT-10, the Leitweg-ID of an XRechnung), the payment reference (BT-83) and the BIC of the payee (BT-86,
+  with or without the branch code XXX); like the IBAN, the payment reference is a value a payment is made with.
+  Invoices whose XML has these values but whose PDF does not show them get new findings.
 
 ## 1.9.0
 

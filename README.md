@@ -35,7 +35,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.9.0** (stable) – all planned feature areas are implemented and tested (1104 unit tests, real-world
+> Status: **1.9.1** (stable) – all planned feature areas are implemented and tested (1121 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.9
@@ -49,6 +49,9 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
   its certificate was revoked or had expired fails.
 - **Signing keeps every PDF/A level conforming** – invisible signatures and document time-stamps in PDF/A-1 too;
   signing or redacting a PDF/A, PDF/UA or PDF/X document with text in a font that is not embedded throws.
+- **Blazor WebAssembly and incoming e-invoices** (1.9.1) – saving and attachments work in the browser;
+  `CheckConsistency` also compares the due date, the Leitweg-ID, the payment reference and the BIC with the visible
+  invoice, and `GetProfile` reads the profile of every ZUGFeRD version.
 
 ### New in 1.8
 

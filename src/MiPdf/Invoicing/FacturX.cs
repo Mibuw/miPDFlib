@@ -1,4 +1,3 @@
-using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using MiPdf.PdfA;
@@ -97,20 +96,52 @@ public static partial class FacturX
         return null;
     }
 
-    /// <summary>Returns the profile declared in the XMP metadata (fx:ConformanceLevel), or null.</summary>
+    /// <summary>
+    /// Returns the profile declared in the XMP metadata (fx:ConformanceLevel), or null. Besides the namespace of
+    /// Factur-X and ZUGFeRD 2.1 and later, the ones of ZUGFeRD 2.0 and 1.0 are read (the 1.0 level COMFORT gives
+    /// <see cref="FacturXProfile.EN16931"/>), as an element or as an attribute. The profile the XML itself declares is
+    /// <c>DetectProfile(GetInvoiceXml(document))</c>.
+    /// </summary>
     public static FacturXProfile? GetProfile(PdfDocument document)
     {
+        ArgumentNullException.ThrowIfNull(document);
         if (document.GetXmpMetadata() is not { } xmp) return null;
-        var text = Encoding.UTF8.GetString(xmp);
-        int start = text.IndexOf(":ConformanceLevel>", StringComparison.Ordinal);
-        if (start < 0 || !text.Contains(NamespaceUri, StringComparison.Ordinal)) return null;
-        int end = text.IndexOf('<', start);
-        if (end < 0) return null;
-        string level = text[(start + 18)..end].Trim();
-        foreach (var profile in Enum.GetValues<FacturXProfile>())
-            if (ConformanceLevel(profile) == level) return profile;
+        XDocument metadata;
+        try
+        {
+            metadata = IO.XmlInput.LoadXDocument(xmp);
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+        foreach (var element in metadata.Descendants())
+        {
+            if (IsConformanceLevel(element.Name) && ProfileFromLevel(element.Value) is { } profile) return profile;
+            foreach (var attribute in element.Attributes())
+                if (IsConformanceLevel(attribute.Name) && ProfileFromLevel(attribute.Value) is { } declared) return declared;
+        }
         return null;
     }
+
+    /// <summary>XMP namespaces of the invoice data: Factur-X (also ZUGFeRD 2.1 and later), ZUGFeRD 2.0 and ZUGFeRD 1.0.</summary>
+    private static readonly string[] XmpNamespaces =
+        { NamespaceUri, "urn:zugferd:pdfa:CrossIndustryDocument:invoice:2p0#", "urn:ferd:pdfa:CrossIndustryDocument:invoice:1p0#" };
+
+    private static bool IsConformanceLevel(XName name) => name.LocalName == "ConformanceLevel" && XmpNamespaces.Contains(name.NamespaceName);
+
+    /// <summary>Maps an fx:ConformanceLevel to a profile, ignoring case, spaces, hyphens and underscores ("BASIC WL", "EN16931").</summary>
+    private static FacturXProfile? ProfileFromLevel(string level) =>
+        new string(level.Where(c => !char.IsWhiteSpace(c) && c != '-' && c != '_').ToArray()).ToUpperInvariant() switch
+        {
+            "MINIMUM" => FacturXProfile.Minimum,
+            "BASICWL" => FacturXProfile.BasicWL,
+            "BASIC" => FacturXProfile.Basic,
+            "EN16931" or "COMFORT" => FacturXProfile.EN16931,
+            "EXTENDED" => FacturXProfile.Extended,
+            "XRECHNUNG" => FacturXProfile.XRechnung,
+            _ => null,
+        };
 
     /// <summary>
     /// Determines the profile from the guideline ID (BT-24) of a CII invoice, for example

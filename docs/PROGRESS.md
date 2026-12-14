@@ -92,8 +92,9 @@ Last update: 2026-12-10
 | 83 Signing PDF/A documents | ✅ done (1096 tests, 1086 of them also on .NET 8; measured with veraPDF: every PDF/A level from 1a to 4f, also with PDF/UA, signed invisibly with RSA, ECDSA P-256 and Brainpool P-384, visibly, twice and as a B-LTA seal with content time-stamp – invisible signatures and document time-stamps in PDF/A-1 now get an empty appearance of size 0×0 (rule 6.9-2), `CheckPdfA` reports a form field without appearance in PDF/A-1; a visible signature (`PdfSignatureAppearance.Font`) or a redaction overlay text (`RedactionOptions.OverlayFont`) in a standard font throws in a document that is or claims to be PDF/A, PDF/UA or PDF/X; CI also signs PDF/A-1b with an invisible and PDF/A-3b with a visible ECDSA seal) |
 | 84 Markdown of numbered reports | ✅ done (1100 tests, 1090 of them also on .NET 8; blocks at the top or bottom of the pages that repeat with numbers other than page numbers changing stay content – the titles of reports with a page each and a first paragraph in the top tenth were dropped as running headers; a counter with leading zeros is no page number; tables without rules are also split at gaps of 1 em or more that no row crosses and that separate words in three rows or more; checked on generated reports of five PDF producers (1, 20 and 100 pages) and on the arXiv, IRS and sample corpus; `RedactText` also finds the text in percent-encoded link addresses, a case the property tests of the release run found) |
 | 85 Blazor WebAssembly | ✅ done (1104 tests, 1094 of them also on .NET 8; contributed in PR #26: in the browser, where .NET has no MD5, saving failed already for an empty document; new file identifiers are 16 random bytes, as `Encrypt` already made them, the first one is kept on saving again; the `/CheckSum` of embedded files and file attachment annotations is computed there with MD5 after RFC 1321 in managed code, elsewhere with .NET; encryption and signatures still need the cryptography of the platform) |
+| 86 Incoming e-invoices | ✅ done (1121 tests, 1111 of them also on .NET 8; `CheckConsistency` no longer reports the buyer's account of a direct debit (BT-91), which invoices show masked, as the payment account; of the VAT identifier and the tax number (BT-31, BT-32) one is enough, as German invoices may state the tax number instead (§ 14 (4) UStG); it also compares the due date (BT-9, also as a term in days), the buyer reference (BT-10), the payment reference (BT-83) and the BIC (BT-86); `GetProfile` reads the XMP metadata as XML, with the namespaces of ZUGFeRD 2.0 and 1.0 (taken from Mustang 2.26.0) and the level as an element or an attribute) |
 
-Current state: 1104 unit tests (1094 on .NET 8: the ML-DSA tests need .NET 10), run on .NET 8 and .NET 10 (the libraries are built for both), CI on Linux and Windows.
+Current state: 1121 unit tests (1111 on .NET 8: the ML-DSA tests need .NET 10), run on .NET 8 and .NET 10 (the libraries are built for both), CI on Linux and Windows.
 
 ## Decisions
 
@@ -138,7 +139,8 @@ post-quantum inventory, ML-DSA verification and experimental ML-DSA signing. 1.8
 System.Security.Cryptography.Pkcs to 10.0.16: on .NET 8, 10.0.15 brought in a dependency with a known vulnerability.
 1.9.0 releases rows 79 to 84: redaction outside the pages and the removal of hidden information, the overall verdict
 of a signature, online revocation checking with the stored validation data, content time-stamps, signing that
-keeps every PDF/A level conforming, and Markdown that keeps the titles of numbered pages.
+keeps every PDF/A level conforming, and Markdown that keeps the titles of numbered pages. 1.9.1 releases rows 85
+and 86: Blazor WebAssembly, and the more precise checks of incoming e-invoices.
 
 The items of the roadmap so far:
 

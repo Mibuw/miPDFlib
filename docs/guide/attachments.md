@@ -58,7 +58,10 @@ pdf.Save("invoice.pdf");
 - rejects a profile that contradicts the guideline ID in the XML (BT-24), for example `FacturXProfile.EN16931` for an
   XML that declares `urn:factur-x.eu:1p0:minimum`. `FacturX.DetectProfile(xml)` returns the declared profile.
 
-Reading: `FacturX.GetInvoiceXml(doc)` and `FacturX.GetProfile(doc)` (also finds `zugferd-invoice.xml`).
+Reading: `FacturX.GetInvoiceXml(doc)` returns the XML (also `zugferd-invoice.xml` of ZUGFeRD 2.0 and
+`ZUGFeRD-invoice.xml` of 1.0), `FacturX.GetProfile(doc)` the profile the XMP metadata declare – for Factur-X and
+ZUGFeRD 2.1 and later, and for ZUGFeRD 2.0 and 1.0, whose metadata have their own namespaces (the 1.0 level COMFORT
+gives `EN16931`). The profile the XML declares is `FacturX.DetectProfile(FacturX.GetInvoiceXml(doc)!)`.
 Creating the CII XML itself (invoice content) is up to the application. The PDF/A-3b output is validated with
 veraPDF; check the XML with a ZUGFeRD/XRechnung validator (e.g. Mustang, KoSIT validator).
 
@@ -81,12 +84,22 @@ foreach (var finding in FacturX.CheckConsistency(doc))
     Console.WriteLine(finding);   // Payment account identifier (IBAN) (BT-84) "DE02…" was not found in the visible invoice.
 ```
 
-`CheckConsistency` looks for the key values of the XML in the visible text: invoice number (BT-1), issue date
-(BT-2), seller and buyer name (BT-27, BT-44), seller VAT identifier (BT-31), IBAN (BT-84) and the totals (BT-109,
-BT-110, BT-112, BT-115). It understands grouped IBANs and VAT identifiers, amounts in German, English and Swiss
-notation ("1.190,00", "1,190.00", "1'190.00") and numeric or written dates ("02.11.2026", "2. November 2026",
-"November 2, 2026").
+`CheckConsistency` looks for the key values of the XML in the visible text:
+
+| Business term | Value | Also found as |
+|---|---|---|
+| BT-1, BT-2 | invoice number, issue date | written dates ("2. November 2026", "November 2, 2026") |
+| BT-9 | payment due date | a term in days from the issue date ("zahlbar innerhalb von 14 Tagen", "net 14 days", "14 jours") |
+| BT-10 | buyer reference (the Leitweg-ID of an XRechnung) | |
+| BT-27, BT-44 | seller and buyer name | |
+| BT-31, BT-32 | seller VAT identifier and tax number | grouped ("DE 123 456 789"); one of the two is enough |
+| BT-83 | payment reference | |
+| BT-84, BT-86 | IBAN and BIC of the payee | grouped IBAN; BIC with or without the branch code XXX |
+| BT-109, BT-110, BT-112, BT-115 | totals | German, English and Swiss notation ("1.190,00", "1,190.00", "1'190.00") |
+
+A German invoice may state the tax number instead of the VAT identifier (§ 14 (4) UStG), so the two are reported
+only if neither appears. The buyer's account debited by direct debit (BT-91) is not checked: invoices show it masked.
 
 It is a plausibility check, not a validation: a PDF has no semantic structure, so a value counts as found wherever it
 appears. For incoming invoices the XML is legally binding – a value that is missing or different in the PDF, such as
-another IBAN, is a reason to look closer. Scanned invoices without a text layer report every value.
+another IBAN or payment reference, is a reason to look closer. Scanned invoices without a text layer report every value.
