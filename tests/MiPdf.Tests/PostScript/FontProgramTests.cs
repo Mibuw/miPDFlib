@@ -366,13 +366,13 @@ public class FontProgramTests
             "/.notdef glyphshow currentpoint pop = /Courier findfont 10 scalefont setfont 0 0 moveto /fi glyphshow currentpoint pop = " +
             // the symbolic fonts have the widths of their own encodings
             "/Symbol findfont 10 scalefont setfont 10 50 moveto (a) show (a) stringwidth pop = " +
-            "/ZapfDingbats findfont 10 scalefont setfont (4) stringwidth pop = " +
+            "/ZapfDingbats findfont 10 scalefont setfont (!) stringwidth pop = " +
             "/Symbol findfont dup length dict begin { 1 index /FID ne { def } { pop pop } ifelse } forall /Encoding StandardEncoding def " +
             "currentdict end /Symbol-Std exch definefont 10 scalefont setfont 10 100 moveto (a) show (a) stringwidth pop = showpage");
         using (doc)
         {
-            // Courier 600, fi as n 556, A 667, Courier fi 600, alpha 631, the check mark a20 760; /a is not in Symbol: 500
-            Assert.Equal(Lines("0.6", "5.56", "12.23", "12.23", "6.0", "6.31", "7.6", "5.0"), output);
+            // Courier 600, fi as n 556, A 667, Courier fi 600, alpha 631, a1 974; /a is not in Symbol: 500
+            Assert.Equal(Lines("0.6", "5.56", "12.23", "12.23", "6.0", "6.31", "9.74", "5.0"), output);
             var fonts = doc.GetPage(1).Resources.GetDictionary(PdfName.Font)!.Select(kv => kv.Value.Resolve()).OfType<PdfDictionary>()
                 .Where(f => f.GetName(PdfName.Get("BaseFont"))?.Value == "Symbol").ToList();
             // the built-in encoding of Symbol is used unless the font was re-encoded

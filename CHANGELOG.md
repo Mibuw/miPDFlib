@@ -25,6 +25,12 @@
 - **PostScript, `pathbbox`:** A `moveto` at the end of the path was part of the box; it is now left out unless it is
   the whole path, as in Ghostscript. Text measured with `charpath pathbbox` reached up to the current point after the
   last glyph.
+- **ZapfDingbats:** The standard font knew the widths of only seven glyphs and gave all others 788/1000 em, and three
+  of the seven were wrong (the check mark "4" 760 instead of 846, the cross "8" 846 instead of 677, the diamond "u"
+  759 instead of 788); it now has the widths of all 202 glyphs from the Adobe Core 14 AFM file. This changes text
+  written with `PdfStandardFont.ZapfDingbats` (`GetTextWidth` and the `Widths` of the font), text read from PDFs
+  whose ZapfDingbats font has no `Widths`, and `stringwidth` in PostScript. Check boxes draw their symbols as vector
+  graphics and look the same.
 
 ### Project
 

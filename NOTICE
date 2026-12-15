@@ -186,9 +186,10 @@ https://www.unicode.org/Public/16.0.0/ucd/, which is distributed under the follo
   authorization of the copyright holder.
 
 It contains the glyph bounding boxes of the standard 14 fonts
-(src/MiPdf/Fonts/StandardFontMetrics.GlyphBounds.cs), derived from the Adobe Core 14
-AFM files. Modified: only the glyph names, codes and bounding boxes of the character
-metrics are taken over and reformatted. The notices of the AFM files:
+(src/MiPdf/Fonts/StandardFontMetrics.GlyphBounds.cs) and the glyph widths of ZapfDingbats
+(src/MiPdf/Fonts/StandardFontMetrics.Dingbats.cs), derived from the Adobe Core 14 AFM
+files. Modified: only the glyph names, codes, bounding boxes and (of ZapfDingbats) widths
+of the character metrics are taken over and reformatted. The notices of the AFM files:
 
    Copyright (c) 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.
    (c) 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems Incorporated.  All Rights Reserved.

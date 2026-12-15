@@ -27,7 +27,7 @@ internal static partial class StandardFontMetrics
         ["Courier-Oblique"] = new("Courier-Oblique", null, 600, 629, -157, 562, 426, -12, 51, new double[] { -27, -250, 849, 805 }, false),
         ["Courier-BoldOblique"] = new("Courier-BoldOblique", null, 600, 629, -157, 562, 439, -12, 106, new double[] { -57, -250, 869, 801 }, false),
         ["Symbol"] = new("Symbol", Symbol, 0, 1010, -293, 1010, 0, 0, 85, new double[] { -180, -293, 1090, 1010 }, true),
-        ["ZapfDingbats"] = new("ZapfDingbats", null, 788, 820, -143, 820, 0, 0, 28, new double[] { -1, -143, 981, 820 }, true),
+        ["ZapfDingbats"] = new("ZapfDingbats", ZapfDingbats, 0, 820, -143, 820, 0, 0, 28, new double[] { -1, -143, 981, 820 }, true),
     };
 
     public static StandardFontInfo Get(string name) => Fonts[name];
@@ -93,24 +93,13 @@ internal static partial class StandardFontMetrics
         });
     }
 
-    /// <summary>Width of a character code (32..255) in 1/1000 em.</summary>
+    /// <summary>
+    /// Width of a character code (32..255) in 1/1000 em: WinAnsiEncoding codes, for Symbol and ZapfDingbats the codes of
+    /// their built-in encodings; 0 for unused codes. Courier is monospaced.
+    /// </summary>
     public static int GetWidth(StandardFontInfo info, int code)
     {
-        if (info.Widths == null)
-        {
-            if (info.Name != "ZapfDingbats") return info.FixedWidth;
-            return code switch
-            {
-                0x34 => 760, // a20 check mark
-                0x6C => 791, // a71 circle
-                0x6E => 761, // a73 square
-                0x75 => 759, // a77 diamond
-                0x48 => 816, // a28 star
-                0x38 => 846, // a24 cross
-                0x20 => 278,
-                _ => info.FixedWidth,
-            };
-        }
+        if (info.Widths == null) return info.FixedWidth;
         return code is >= 32 and <= 255 ? info.Widths[code - 32] : 0;
     }
 }

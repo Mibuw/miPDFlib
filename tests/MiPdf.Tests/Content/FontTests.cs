@@ -3,6 +3,7 @@ using MiPdf.Fonts;
 using MiPdf.Fonts.TrueType;
 using MiPdf.Graphics;
 using MiPdf.Objects;
+using MiPdf.Text;
 
 namespace MiPdf.Tests.Content;
 
@@ -17,6 +18,29 @@ public class FontTests
         Assert.Equal(556, PdfStandardFont.Helvetica.GetCharWidth('€'));
         Assert.True(PdfStandardFont.Helvetica.CanDisplay('ü'));
         Assert.False(PdfStandardFont.Helvetica.CanDisplay('ł'));
+    }
+
+    [Fact]
+    public void ZapfDingbatsHasTheWidthsOfItsMetrics()
+    {
+        // codes of the built-in encoding: space 278, a1 974, the check mark a20 846, the cross a24 677, the circle a71
+        // 791, the diamond a78 788, a89 390, a191 918; unused codes have no width
+        var font = PdfStandardFont.ZapfDingbats;
+        Assert.Equal(new double[] { 278, 974, 846, 677, 791, 788, 390, 918, 0, 0 },
+            new[] { 0x20, 0x21, 0x34, 0x38, 0x6C, 0x75, 0x80, 0xFE, 0x7F, 0xA0 }.Select(c => font.GetCharWidth(c)));
+
+        var doc = PdfDocument.Create();
+        using (var c = doc.AddPage().GetCanvas()) c.DrawText("!4", font, 10, 100, 700);
+        var reopened = PdfDocument.Open(doc.ToArray());
+        var written = reopened.GetPage(1).Resources.GetDictionary(PdfName.Font)!.GetDictionary("F1")!;
+        Assert.Equal(974, written.GetArray(PdfName.Widths)!.GetDouble(1));
+        // a ZapfDingbats font without Widths is read with the widths of the metrics
+        foreach (var key in new[] { PdfName.Widths, PdfName.FirstChar, PdfName.LastChar }) written.Remove(key);
+        var withoutWidths = PdfDocument.Open(reopened.ToArray());
+        Assert.Null(withoutWidths.GetPage(1).Resources.GetDictionary(PdfName.Font)!.GetDictionary("F1")!.GetArray(PdfName.Widths));
+        var letters = PdfTextExtractor.ExtractLetters(withoutWidths.GetPage(1));
+        Assert.Equal(new[] { 100, 109.74 }, letters.Select(l => Math.Round(l.BaselineStart.X, 2)));
+        Assert.Equal(118.2, letters[1].BaselineEnd.X, 6);
     }
 
     [Fact]
