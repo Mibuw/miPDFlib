@@ -51,7 +51,7 @@ public class RenderLimitTests
         Assert.Contains("time limit of 0.1 s", ex.Message);
         Assert.Contains("time limit", Assert.Throws<PdfException>(() => PdfRenderer.RenderToPng(page, options)).Message);
         // far from the hours the page takes (the bound is wide: build machines are slow)
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"gave up after {clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(30), $"gave up after {clock.Elapsed.TotalSeconds:F1} s");
     }
 
     [Fact]

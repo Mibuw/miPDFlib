@@ -139,7 +139,7 @@ public class HardeningTests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         using (PdfLimits.Use(PdfLimits.Default with { MaxCMapEntries = 200_000 }))
             Assert.NotNull(PdfDocument.Open(pdf).GetPage(1).ExtractText());
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20));
+        Assert.True(sw.Elapsed < TestHelpers.Seconds(20));
     }
 
     [Fact]

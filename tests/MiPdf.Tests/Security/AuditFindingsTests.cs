@@ -153,7 +153,7 @@ public class AuditFindingsTests
 
         var clock = Stopwatch.StartNew();
         string text = doc.GetPage(1).ExtractText();
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
         // the outermost replacement text stands for everything inside it
         Assert.Contains("outer", text);
         Assert.DoesNotContain("inner", text);
@@ -212,7 +212,7 @@ public class AuditFindingsTests
         string xfdf = "<?xml version=\"1.0\"?><xfdf xmlns=\"http://ns.adobe.com/xfdf/\"><fields>" +
                       Nested(depth, "<field name=\"a\">", "</field>", "<value>x</value>") + "</fields></xfdf>";
         Assert.Throws<PdfException>(() => doc.GetForm()!.ImportXfdf(xfdf));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
 
         // the limit: 512 levels are read, more are not
         Assert.Null(MiPdf.Invoicing.FacturX.DetectProfile(Encoding.UTF8.GetBytes(Nested(511, "<a>", "</a>"))));

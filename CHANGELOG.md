@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Encryption:** A document encrypted with AES-256 whose `/OE` or `/UE` entry is shorter or longer than the 32 bytes
+  the standard requires threw a `CryptographicException` when its text or streams were read; it now throws a
+  `PdfException` if the entry is shorter, and bytes after the first 32 are ignored, as after `/O` and `/U`.
+- **Disposed documents:** Reading or saving a document read from a file (`PdfOpenOptions.ReadFromFile`) after
+  `Dispose` threw a `PdfException` ("Text extraction failed"), as if the file were damaged; it now throws
+  `ObjectDisposedException`. `Dispose` also closes the file of a document with data before its `%PDF-` header
+  (such as print job data); before, the file stayed open until the garbage collector released it.
+
+### Project
+
+- CI measures the line and branch coverage of the libraries (coverlet; 88.8 % of the lines and 72.5 % of the branches
+  on .NET 10) and writes a summary by library, folder and file into the job summary; it does not fail on a threshold.
+  The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`).
+- New tests: every entry of the encryption dictionary of documents encrypted with passwords (AES-256, AES-128,
+  RC4) and for certificates, removed or replaced in turn by other values and damaged versions of itself, and a damaged
+  trailer only give `PdfException`; separate documents read, rendered, filled and signed on many threads at once give
+  the results they give one after the other, also with one font shared by all; documents read from a file throw
+  `ObjectDisposedException` after `Dispose`. The error handling guide says what is thread-safe.
+
 ## 1.9.2
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.2. A maintenance release

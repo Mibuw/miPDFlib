@@ -61,7 +61,8 @@ internal abstract class PdfFunction
             function.Range = Numbers(dict.GetArray(PdfName.Get("Range"))) is { Length: >= 2 } range ? range : null;
             return function.Validate() ? function : null;
         }
-        catch (Exception ex) when (ex is PdfException or ArgumentException or IndexOutOfRangeException or InvalidOperationException or FormatException or OverflowException)
+        catch (Exception ex) when (ex is PdfException or ArgumentException or IndexOutOfRangeException or FormatException or OverflowException
+            or InvalidOperationException and not ObjectDisposedException)
         {
             return null;
         }

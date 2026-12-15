@@ -87,12 +87,12 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
             byte[] uData = u.AsSpan(0, Math.Min(48, u.Length)).ToArray();
             if (o.Length >= 48 && Hash(r, pw, o.AsSpan(32, 8), uData).AsSpan().SequenceEqual(o.AsSpan(0, 32)))
             {
-                var key = AesNoPadding(Hash(r, pw, o.AsSpan(40, 8), uData), oe, encrypt: false);
+                var key = AesNoPadding(Hash(r, pw, o.AsSpan(40, 8), uData), FileKeyEntry(oe, "OE"), encrypt: false);
                 return new StandardSecurityHandler(key, stmCipher, strCipher, encryptMetadata, r, p, ownerAccess: true);
             }
             if (u.Length >= 48 && Hash(r, pw, u.AsSpan(32, 8), ReadOnlySpan<byte>.Empty).AsSpan().SequenceEqual(u.AsSpan(0, 32)))
             {
-                var key = AesNoPadding(Hash(r, pw, u.AsSpan(40, 8), ReadOnlySpan<byte>.Empty), ue, encrypt: false);
+                var key = AesNoPadding(Hash(r, pw, u.AsSpan(40, 8), ReadOnlySpan<byte>.Empty), FileKeyEntry(ue, "UE"), encrypt: false);
                 return new StandardSecurityHandler(key, stmCipher, strCipher, encryptMetadata, r, p, ownerAccess: false);
             }
             throw new PdfPasswordException(password == null ? "The document is password protected." : "Invalid password.");
@@ -115,6 +115,14 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
             return new StandardSecurityHandler(keyFromUser, stmCipher, strCipher, encryptMetadata, r, p, ownerAccess: false);
         throw new PdfPasswordException(password == null ? "The document is password protected." : "Invalid password.");
     }
+
+    /// <summary>
+    /// /OE or /UE: the file key encrypted with the owner or the user password, 32 bytes (ISO 32000-2, 7.6.4.4.7); bytes
+    /// after them are ignored, as after /O and /U.
+    /// </summary>
+    private static byte[] FileKeyEntry(byte[] value, string name) => value.Length >= 32
+        ? value[..32]
+        : throw new PdfException($"Damaged encryption dictionary: /{name} has {value.Length} bytes instead of 32.");
 
     internal static Cipher CipherFromFilter(PdfDictionary encrypt, string name)
     {

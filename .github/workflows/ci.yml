@@ -27,6 +27,37 @@ jobs:
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release --verbosity normal
 
+  # Line and branch coverage of the libraries on .NET 10 (coverlet, tests/coverage.runsettings): tests/coverage-summary.py
+  # writes the libraries, their folders and the files with the most branches not covered into the job summary, and the
+  # Cobertura reports are kept as artifact. It only reports - no threshold fails the build. Instrumented code runs
+  # several times slower, so the time limits of the tests are scaled (MIPDF_TEST_TIME_SCALE).
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet restore tests/MiPdf.Tests --locked-mode
+      - run: dotnet build tests/MiPdf.Tests --no-restore -c Release -f net10.0
+      - name: Tests with coverage
+        env:
+          MIPDF_TEST_TIME_SCALE: '10'
+        run: >-
+          dotnet test tests/MiPdf.Tests --no-build -c Release -f net10.0 --settings tests/coverage.runsettings
+          --results-directory "$RUNNER_TEMP/coverage"
+      - name: Summary
+        run: python3 -I tests/coverage-summary.py "$RUNNER_TEMP/coverage" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: ${{ runner.temp }}/coverage/**/coverage.cobertura.xml
+          retention-days: 14
+
   # ZUGFeRD sample (samples/MiPdf.Samples, 08-zugferd-invoice.pdf) validated with Mustang (PDF/A-3 + EN 16931)
   # and the KoSIT validator (EN 16931 CII). The invoices of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X and
   # XRechnung, Apache-2.0) are read, saved again and signed by tests/MiPdf.EInvoice, which compares the results with

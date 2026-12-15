@@ -37,7 +37,11 @@ Looking for a place to start? Issues labelled
    the files with the flavours in `manifest.txt`. After changes to e-invoices or text extraction, run
    `dotnet run --project tests/MiPdf.EInvoice -- <ZUGFeRD corpus> <directory>` from the repository root (the corpus
    commit is in `.github/workflows/ci.yml`); `--update` rewrites `tests/MiPdf.EInvoice/expected.txt`, whose changes
-   belong into the pull request.
+   belong into the pull request. The line and branch coverage that CI reports in the summary of the `coverage` job
+   is measured locally with
+   `dotnet test tests/MiPdf.Tests -c Release -f net10.0 --settings tests/coverage.runsettings --results-directory coverage`
+   (set `MIPDF_TEST_TIME_SCALE=10`: instrumented code is slower than the time limits of some tests allow) and
+   summarized with `python tests/coverage-summary.py coverage`.
 5. Open the pull request and fill in the checklist.
 6. On your first pull request the CLA bot asks you to accept the [Contributor License Agreement](CLA.md) by
    posting a comment. This is needed once.

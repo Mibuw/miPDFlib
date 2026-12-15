@@ -99,7 +99,7 @@ public class AuditTextLimitTests
 
         var ex = Assert.Throws<PdfException>(() => Run(doc, operation));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.StartsWith("Page 1 shows more than 1,000,000 glyphs", ex.Message);
         Assert.Contains(operation.StartsWith("redact", StringComparison.Ordinal) ? "RedactionOptions.MaxGlyphs" : "TextExtractionOptions.MaxGlyphs", ex.Message);
     }
@@ -149,7 +149,7 @@ public class AuditTextLimitTests
             _ => PdfLayoutAnalyzer.Analyze(page, options),
         });
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.EndsWith("of page 1 exceeds the time limit of 0.3 s (TextExtractionOptions.Timeout).", ex.Message);
     }
 
@@ -246,7 +246,7 @@ public class AuditTextLimitTests
         Assert.Equal("Redacting page 1 exceeds the time limit of 0.3 s (RedactionOptions.Timeout).", ex.Message);
         Assert.Throws<PdfException>(() => PdfRedactor.ApplyRedactions(doc, options));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Equal(content, page.GetContentBytes());
         // the page keeps its mark, so that it can be redacted again
         Assert.Single(page.Annotations, a => a.Subtype == "Redact");

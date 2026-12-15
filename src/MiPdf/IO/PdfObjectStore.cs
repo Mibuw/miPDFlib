@@ -37,6 +37,9 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     private const int MaxWindow = int.MaxValue - 1024;
 
     private readonly PdfFileData _file;
+
+    /// <summary>The data the store was opened with, which <see cref="Dispose"/> closes (<see cref="_file"/> may be a part of it).</summary>
+    private readonly PdfFileData _opened = PdfFileData.Empty;
     private readonly Dictionary<int, XrefEntry> _xref = new();
     private readonly Dictionary<int, PdfObject> _objects = new();
     private readonly Dictionary<int, int> _generations = new();
@@ -60,7 +63,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     /// <summary>Opens an existing file (in memory or read on demand).</summary>
     public PdfObjectStore(PdfFileData file)
     {
-        _file = file;
+        _file = _opened = file;
         Trailer = new PdfDictionary();
         HeaderOffset = FindHeader(out var version);
         Version = version;
@@ -92,8 +95,8 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
 
     public bool IsFromFile => _file.Length > 0;
 
-    /// <summary>Closes the file of documents that are read on demand.</summary>
-    public void Dispose() => _file.Dispose();
+    /// <summary>Closes the file of documents that are read on demand (also when only the data after a preamble is read).</summary>
+    public void Dispose() => _opened.Dispose();
 
     public int HeaderOffset { get; }
 

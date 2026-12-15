@@ -187,6 +187,8 @@ internal sealed class FileHandleData : PdfFileData
     {
         if (offset < 0 || offset >= _length) return 0;
         target = target[..(int)Math.Min(target.Length, _length - offset)];
+        if (_owner.Handle.IsClosed)
+            throw new ObjectDisposedException(nameof(PdfDocument), "The document was disposed: its file is closed.");
         int total = 0;
         while (total < target.Length)
         {

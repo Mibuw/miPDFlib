@@ -136,7 +136,7 @@ public class AuditGraphicsLimitTests
         long held = PeakHeap(() => ex = Assert.Throws<PdfException>(() => PdfGraphicsExtractor.ExtractPaths(doc.GetPage(1))));
 
         Assert.Equal("Page 1 has more than 5,000,000 path segments (PathExtractionOptions.MaxSegments).", ex!.Message);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
         // the paths kept until the limit: some 50 bytes for each segment counted
         Assert.True(held < 512 * MB, $"{held / MB} MB held");
     }
@@ -200,7 +200,7 @@ public class AuditGraphicsLimitTests
         var rule = Assert.Single(PdfGraphicsExtractor.ExtractRules(doc.GetPage(1)));
 
         Assert.Equal(new PdfRectangle(10, 10.25, 110, 10.25), new PdfRectangle(rule.Start.X, rule.Start.Y, rule.End.X, rule.End.Y));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
     }
 
     // ------------------------------------------------------------------ images (F-22)
@@ -237,7 +237,7 @@ public class AuditGraphicsLimitTests
 
         var ex = Assert.Throws<PdfException>(() => ImagesOf(doc, source));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
         string subject = source.StartsWith("annotation", StringComparison.Ordinal) ? "The appearance" : "Page 1";
         Assert.Equal($"{subject} draws more than 100,000 images (ImageExtractionOptions.MaxImages).", ex.Message);
     }
@@ -297,7 +297,7 @@ public class AuditGraphicsLimitTests
             _ => PdfImageExtractor.Extract(page.Annotations[0].Dictionary, new ImageExtractionOptions { Timeout = timeout }),
         });
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(5), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Equal($"{what} exceeds the time limit of 0.3 s ({option}).", ex.Message);
     }
 
@@ -508,9 +508,10 @@ public class AuditGraphicsLimitTests
         page.GetContentBytes();
         var clock = Stopwatch.StartNew();
 
-        long held = PeakHeap(() => PdfRenderer.Render(page, new PdfRenderOptions { Dpi = 72 }));
+        // the default time limit of rendering, scaled as the test's own for the instrumented coverage run
+        long held = PeakHeap(() => PdfRenderer.Render(page, new PdfRenderOptions { Dpi = 72, Timeout = TestHelpers.Seconds(60) }));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.True(held < 512 * MB, $"{held / MB} MB held");
         Assert.Contains(reported, d => d.Code == PdfDiagnosticCode.MemoryLimit && d.Message.StartsWith("A path or text is too large to paint at once", StringComparison.Ordinal));
     }

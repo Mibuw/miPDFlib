@@ -121,7 +121,7 @@ public class FuzzFindingsTests
         var extracted = PdfTextExtractor.ExtractLetters(reopened.GetPage(1));
         clock.Stop();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Equal(40_000, extracted.Count(l => l.HiddenBy == TextHiding.OutsidePage));
         Assert.All(extracted.Where(l => l.Text == "V"), l => Assert.Equal(TextHiding.None, l.HiddenBy));
     }
@@ -141,7 +141,7 @@ public class FuzzFindingsTests
         var result = reopened.RedactText(new Regex("[0-9]{3,}"));
         clock.Stop();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Equal(150_000, result.GlyphsRemoved);
         using var redacted = PdfDocument.Open(reopened.ToArray());
         var text = redacted.GetPage(1).ExtractText();

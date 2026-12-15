@@ -198,7 +198,7 @@ public class AuditObjectLimitTests
         for (int i = 0; i < 200; i++) Assert.Null(doc.GetObject(10));
         clock.Stop();
         // parsing a million elements takes some 50 ms: 200 times took 10 seconds
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(3), $"took {clock.Elapsed}");
         Assert.Single(reported, d => d.Code == PdfDiagnosticCode.ObjectUnreadable);
 
         using (PdfLimits.Use(PdfLimits.Default with { MaxObjectElements = 2_000_000 }))
@@ -254,7 +254,7 @@ public class AuditObjectLimitTests
         // nothing more is read: not even a small object
         var clock = Stopwatch.StartNew();
         for (int i = 0; i < 100; i++) Assert.Throws<PdfException>(() => junk.Get(2));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(1), $"took {clock.Elapsed}");
 
         // a limit of its own, or none
         foreach (long? max in new long?[] { 2_000_000, long.MaxValue })

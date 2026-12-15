@@ -14,9 +14,10 @@ public class PdfException : Exception
 
     /// <summary>
     /// True for exceptions that indicate malformed input reaching code that assumed well-formed data
-    /// (they are converted into <see cref="PdfException"/> at the public entry points).
+    /// (they are converted into <see cref="PdfException"/> at the public entry points). Not the
+    /// <see cref="ObjectDisposedException"/> of a disposed document whose file is closed: the data is not damaged.
     /// </summary>
-    internal static bool IsUnexpectedInputError(Exception ex) => ex is not PdfException &&
+    internal static bool IsUnexpectedInputError(Exception ex) => ex is not PdfException and not ObjectDisposedException &&
         ex is IndexOutOfRangeException or ArgumentException or InvalidCastException or NullReferenceException or FormatException
             or OverflowException or InvalidOperationException or IOException or KeyNotFoundException or DivideByZeroException
             or System.Formats.Asn1.AsnContentException or System.Security.Cryptography.CryptographicException;

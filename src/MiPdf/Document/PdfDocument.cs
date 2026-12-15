@@ -460,6 +460,10 @@ public sealed partial class PdfDocument : IDisposable
     /// <summary>Hooks for features that need to finalize objects before writing (forms, signatures, ...).</summary>
     partial void OnBeforeSave(PdfSaveOptions options);
 
-    /// <summary>Releases the document: closes the file of a document that is read on demand (<see cref="PdfOpenOptions.ReadFromFile"/>).</summary>
+    /// <summary>
+    /// Releases the document: closes the file of a document that is read on demand (<see cref="PdfOpenOptions.ReadFromFile"/>).
+    /// What has to be read from the file after that – pages, streams, saving – throws <see cref="ObjectDisposedException"/>;
+    /// a document in memory holds no file. Calling it again does nothing.
+    /// </summary>
     public void Dispose() => Store.Dispose();
 }

@@ -116,6 +116,36 @@ public sealed class FileReadingTests : IClassFixture<TestPki>, IDisposable
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void ADisposedDocumentThrowsObjectDisposedExceptionWhereItWouldReadTheFile(string kind)
+    {
+        string? password = kind == "encrypted" ? "user" : null;
+        var data = Sample(kind);
+        var path = Write(data);
+        var copy = Path.Combine(_dir.FullName, "copy.pdf");
+        var doc = PdfDocument.Open(path, new PdfOpenOptions { Password = password, ReadFromFile = true });
+        Assert.Equal(PdfDocument.Open(data, password).GetPage(1).ExtractText(), doc.GetPage(1).ExtractText());
+        doc.Dispose();
+
+        if (kind == "no-xref")
+        {
+            // the repair read every object: nothing is left to read from the file
+            Assert.Equal(PdfDocument.Open(data).GetPage(1).ExtractText(), PdfDocument.Open(doc.ToArray()).GetPage(1).ExtractText());
+        }
+        else
+        {
+            // never data of a closed file taken as damaged: not a PdfException, not an empty result
+            Assert.Throws<ObjectDisposedException>(() => doc.GetPage(doc.PageCount).ExtractText());
+            Assert.Throws<ObjectDisposedException>(() => Image(doc, 2));
+            Assert.Throws<ObjectDisposedException>(() => doc.ToArray());
+            Assert.Throws<ObjectDisposedException>(() => doc.Save(copy));
+            Assert.False(File.Exists(copy));
+        }
+        doc.Dispose(); // a second time does nothing
+        File.Delete(path); // the handle is closed
+    }
+
     [Fact]
     public void LargeFilesAreReadFromTheFileAutomaticallyOnlyAboveTwoGigabytes()
     {

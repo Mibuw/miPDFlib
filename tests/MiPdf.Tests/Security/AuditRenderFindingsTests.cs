@@ -208,7 +208,7 @@ public class AuditRenderFindingsTests
         using var doc = PatternsWithinPatterns(levels, fills, reported);
         var clock = Stopwatch.StartNew();
         PdfRenderer.Render(doc.GetPage(1), new PdfRenderOptions { Dpi = 72, Timeout = TimeSpan.FromSeconds(20) });
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.True(clock.Elapsed < TestHelpers.Seconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Contains(reported, d => d.Code == PdfDiagnosticCode.NestingTooDeep);
     }
 

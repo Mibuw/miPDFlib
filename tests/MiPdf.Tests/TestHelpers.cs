@@ -6,6 +6,16 @@ namespace MiPdf.Tests;
 
 internal static class TestHelpers
 {
+    private static readonly double TimeScale =
+        double.TryParse(Environment.GetEnvironmentVariable("MIPDF_TEST_TIME_SCALE"), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var scale) && scale >= 1 ? scale : 1;
+
+    /// <summary>
+    /// The time limit of a test: <paramref name="seconds"/> times the variable MIPDF_TEST_TIME_SCALE (1 if not set), which
+    /// the coverage run of CI sets, as instrumented code runs several times slower.
+    /// </summary>
+    public static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds * TimeScale);
+
     /// <summary>
     /// The layer of a signature appearance that holds its content: the appearance stream (/AP /N) paints the form
     /// /FRM, which paints the forms /n0 (empty) and /n2.

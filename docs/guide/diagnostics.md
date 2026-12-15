@@ -5,7 +5,8 @@ miPDFlib distinguishes two kinds of problems:
 - **Errors** stop an operation and are thrown as `PdfException` – a file that cannot be parsed at all
   (`PdfParseException`, with the byte offset), a wrong password (`PdfPasswordException`), limits exceeded
   (`PdfLimits`) or a call that is not possible. Damaged input never escapes as `IndexOutOfRangeException`,
-  `InvalidCastException` or similar: catching `PdfException` is enough.
+  `InvalidCastException` or similar: catching `PdfException` is enough. Using a document after `Dispose` is not an
+  error of the input: see [Threads and disposal](#threads-and-disposal).
 - **Tolerated problems** do not stop anything: real-world files are often slightly broken, and miPDFlib repairs or
   skips what it can, like PDF viewers do. These problems are reported as **diagnostics**, so that you can log them
   or decide whether a result is trustworthy.
@@ -95,3 +96,17 @@ var options = new PdfOpenOptions
 ```
 
 The same works with Serilog, NLog or any other logger.
+
+## Threads and disposal
+
+- A `PdfDocument` – with its pages, forms, canvases and bookmarks – is used by one thread at a time. To work on a
+  document on several threads, open it once per thread: separate documents can be used in parallel, also documents
+  opened from the same bytes or the same file.
+- A font loaded once (`PdfTrueTypeFont.FromFile`, the standard fonts) can be used by many documents at the same time,
+  also on different threads. Static methods that open their own documents, such as
+  `PdfSignatureValidator.Validate(bytes)`, can be called in parallel.
+- `PdfLimits.Default` applies to the whole process; `PdfLimits.Use` applies to the current execution context and flows
+  with `async` calls, so parallel requests can have limits of their own.
+- `Dispose` closes the file of a document that is read on demand (`PdfOpenOptions.ReadFromFile`). What has to be read
+  from the file after that – a page or a stream not read yet, saving – throws `ObjectDisposedException`, not
+  `PdfException`: the file is not damaged. A document in memory holds no file.
