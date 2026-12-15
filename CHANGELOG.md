@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Text extraction:** A space a PDF draws over the letter before it – some invoice generators move back after each
+  space – no longer splits a word or a number: "Nr. 4 71102 vom 0 5.03.2018" is now "Nr. 471102 vom 05.03.2018", as
+  Ghostscript reads it. A gap after such a space is still found from the positions of the letters.
+- **`FacturX.DetectProfile`** recognises the guideline ID of ZUGFeRD 1.0 COMFORT
+  (`urn:ferd:CrossIndustryDocument:invoice:1p0:comfort`) as `EN16931`, as `GetProfile` does for the metadata; it
+  returned null.
+- **`FacturX.CheckConsistency`** finds a seller or buyer name of several lines if each line appears ("Herrn" and
+  "Name: Max Mustermann"), and the total VAT (BT-110) as the VAT amounts of the rates (BT-117) that add up to it, as
+  invoices with several rates often show it.
+
+### Project
+
+- CI reads every invoice of the [ZUGFeRD corpus](https://github.com/ZUGFeRD/corpus) (at a fixed commit: 125 invoices
+  of ZUGFeRD 1.0, 2.0, 2.1 / Factur-X and XRechnung, every profile), saves it again and signs it, and compares the
+  attached XML, the profiles and the findings of `CheckConsistency` with `tests/MiPdf.EInvoice/expected.txt`. It
+  creates an invoice of every profile from invoices of the corpus; Mustang validates them, two of them also signed,
+  and signed invoices of ZUGFeRD 1.0, 2.0 and Factur-X of the corpus. The fixes above come from this check: before,
+  `CheckConsistency` reported values in 15 invoices that their PDF does show, and `DetectProfile` returned null for 12.
+  The findings left are values the PDF of the sample shows differently or not at all.
+
 ## 1.9.1
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.1. A maintenance release:

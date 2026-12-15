@@ -61,9 +61,15 @@ pdf.Save("invoice.pdf");
 Reading: `FacturX.GetInvoiceXml(doc)` returns the XML (also `zugferd-invoice.xml` of ZUGFeRD 2.0 and
 `ZUGFeRD-invoice.xml` of 1.0), `FacturX.GetProfile(doc)` the profile the XMP metadata declare – for Factur-X and
 ZUGFeRD 2.1 and later, and for ZUGFeRD 2.0 and 1.0, whose metadata have their own namespaces (the 1.0 level COMFORT
-gives `EN16931`). The profile the XML declares is `FacturX.DetectProfile(FacturX.GetInvoiceXml(doc)!)`.
-Creating the CII XML itself (invoice content) is up to the application. The PDF/A-3b output is validated with
-veraPDF; check the XML with a ZUGFeRD/XRechnung validator (e.g. Mustang, KoSIT validator).
+gives `EN16931`). The profile the XML declares is `FacturX.DetectProfile(FacturX.GetInvoiceXml(doc)!)`, of
+ZUGFeRD 1.0 too. Creating the CII XML itself (invoice content) is up to the application. The PDF/A-3b output is
+validated with veraPDF; check the XML with a ZUGFeRD/XRechnung validator (e.g. Mustang, KoSIT validator).
+
+CI reads every invoice of the [ZUGFeRD corpus](https://github.com/ZUGFeRD/corpus) – ZUGFeRD 1.0, 2.0, 2.1 /
+Factur-X and XRechnung, every profile – saves it again and signs it, and compares the profiles and the findings of
+`CheckConsistency` with the expected ones. It creates an invoice of every profile and has
+[Mustang](https://www.mustangproject.org/) validate them, also signed, and signed invoices of ZUGFeRD 1.0 and 2.0
+([`tests/MiPdf.EInvoice`](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.EInvoice)).
 
 ### Blazor WebAssembly
 
@@ -91,11 +97,11 @@ foreach (var finding in FacturX.CheckConsistency(doc))
 | BT-1, BT-2 | invoice number, issue date | written dates ("2. November 2026", "November 2, 2026") |
 | BT-9 | payment due date | a term in days from the issue date ("zahlbar innerhalb von 14 Tagen", "net 14 days", "14 jours") |
 | BT-10 | buyer reference (the Leitweg-ID of an XRechnung) | |
-| BT-27, BT-44 | seller and buyer name | |
+| BT-27, BT-44 | seller and buyer name | a name of several lines if each line appears ("Herrn" and "Name: Max Mustermann") |
 | BT-31, BT-32 | seller VAT identifier and tax number | grouped ("DE 123 456 789"); one of the two is enough |
 | BT-83 | payment reference | |
 | BT-84, BT-86 | IBAN and BIC of the payee | grouped IBAN; BIC with or without the branch code XXX |
-| BT-109, BT-110, BT-112, BT-115 | totals | German, English and Swiss notation ("1.190,00", "1,190.00", "1'190.00") |
+| BT-109, BT-110, BT-112, BT-115 | totals | German, English and Swiss notation ("1.190,00", "1,190.00", "1'190.00"); the total VAT also as the VAT amounts of the rates that add up to it |
 
 A German invoice may state the tax number instead of the VAT identifier (§ 14 (4) UStG), so the two are reported
 only if neither appears. The buyer's account debited by direct debit (BT-91) is not checked: invoices show it masked.

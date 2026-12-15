@@ -1246,6 +1246,11 @@ internal static class LineBuilder
                     // overlapping duplicates (fake bold): skip identical glyph at the same position
                     if (g.Text == previous.Text && Math.Abs(gap + (previous.ParallelEnd - previous.ParallelStart)) < g.FontSize * 0.05)
                         continue;
+                    // a space drawn over the letter before it leaves no gap ("0 5.03.2018" of a generator that moves
+                    // back after each space); a gap after it is still found from the positions
+                    if (g.Text.Length > 0 && string.IsNullOrWhiteSpace(g.Text) && gap < 0
+                        && g.ParallelEnd <= previous.ParallelEnd + g.FontSize * 0.05)
+                        continue;
                 }
                 entries.Add((g, space));
                 previous = g;

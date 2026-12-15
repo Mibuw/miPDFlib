@@ -145,7 +145,8 @@ public static partial class FacturX
 
     /// <summary>
     /// Determines the profile from the guideline ID (BT-24) of a CII invoice, for example
-    /// <c>urn:cen.eu:en16931:2017</c> → <see cref="FacturXProfile.EN16931"/>. Returns null if the ID is missing or unknown.
+    /// <c>urn:cen.eu:en16931:2017</c> → <see cref="FacturXProfile.EN16931"/>; of ZUGFeRD 1.0 too, whose profile COMFORT
+    /// gives <see cref="FacturXProfile.EN16931"/>. Returns null if the ID is missing or unknown.
     /// </summary>
     /// <exception cref="ArgumentException">The XML is not well-formed.</exception>
     public static FacturXProfile? DetectProfile(byte[] xml)
@@ -154,7 +155,10 @@ public static partial class FacturX
         return ProfileFromGuideline(GuidelineId(Parse(xml, nameof(xml))));
     }
 
-    /// <summary>Maps Factur-X 1.0 / ZUGFeRD 2.x and XRechnung guideline IDs to a profile.</summary>
+    /// <summary>
+    /// Maps Factur-X 1.0 / ZUGFeRD 2.x, ZUGFeRD 1.0 (urn:ferd:CrossIndustryDocument:invoice:1p0:comfort) and XRechnung
+    /// guideline IDs to a profile.
+    /// </summary>
     internal static FacturXProfile? ProfileFromGuideline(string? id)
     {
         if (string.IsNullOrWhiteSpace(id)) return null;
@@ -163,6 +167,7 @@ public static partial class FacturX
         if (id.EndsWith(":minimum", StringComparison.OrdinalIgnoreCase)) return FacturXProfile.Minimum;
         if (id.EndsWith(":basicwl", StringComparison.OrdinalIgnoreCase)) return FacturXProfile.BasicWL;
         if (id.EndsWith(":basic", StringComparison.OrdinalIgnoreCase)) return FacturXProfile.Basic;
+        if (id.EndsWith(":comfort", StringComparison.OrdinalIgnoreCase)) return FacturXProfile.EN16931;
         if (id.EndsWith(":extended", StringComparison.OrdinalIgnoreCase)) return FacturXProfile.Extended;
         if (id == "urn:cen.eu:en16931:2017") return FacturXProfile.EN16931;
         return null;

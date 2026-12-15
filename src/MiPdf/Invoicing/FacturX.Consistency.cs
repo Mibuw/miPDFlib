@@ -42,7 +42,8 @@ public static partial class FacturX
     /// appears anywhere in the text. Common formats are recognised – grouped IBANs and VAT identifiers, amounts with two
     /// decimals in German, English and Swiss notation, numeric dates and German, English and French month names. The
     /// due date also counts as found as a term in days from the issue date ("zahlbar innerhalb von 14 Tagen", "30 days",
-    /// "30 jours"), a BIC with and without the branch code XXX. Of the VAT identifier and the tax number one is enough:
+    /// "30 jours"), a BIC with and without the branch code XXX, a name of several lines if each line appears, and the
+    /// total VAT as the VAT amounts of the rates that add up to it. Of the VAT identifier and the tax number one is enough:
     /// a German invoice may state the tax number instead of the VAT identifier (§ 14 (4) UStG); both are reported if
     /// neither appears. The account of the buyer debited by direct debit (BT-91) is not checked, as invoices show it
     /// masked. For incoming invoices the XML is legally binding; a value that differs in the PDF (for example another
@@ -94,9 +95,19 @@ public static partial class FacturX
                 if (!ContainsDate(text, due) && !ContainsTermInDays(text, issueDate, due))
                     findings.Add(new FacturXFinding("BT-9", "Payment due date", due));
 
+        // a name of several lines ("Herrn\nMax Mustermann") counts as found if each line appears: the invoice may show
+        // other text between them ("Name: Max Mustermann") or set them in columns
+        void CheckName(string term, string name, string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var lines = value.Split('\n', '\r').Select(l => l.Trim()).Where(l => l.Length > 0);
+            if (!lines.All(line => ContainsIdentifier(text, line)))
+                findings.Add(new FacturXFinding(term, name, value.Trim()));
+        }
+
         CheckText("BT-10", "Buyer reference", Element(agreement, "BuyerReference")?.Value);
-        CheckText("BT-27", "Seller name", Element(seller, "Name")?.Value);
-        CheckText("BT-44", "Buyer name", Element(buyer, "Name")?.Value);
+        CheckName("BT-27", "Seller name", Element(seller, "Name")?.Value);
+        CheckName("BT-44", "Buyer name", Element(buyer, "Name")?.Value);
 
         // a German invoice states the VAT identifier or the tax number (§ 14 (4) UStG): one of them is enough
         var registrations = seller?.Elements().Where(e => e.Name.LocalName == "SpecifiedTaxRegistration").Select(r => Element(r, "ID")).ToList() ?? [];
@@ -117,7 +128,7 @@ public static partial class FacturX
                 if (!ContainsBic(text, bic)) findings.Add(new FacturXFinding("BT-86", "Payment service provider identifier (BIC)", bic));
 
         string? currency = root?.Descendants().FirstOrDefault(e => e.Name.LocalName == "InvoiceCurrencyCode")?.Value.Trim();
-        void CheckAmount(string term, string name, string localName)
+        void CheckAmount(string term, string name, string localName, Func<decimal, bool>? foundOtherwise = null)
         {
             var candidates = root?.Descendants().Where(e => e.Name.LocalName == localName).ToList() ?? [];
             // BT-111 (VAT in accounting currency) uses the same element; prefer the one in the invoice currency
@@ -125,12 +136,27 @@ public static partial class FacturX
                 ?? candidates.FirstOrDefault();
             if (element == null) return;
             string value = element.Value.Trim();
-            if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) || !ContainsAmount(text, amount))
+            if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)
+                || (!ContainsAmount(text, amount) && foundOtherwise?.Invoke(amount) != true))
                 findings.Add(new FacturXFinding(term, name, value));
         }
 
+        // an invoice with several VAT rates may show only the VAT amount of each rate (BT-117): the total counts as
+        // found if each of them appears and they add up to it
+        bool VatAmountsPerRateFound(decimal total)
+        {
+            var perRate = new List<decimal>();
+            foreach (var tax in settlement?.Elements().Where(e => e.Name.LocalName == "ApplicableTradeTax") ?? [])
+            {
+                if (!decimal.TryParse(Element(tax, "CalculatedAmount")?.Value.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var vat))
+                    return false;
+                perRate.Add(vat);
+            }
+            return perRate.Count > 1 && perRate.Sum() == total && perRate.All(vat => ContainsAmount(text, vat));
+        }
+
         CheckAmount("BT-109", "Invoice total amount without VAT", "TaxBasisTotalAmount");
-        CheckAmount("BT-110", "Invoice total VAT amount", "TaxTotalAmount");
+        CheckAmount("BT-110", "Invoice total VAT amount", "TaxTotalAmount", VatAmountsPerRateFound);
         CheckAmount("BT-112", "Invoice total amount with VAT", "GrandTotalAmount");
         CheckAmount("BT-115", "Amount due for payment", "DuePayableAmount");
         return findings;

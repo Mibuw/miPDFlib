@@ -148,7 +148,9 @@ does and what is left to the application.
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10.
 - External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
   combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
-  the ZUGFeRD sample is validated with Mustang and the KoSIT validator.
+  the ZUGFeRD sample is validated with Mustang and the KoSIT validator. `tests/MiPdf.EInvoice` reads, saves again
+  and signs every invoice of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X, XRechnung) and compares the
+  results with `expected.txt`; it creates an invoice of every profile, which Mustang validates, also signed.
 - Fuzzing: `tests/MiPdf.Fuzz` mutates seed documents and runs about 40 operations on each result; the fuzz workflow
   runs it every night.
 - Real-world corpus: during development, a corpus of third-party PDFs is opened, every stream is

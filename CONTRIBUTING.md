@@ -34,7 +34,10 @@ Looking for a place to start? Issues labelled
    (CI treats warnings as errors). CI also validates the documents of `tests/MiPdf.Conformance` with veraPDF and
    verifies their signatures with OpenSSL; after
    changes to PDF/A, PDF/UA, tagging or redaction, run `dotnet run --project tests/MiPdf.Conformance -- <directory>` and check
-   the files with the flavours in `manifest.txt`.
+   the files with the flavours in `manifest.txt`. After changes to e-invoices or text extraction, run
+   `dotnet run --project tests/MiPdf.EInvoice -- <ZUGFeRD corpus> <directory>` from the repository root (the corpus
+   commit is in `.github/workflows/ci.yml`); `--update` rewrites `tests/MiPdf.EInvoice/expected.txt`, whose changes
+   belong into the pull request.
 5. Open the pull request and fill in the checklist.
 6. On your first pull request the CLA bot asks you to accept the [Contributor License Agreement](CLA.md) by
    posting a comment. This is needed once.

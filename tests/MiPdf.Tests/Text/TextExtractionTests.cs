@@ -72,6 +72,22 @@ public class TextExtractionTests
         Assert.Equal("Version 4.38x", Reopen(doc).ExtractText());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASpaceDrawnOverThePreviousLetterIsNoGap(bool sortByPosition)
+    {
+        // some generators draw a space over the letter before it, the next letter follows without a gap (ZUGFeRD
+        // samples: "Nr. 4 71102 vom 0 5.03.2018" before)
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var font = doc.GetFontResource(PdfStandardFont.Courier);
+        page.Resources[PdfName.Font] = new PdfDictionary { ["F1"] = font.Reference };
+        page.SetContent(Encoding.ASCII.GetBytes("BT /F1 12 Tf 72 700 Td [(Nr. 4) 600 ( ) (71102 vom 0) 600 ( ) (5.03.2018)] TJ ET"));
+        var options = new TextExtractionOptions { SortByPosition = sortByPosition };
+        Assert.Equal("Nr. 471102 vom 05.03.2018", Reopen(doc).ExtractText(options));
+    }
+
     [Fact]
     public void RotatedTextIsExtracted()
     {

@@ -1,0 +1,130 @@
+# Results of tests/MiPdf.EInvoice for the ZUGFeRD corpus (github.com/ZUGFeRD/corpus at the commit in
+# .github/workflows/ci.yml, job einvoice): file, attached XML, profile of the XMP metadata (FacturX.GetProfile),
+# profile of the XML (FacturX.DetectProfile), the business terms FacturX.CheckConsistency does not find in the
+# visible invoice; "-" for none. Those findings are values the PDF of the sample shows differently or not at all.
+# Written with --update.
+XML-Rechnung/FX/EN16931_1_Teilrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_2_Teilrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_AbweichenderZahlungsempf.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Betriebskostenabrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Einfach.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Einfach_DueDate.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Einfach_negativePaymentDue.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Elektron.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_ElektronischeAdresse.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Gutschrift.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Haftpflichtversicherung_Versicherungssteuer.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Innergemeinschaftliche_Lieferungen.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Kraftfahrversicherung_Bruttopreise.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Miete.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_OEPNV.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Physiotherapeut.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Rabatte.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_RechnungsUebertragung.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Rechnungskorrektur.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Reisekostenabrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_SEPA_Prenotification.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/EN16931_Sachversicherung_berechneter_Steuersatz.pdf	factur-x.xml	EN16931	EN16931	-
+XML-Rechnung/FX/XRECHNUNG_Betriebskostenabrechnung.pdf	xrechnung.xml	XRechnung	XRechnung	-
+XML-Rechnung/FX/XRECHNUNG_Einfach.pdf	xrechnung.xml	XRechnung	XRechnung	-
+XML-Rechnung/FX/XRECHNUNG_Elektron.pdf	xrechnung.xml	XRechnung	XRechnung	-
+XML-Rechnung/FX/XRECHNUNG_Reisekostenabrechnung.pdf	xrechnung.xml	XRechnung	XRechnung	-
+ZUGFeRDv1/correct/4s4u/additional-data-sample-1.pdf	ZUGFeRD-invoice.xml	Extended	Extended	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_BASIC_Einfach.pdf	ZUGFeRD-invoice.xml	Basic	Basic	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_BASIC_Rechnungskorrektur.pdf	ZUGFeRD-invoice.xml	Basic	Basic	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Einfach.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Haftpflichtversicherung_Versicherungssteuer.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-1
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Kraftfahrversicherung_Bruttopreise.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-1 BT-109
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Rabatte.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Rechnungskorrektur.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-115
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_SEPA_Prenotification.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-83
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_COMFORT_Sachversicherung_berechneter_Steuersatz.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-1
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_EXTENDED_Kostenrechnung.pdf	ZUGFeRD-invoice.xml	Extended	Extended	-
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_EXTENDED_Rechnungskorrektur.pdf	ZUGFeRD-invoice.xml	Extended	Extended	BT-115
+ZUGFeRDv1/correct/Intarsys/ZUGFeRD_1p0_EXTENDED_Warenrechnung.pdf	ZUGFeRD-invoice.xml	Extended	Extended	-
+ZUGFeRDv1/correct/Konik/acme_invoice-42_ZUGFeRD.pdf	ZUGFeRD-invoice.xml	Basic	Basic	BT-1 BT-2 BT-27 BT-44 BT-32 BT-83 BT-110 BT-112
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20140519_499.pdf	ZUGFeRD-invoice.xml	-	EN16931	BT-27 BT-32
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20140522_501.pdf	ZUGFeRD-invoice.xml	-	EN16931	BT-86
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20140703_502.pdf	ZUGFeRD-invoice.xml	-	EN16931	BT-86
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20150613_503.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-109 BT-110 BT-112 BT-115
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20151008_504.pdf	ZUGFeRD-invoice.xml	EN16931	EN16931	BT-2 BT-9
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20151008_504new.pdf	ZUGFeRD-invoice.xml	Extended	Extended	BT-2 BT-9
+ZUGFeRDv1/correct/Mustangproject/MustangGnuaccountingBeispielRE-20170509_505.pdf	ZUGFeRD-invoice.xml	-	Extended	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Avoir_FR_type381_BASIC.pdf	factur-x.xml	Basic	Basic	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_DOM_BASICWL.pdf	factur-x.xml	BasicWL	BasicWL	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_DOM_MINIMUM.pdf	factur-x.xml	Minimum	Minimum	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_FR_BASICWL.pdf	factur-x.xml	BasicWL	BasicWL	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_FR_MINIMUM.pdf	factur-x.xml	Minimum	Minimum	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_UE_BASICWL.pdf	factur-x.xml	BasicWL	BasicWL	-
+ZUGFeRDv2/correct/FNFE-factur-x-examples/Facture_UE_MINIMUM.pdf	factur-x.xml	Minimum	Minimum	-
+ZUGFeRDv2/correct/Mustangproject/MustangGnuaccountingBeispielRE-20190610_507.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/Mustangproject/MustangGnuaccountingBeispielRE-20201121_508.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/Mustangproject/MustangGnuaccountingBeispielRE-20201121_508_withBOM.pdf	factur-x.xml	EN16931	EN16931	BT-1 BT-2 BT-9 BT-83
+ZUGFeRDv2/correct/PHP_@gpFacturX/sample_inofficial_20190125_atgp_factur-x_v_1_0.pdf	factur-x.xml	EN16931	EN16931	BT-1 BT-2 BT-9 BT-27 BT-44 BT-31 BT-83 BT-84 BT-86 BT-109 BT-110 BT-112 BT-115
+ZUGFeRDv2/correct/intarsys/BASIC/zugferd_2p0_BASIC_Einfach.pdf	zugferd-invoice.xml	Basic	Basic	-
+ZUGFeRDv2/correct/intarsys/BASIC/zugferd_2p0_BASIC_Rechnungskorrektur.pdf	zugferd-invoice.xml	Basic	Basic	-
+ZUGFeRDv2/correct/intarsys/BASIC/zugferd_2p0_BASIC_Taxifahrt.pdf	zugferd-invoice.xml	Basic	Basic	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_1_Teilrechnung.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_2_Teilrechnung.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_AbweichenderZahlungsempf.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Betriebskostenabrechnung.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Einfach.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Elektron.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_ElektronischeAdresse.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Gutschrift.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Haftpflichtversicherung_Versicherungssteuer.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Innergemeinschaftliche_Lieferungen.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Kraftfahrversicherung_Bruttopreise.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Miete.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_OEPNV.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Physiotherapeut.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Rabatte.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_RechnungsUebertragung.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Rechnungskorrektur.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Reisekostenabrechnung.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_SEPA_Prenotification.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EN16931/zugferd_2p0_EN16931_Sachversicherung_berechneter_Steuersatz.pdf	zugferd-invoice.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/intarsys/EXTENDED/zugferd_2p0_EXTENDED_Fremdwaehrung.pdf	zugferd-invoice.xml	Extended	Extended	-
+ZUGFeRDv2/correct/intarsys/EXTENDED/zugferd_2p0_EXTENDED_InnergemeinschLieferungMehrereBestellungen.pdf	zugferd-invoice.xml	Extended	Extended	-
+ZUGFeRDv2/correct/intarsys/EXTENDED/zugferd_2p0_EXTENDED_Kostenrechnung.pdf	zugferd-invoice.xml	Extended	Extended	-
+ZUGFeRDv2/correct/intarsys/EXTENDED/zugferd_2p0_EXTENDED_Rechnungskorrektur.pdf	zugferd-invoice.xml	Extended	Extended	-
+ZUGFeRDv2/correct/intarsys/EXTENDED/zugferd_2p0_EXTENDED_Warenrechnung.pdf	zugferd-invoice.xml	Extended	Extended	-
+ZUGFeRDv2/correct/intarsys/MINIMUM/zugferd_2p0_MINIMUM.pdf	zugferd-invoice.xml	Minimum	Minimum	-
+ZUGFeRDv2/correct/symtrax/Beispiele/BASIC WL/zugferd_2p1_BASIC-WL_Buchungshilfe.pdf	factur-x.xml	BasicWL	BasicWL	-
+ZUGFeRDv2/correct/symtrax/Beispiele/BASIC WL/zugferd_2p1_BASIC-WL_Einfach.pdf	factur-x.xml	BasicWL	BasicWL	BT-84
+ZUGFeRDv2/correct/symtrax/Beispiele/BASIC/zugferd_2p1_BASIC_Einfach.pdf	factur-x.xml	Basic	Basic	-
+ZUGFeRDv2/correct/symtrax/Beispiele/BASIC/zugferd_2p1_BASIC_Rechnungskorrektur.pdf	factur-x.xml	Basic	Basic	-
+ZUGFeRDv2/correct/symtrax/Beispiele/BASIC/zugferd_2p1_BASIC_Taxifahrt.pdf	factur-x.xml	Basic	Basic	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_1_Teilrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_2_Teilrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_AbweichenderZahlungsempf.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Betriebskostenabrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Betriebskostenabrechnung_XRechnung_embedded.pdf	factur-x.xml	EN16931	XRechnung	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Einfach.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Einfach_DueDate.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Einfach_negativePaymentDue.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Elektron.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Elektron_XRechnung.pdf	factur-x.xml	EN16931	XRechnung	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Elektron_embedded.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_ElektronischeAdresse.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Gutschrift.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Haftpflichtversicherung_Versicherungssteuer.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Innergemeinschaftliche_Lieferungen.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Kraftfahrversicherung_Bruttopreise.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Miete.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_OEPNV.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Physiotherapeut.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Rabatte.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_RechnungsUebertragung.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Rechnungskorrektur.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Reisekostenabrechnung.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Reisekostenabrechnung_XRechnung_embedded.pdf	factur-x.xml	EN16931	XRechnung	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_SEPA_Prenotification.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EN16931/zugferd_2p1_EN16931_Sachversicherung_berechneter_Steuersatz.pdf	factur-x.xml	EN16931	EN16931	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EXTENDED/zugferd_2p1_EXTENDED_Fremdwaehrung.pdf	factur-x.xml	Extended	Extended	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EXTENDED/zugferd_2p1_EXTENDED_InnergemeinschLieferungMehrereBestellungen.pdf	factur-x.xml	Extended	Extended	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EXTENDED/zugferd_2p1_EXTENDED_Kostenrechnung.pdf	factur-x.xml	Extended	Extended	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EXTENDED/zugferd_2p1_EXTENDED_Rechnungskorrektur.pdf	factur-x.xml	Extended	Extended	-
+ZUGFeRDv2/correct/symtrax/Beispiele/EXTENDED/zugferd_2p1_EXTENDED_Warenrechnung.pdf	factur-x.xml	Extended	Extended	-
+ZUGFeRDv2/correct/symtrax/Beispiele/MINIMUM/zugferd_2p1_MINIMUM_Buchungshilfe.pdf	factur-x.xml	Minimum	Minimum	-
+ZUGFeRDv2/correct/symtrax/Beispiele/MINIMUM/zugferd_2p1_MINIMUM_Rechnung.pdf	factur-x.xml	Minimum	Minimum	-

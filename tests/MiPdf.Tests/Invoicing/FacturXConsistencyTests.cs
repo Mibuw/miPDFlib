@@ -74,6 +74,8 @@ public class FacturXConsistencyTests
         "Gesamtbetrag 1.190,00 EUR",
     };
 
+    private const string Iban = "IBAN DE02 1203 0000 0000 2020 51";
+
     /// <summary>A visible invoice with the given lines, the XML embedded, saved and reopened.</summary>
     private static PdfDocument Invoice(params string[] lines) => Invoice(Xml(), lines);
 
@@ -215,7 +217,33 @@ public class FacturXConsistencyTests
         Assert.Throws<PdfException>(() => FacturX.CheckConsistency(doc));
     }
 
+    [Fact]
+    public void ANameOfSeveralLinesIsFoundLineByLine()
+    {
+        // ZUGFeRD samples: "Herrn\nMax Mustermann" shown as "Herrn" and "Name: Max Mustermann"
+        var xml = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Xml()).Replace("Example Buyer AG", "Herrn\nMax Mustermann"));
+        string[] Lines(string name) => [.. GermanInvoice.Where(l => l != "Example Buyer AG"), "Herrn", "Name: " + name, Iban];
+        Assert.Empty(FacturX.CheckConsistency(Invoice(xml, Lines("Max Mustermann"))));
+        Assert.Equal("BT-44", FacturX.CheckConsistency(Invoice(xml, Lines("Moritz Mustermann"))).Single().BusinessTerm);
+    }
+
+    [Fact]
+    public void TheTotalVatIsFoundAsTheAmountsOfTheRates()
+    {
+        // an invoice with two VAT rates that shows only the VAT of each rate (BT-117), not their sum
+        var xml = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Xml()).Replace("<ram:SpecifiedTradeSettlementHeaderMonetarySummation>",
+            "<ram:ApplicableTradeTax><ram:CalculatedAmount>70.00</ram:CalculatedAmount></ram:ApplicableTradeTax>" +
+            "<ram:ApplicableTradeTax><ram:CalculatedAmount>120.00</ram:CalculatedAmount></ram:ApplicableTradeTax>" +
+            "<ram:SpecifiedTradeSettlementHeaderMonetarySummation>"));
+        string[] Lines(string vat19) => [.. GermanInvoice.Where(l => !l.StartsWith("USt")), "USt 7 % 70,00 EUR", "USt 19 % " + vat19 + " EUR", Iban];
+        Assert.Empty(FacturX.CheckConsistency(Invoice(xml, Lines("120,00"))));
+        Assert.Equal("BT-110", FacturX.CheckConsistency(Invoice(xml, Lines("121,00"))).Single().BusinessTerm);
+    }
+
     [Theory]
+    [InlineData("urn:ferd:CrossIndustryDocument:invoice:1p0:basic", FacturXProfile.Basic)]
+    [InlineData("urn:ferd:CrossIndustryDocument:invoice:1p0:comfort", FacturXProfile.EN16931)]
+    [InlineData("urn:ferd:CrossIndustryDocument:invoice:1p0:extended", FacturXProfile.Extended)]
     [InlineData("urn:factur-x.eu:1p0:minimum", FacturXProfile.Minimum)]
     [InlineData("urn:factur-x.eu:1p0:basicwl", FacturXProfile.BasicWL)]
     [InlineData("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic", FacturXProfile.Basic)]
