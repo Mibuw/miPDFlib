@@ -141,7 +141,8 @@ System.Security.Cryptography.Pkcs to 10.0.16: on .NET 8, 10.0.15 brought in a de
 1.9.0 releases rows 79 to 84: redaction outside the pages and the removal of hidden information, the overall verdict
 of a signature, online revocation checking with the stored validation data, content time-stamps, signing that
 keeps every PDF/A level conforming, and Markdown that keeps the titles of numbered pages. 1.9.1 releases rows 85
-and 86: Blazor WebAssembly, and the more precise checks of incoming e-invoices.
+and 86: Blazor WebAssembly, and the more precise checks of incoming e-invoices. 1.9.2 releases row 87: the fixes
+of text extraction and of the checks of e-invoices that the check of the ZUGFeRD corpus in CI found.
 
 The items of the roadmap so far:
 

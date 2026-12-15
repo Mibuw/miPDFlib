@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.9.2
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.9.2. A maintenance release
+from a new check in CI, which reads every invoice of the ZUGFeRD corpus: text extraction no longer splits words and
+numbers at spaces that some invoice generators draw over the letter before them, and the checks of incoming
+e-invoices recognise ZUGFeRD 1.0 COMFORT and report fewer values that the invoice does show. The public API is
+the same as in 1.9.1.
 
 ### Fixed
 
