@@ -81,8 +81,10 @@ code is yours to contribute. This keeps the licensing of the project clear for a
 - Every bug fix comes with a regression test, every feature with tests (xUnit, `tests/MiPdf.Tests`).
 - Prefer round-trip tests: create → save → open with the library's own parser → check.
 - What must hold for any input – reading never raises anything but `PdfException`, what is written is read back,
-  redacted text is left nowhere in the file – is tested as a property with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)); add a property
-  where one fits. A failing property names the input and the seed to generate it again.
+  redacted text is left nowhere in the file – is tested as a property with FsCheck ([PropertyTests.cs](tests/MiPdf.Tests/Core/PropertyTests.cs)); properties of
+  whole documents – page operations compared with a model of the pages, incremental updates, the cross-reference
+  table, extracted text, graphics states – are in [DocumentPropertyTests.cs](tests/MiPdf.Tests/Core/DocumentPropertyTests.cs). Add a property where one fits.
+  A failing property names the input and the seed to generate it again.
 - Test documents are generated in the test code. Small binary fixtures may be added to `tests/MiPdf.Tests/Resources`
   if they are synthetic and free of confidential or personal data.
 - Signature tests use the test PKI in the test project; never commit real certificates or private keys.

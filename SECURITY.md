@@ -108,6 +108,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   random content streams – also behind filters and predictors – raise no exception other than `PdfException`; objects,
   strings, numbers and text strings are read back as written, and encrypted documents open with their passwords only;
   redacted text and hidden information placed anywhere in a generated document are left nowhere in the saved file.
+  For whole documents ([DocumentPropertyTests.cs](tests/MiPdf.Tests/Core/DocumentPropertyTests.cs)): random page
+  operations give the pages of a model, incremental updates leave the file before them unchanged, saved files
+  reference only objects of their cross-reference table and keep nothing of removed pages.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - OpenSSF Best Practices badge at the passing level, and level 2 of the OpenSSF Baseline (OSPS Baseline)
   ([project 17665](https://www.bestpractices.dev/projects/17665)).

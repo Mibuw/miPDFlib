@@ -13,6 +13,10 @@
 
 ### Fixed
 
+- **Reading numbers:** Real numbers were read up to one unit in the last place away from the nearest `double`
+  ("0.87" as 0.8700000000000001, "-.7" as -0.7000000000000001), as the digits after the point were added one by one.
+  They are now read as the nearest `double`. Pages with transparency, for example, were rendered with some colors 1
+  off after the document was saved and read again. Found by the new property-based tests.
 - **Encryption:** A document encrypted with AES-256 whose `/OE` or `/UE` entry is shorter or longer than the 32 bytes
   the standard requires threw a `CryptographicException` when its text or streams were read; it now throws a
   `PdfException` if the entry is shorter, and bytes after the first 32 are ignored, as after `/O` and `/U`.
@@ -60,6 +64,16 @@
   `StartData`, the CID maps of CIDFontType 2, CMaps with all their blocks, the mappings of composite fonts, `Metrics`
   and the widths of the standard fonts. The coverage on .NET 10 is now 91.0 % of the lines and 75.6 % of the
   branches.
+- New property-based tests of whole documents (FsCheck, new inputs on every run):
+  - Pages of any size and rotation keep their boxes when saved.
+  - Random sequences of page operations (add, insert, remove, move, reorder with repeated pages, import, rotate)
+    give the pages of a model of the document, in a page tree that has each page once and the fonts of its content.
+  - Incremental updates leave the file before them unchanged, and every version opens with its own pages.
+  - Saved files have a cross-reference table entry for each object they reference, and no object of a removed page.
+  - Text of the standard fonts and of an embedded TrueType font (Latin, Greek, Cyrillic) is extracted as written.
+  - What is drawn after a graphics state is restored is not changed by random drawing within it, and rendering
+    gives the same pixels after saving.
+  - Real numbers of any number of digits are read as the nearest `double`.
 
 ## 1.9.2
 

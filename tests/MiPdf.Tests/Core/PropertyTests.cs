@@ -32,7 +32,7 @@ public class PropertyTests
         (1, Gen.Choose(0xE000, 0xFFFF).Select(Character)),
         (1, Gen.Elements("\U0001F600", "\U0001D11E", "\U00020000")));
 
-    private static readonly Gen<string> Texts = TextPiece.ListOf().Select(string.Concat);
+    internal static readonly Gen<string> Texts = TextPiece.ListOf().Select(string.Concat);
 
     private static readonly Gen<byte[]> Bytes = Gen.Choose(0, 255).Select(b => (byte)b).ArrayOf();
 
@@ -150,6 +150,22 @@ public class PropertyTests
             double tolerance = Math.Max(1e-6, Math.Abs(value) * 1e-14);
             Assert.InRange(parsed.Value - value, -tolerance, tolerance);
         }));
+
+    [Fact]
+    public Task RealsAreReadAsTheNearestDouble()
+    {
+        // up to 20 digits before and 25 after the point: also more than a double holds and more than 10^22 divides exactly
+        var digits = Gen.Choose(0, 9).Select(d => (char)('0' + d)).ArrayOf().Select(d => new string(d));
+        var reals = Gen.Zip(Gen.Zip(Gen.Elements("", "-", "+"), digits.Where(d => d.Length <= 20)), digits.Where(d => d.Length <= 25),
+            (whole, fraction) => whole.Item1 + whole.Item2 + "." + fraction);
+        return Verify(Prop.ForAll(Arb.From(reals), text =>
+        {
+            var parsed = Assert.IsType<PdfNumber>(Parse(Encoding.ASCII.GetBytes(text)));
+            // exactly, not within a tolerance
+            double expected = text.Trim('+', '-') == "." ? 0 : double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(expected == parsed.Value, $"{text}: {parsed.Value:R}, expected {expected:R}");
+        }), maxTest: 500, endSize: 30);
+    }
 
     [Fact]
     public Task ObjectsReadBackAreWrittenTheSameWay() =>
@@ -431,7 +447,7 @@ public class PropertyTests
     /// Checks the property with <paramref name="maxTest"/> inputs that grow up to <paramref name="endSize"/> (about the
     /// length of the lists); a run that takes more than a minute counts as a hang.
     /// </summary>
-    private static async Task Verify(Property property, int maxTest = 200, int endSize = 100)
+    internal static async Task Verify(Property property, int maxTest = 200, int endSize = 100)
     {
         var config = Config.QuickThrowOnFailure.WithMaxTest(maxTest).WithEndSize(endSize);
         var run = Task.Run(() => Check.One(config, property));

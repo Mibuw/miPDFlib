@@ -156,6 +156,13 @@ internal sealed class PdfLexer
         return true;
     }
 
+    /// <summary>The largest integer that a double holds exactly with all integers below it (2^53).</summary>
+    private const long MaxExactInteger = 1L << 53;
+
+    /// <summary>The powers of ten that are doubles exactly.</summary>
+    private static readonly double[] PowersOfTen =
+        [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+
     private bool ReadNumber()
     {
         int start = Position;
@@ -172,9 +179,13 @@ internal sealed class PdfLexer
             if (_data[i] == '-') negative = true;
             i++;
         }
-        long intPart = 0;
-        double fraction = 0, scale = 1;
-        bool isReal = false, overflow = false;
+        // a real is its digits as an integer divided by a power of ten: while the digits fit into the 53 bits of a
+        // double and the power is exact (up to 10^22), the one division rounds correctly, so "0.87" is the double
+        // nearest to 0.87 (adding the digits one by one is off in the last bit)
+        int digitsStart = i;
+        long intPart = 0, digits = 0;
+        int fractionDigits = 0;
+        bool isReal = false, overflow = false, exact = true;
         for (; i < p; i++)
         {
             byte c = _data[i];
@@ -185,22 +196,22 @@ internal sealed class PdfLexer
             }
             else if (c >= '0' && c <= '9')
             {
-                if (isReal)
-                {
-                    scale /= 10;
-                    fraction += (c - '0') * scale;
-                }
+                int digit = c - '0';
+                if (exact && digits <= (MaxExactInteger - digit) / 10) digits = digits * 10 + digit;
+                else exact = false;
+                if (isReal) fractionDigits++;
                 else if (intPart > (long.MaxValue - 9) / 10) overflow = true;
-                else intPart = intPart * 10 + (c - '0');
+                else intPart = intPart * 10 + digit;
             }
             else break;
         }
         Position = p;
         if (isReal || overflow)
         {
-            double d = intPart + fraction;
-            if (overflow && !double.TryParse(Encoding.ASCII.GetString(_data, start, p - start).TrimStart('+', '-').Split('.')[0],
-                    NumberStyles.Float, CultureInfo.InvariantCulture, out d))
+            double d;
+            if (exact && fractionDigits < PowersOfTen.Length) d = digits / PowersOfTen[fractionDigits];
+            else if (!double.TryParse(Encoding.ASCII.GetString(_data, digitsStart, i - digitsStart), NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out d))
                 d = double.MaxValue;
             if (negative) d = -d;
             Kind = TokenKind.Real;
