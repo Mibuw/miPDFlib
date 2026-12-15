@@ -11,6 +11,20 @@
   `Dispose` threw a `PdfException` ("Text extraction failed"), as if the file were damaged; it now throws
   `ObjectDisposedException`. `Dispose` also closes the file of a document with data before its `%PDF-` header
   (such as print job data); before, the file stayed open until the garbage collector released it.
+- **Rendering, Type 1 fonts:** A line or curve that a glyph draws right after `hsbw` or `closepath` without a move
+  started at the origin or at the start of the subpath; it now starts at the current point (the side bearing after
+  `hsbw`; `closepath` does not move it), as the Type 1 specification and FreeType have it.
+- **Rendering, CFF fonts:** The charstring operator `index` with a negative argument put 0 on the stack; it now copies
+  the top element, as the Type 2 charstring specification says.
+- **PostScript, Type 1 fonts:** `charpath` drew a flex (the standard OtherSubrs) at the start of a subpath from the
+  wrong point, and placed the accent of a character composed with `seac` without the side bearing of the character;
+  both now as FreeType and Ghostscript draw them.
+- **PostScript, CIDFontType 0:** Charstrings of font dictionaries without `lenIV` were read as not encrypted; `lenIV`
+  now defaults to 4 as in Type 1 fonts (FreeType and Ghostscript do the same). Before, such glyphs had no width and
+  `charpath` gave no outlines.
+- **PostScript, `pathbbox`:** A `moveto` at the end of the path was part of the box; it is now left out unless it is
+  the whole path, as in Ghostscript. Text measured with `charpath pathbbox` reached up to the current point after the
+  last glyph.
 
 ### Project
 
@@ -22,6 +36,14 @@
   trailer only give `PdfException`; separate documents read, rendered, filled and signed on many threads at once give
   the results they give one after the other, also with one font shared by all; documents read from a file throw
   `ObjectDisposedException` after `Dispose`. The error handling guide says what is thread-safe.
+- New tests for the font programs: the charstring operators of CFF (Type 2) and Type 1 fonts with subroutines, flex,
+  hint replacement, `seac` and all encodings of numbers; the structures of CFF fonts (INDEX offsets of all sizes,
+  charsets, encodings, CID-keyed fonts with FDSelect, damaged offsets) and of Type 1 programs (binary, hexadecimal and
+  PFB, `lenIV`), with the outlines compared to those of the Type 1 interpreter of miPDFlib.PostScript; on the
+  PostScript side TrueType outlines (off-curve points, composite glyphs), CIDFontType 0 glyph data after
+  `StartData`, the CID maps of CIDFontType 2, CMaps with all their blocks, the mappings of composite fonts, `Metrics`
+  and the widths of the standard fonts. The coverage on .NET 10 is now 91.0 % of the lines and 75.6 % of the
+  branches.
 
 ## 1.9.2
 

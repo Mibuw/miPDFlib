@@ -322,7 +322,7 @@ internal sealed partial class PsInterpreter
         });
         Op("pathbbox", ip =>
         {
-            var bounds = ip.GState.Path.Bounds() ?? throw new PsError("nocurrentpoint");
+            var bounds = ip.GState.Path.Bounds(trailingMove: false) ?? throw new PsError("nocurrentpoint");
             if (!ip.GState.Ctm.TryInvert(out var inverse)) throw new PsError("undefinedresult");
             var corners = new[]
             {

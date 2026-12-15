@@ -16,10 +16,10 @@ namespace MiPdf.Tests.PostScript;
 /// </summary>
 public class FontTests
 {
-    private static PdfDocument Convert(string program, out PsJobResult result) =>
+    internal static PdfDocument Convert(string program, out PsJobResult result) =>
         PsConverter.Convert(Encoding.Latin1.GetBytes(program), out result);
 
-    private static (PdfDocument Doc, RenderedPage Page) RenderDoc(string program)
+    internal static (PdfDocument Doc, RenderedPage Page) RenderDoc(string program)
     {
         var doc = Convert(program, out var result);
         Assert.Null(result.ErrorName);
@@ -27,7 +27,7 @@ public class FontTests
         return (reopened, PdfRenderer.Render(reopened.GetPage(1), new PdfRenderOptions { Dpi = 72 }));
     }
 
-    private static (int R, int G, int B) At(RenderedPage page, double x, double y)
+    internal static (int R, int G, int B) At(RenderedPage page, double x, double y)
     {
         int i = ((page.Height - 1 - (int)y) * page.Width + (int)x) * 4;
         return (page.Rgba[i], page.Rgba[i + 1], page.Rgba[i + 2]);
@@ -35,14 +35,23 @@ public class FontTests
 
     // ------------------------------------------------------------------ a Type 1 test font
 
-    private static byte[] Charstring(params object[] items)
+    /// <summary>A charstring encrypted with lenIV 4.</summary>
+    internal static byte[] Charstring(params object[] items) =>
+        Type1Charstrings.Encrypt(PlainCharstring(items), Type1Charstrings.CharstringKey, new byte[] { 1, 2, 3, 4 });
+
+    /// <summary>A charstring without encryption (lenIV -1).</summary>
+    internal static byte[] PlainCharstring(params object[] items)
     {
         var bytes = new List<byte>();
         foreach (var item in items)
         {
             if (item is string command)
             {
-                bytes.Add(command switch { "hsbw" => 13, "rmoveto" => 21, "rlineto" => 5, "closepath" => 9, "endchar" => 14, _ => throw new ArgumentException(command) });
+                bytes.Add(command switch
+                {
+                    "hsbw" => 13, "rmoveto" => 21, "rlineto" => 5, "rrcurveto" => 8, "closepath" => 9, "callsubr" => 10, "return" => 11,
+                    "endchar" => 14, _ => throw new ArgumentException(command),
+                });
                 continue;
             }
             int v = (int)item;
@@ -63,17 +72,17 @@ public class FontTests
                 bytes.AddRange(new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v });
             }
         }
-        return Type1Charstrings.Encrypt(bytes.ToArray(), Type1Charstrings.CharstringKey, new byte[] { 1, 2, 3, 4 });
+        return bytes.ToArray();
     }
 
-    private static readonly byte[] Notdef = Charstring(0, 500, "hsbw", "endchar");
-    private static readonly byte[] Square = Charstring(50, 600, "hsbw", 0, 0, "rmoveto", 500, 0, "rlineto", 0, 500, "rlineto", -500, 0, "rlineto", "closepath", "endchar");
-    private static readonly byte[] Triangle = Charstring(50, 700, "hsbw", 0, 0, "rmoveto", 600, 0, "rlineto", -300, 600, "rlineto", "closepath", "endchar");
+    internal static readonly byte[] Notdef = Charstring(0, 500, "hsbw", "endchar");
+    internal static readonly byte[] Square = Charstring(50, 600, "hsbw", 0, 0, "rmoveto", 500, 0, "rlineto", 0, 500, "rlineto", -500, 0, "rlineto", "closepath", "endchar");
+    internal static readonly byte[] Triangle = Charstring(50, 700, "hsbw", 0, 0, "rmoveto", 600, 0, "rlineto", -300, 600, "rlineto", "closepath", "endchar");
 
-    private static string Hex(byte[] bytes) => "<" + System.Convert.ToHexString(bytes) + ">";
+    internal static string Hex(byte[] bytes) => "<" + System.Convert.ToHexString(bytes) + ">";
 
     /// <summary>The test font as font dictionary in PostScript.</summary>
-    private static string TestFont(string name = "TestFont") =>
+    internal static string TestFont(string name = "TestFont") =>
         $"/{name} 10 dict begin /FontType 1 def /FontName /{name} def /FontMatrix [0.001 0 0 0.001 0 0] def " +
         "/FontBBox [0 0 1000 1000] def /PaintType 0 def /Encoding StandardEncoding def " +
         "/Private 4 dict dup begin /lenIV 4 def /Subrs 0 array def /BlueValues [-10 0 500 510] def end def " +
@@ -105,7 +114,7 @@ public class FontTests
                string.Concat(Enumerable.Repeat(new string('0', 64) + "\n", 8)) + "cleartomark\n";
     }
 
-    private const string Page = "<< /PageSize [300 200] >> setpagedevice\n";
+    internal const string Page = "<< /PageSize [300 200] >> setpagedevice\n";
 
     [Theory]
     [InlineData(false)]

@@ -314,11 +314,12 @@ internal sealed partial class PsInterpreter
                             subrs.Add(end > start && end <= glyphData.Length ? glyphData.AsSpan((int)start, (int)(end - start)).ToArray() : Array.Empty<byte>());
                         }
                     }
+                    // lenIV defaults to 4 as in Type 1 fonts (FreeType and Ghostscript do the same)
                     var fdMatrix = fdDict.Map.TryGetValue(Key("FontMatrix"), out var fm) && fm.IsArray ? ToMatrix(fm) : new Matrix(0.001, 0, 0, 0.001, 0, 0);
                     fdFonts.Add(new PsFont
                     {
                         Kind = PsFontKind.Type1, Name = name + "-FD" + index++, Dict = fdDict, BaseMatrix = fdMatrix, FontBBox = bbox,
-                        Private = priv, LenIV = Private("lenIV", -1), RawSubrList = subrs, RawCharStrings = new Dictionary<string, byte[]>(),
+                        Private = priv, LenIV = Private("lenIV", 4), RawSubrList = subrs, RawCharStrings = new Dictionary<string, byte[]>(),
                     });
                 }
                 return new PsFont

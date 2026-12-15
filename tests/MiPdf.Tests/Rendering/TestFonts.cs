@@ -155,16 +155,140 @@ internal static class TestFonts
 
     private static byte[] U32(int v) => new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v };
 
-    /// <summary>A TrueType glyph: a square of 500 units (four points on the curve).</summary>
-    public static byte[] SquareGlyph()
+    /// <summary>A TrueType glyph: a square of 500 units or the given size (four points on the curve).</summary>
+    public static byte[] SquareGlyph(int size = 500)
     {
         var bytes = new List<byte>();
-        foreach (int v in new[] { 1, 0, 0, 500, 500 }) bytes.AddRange(U16(v)); // one contour, bounds
-        bytes.AddRange(U16(3));                                              // its last point
-        bytes.AddRange(U16(0));                                              // no instructions
-        bytes.AddRange(new byte[] { 1, 1, 1, 1 });                           // flags: on the curve, 16-bit coordinates
-        foreach (int dx in new[] { 0, 500, 0, -500 }) bytes.AddRange(U16(dx));
-        foreach (int dy in new[] { 0, 0, 500, 0 }) bytes.AddRange(U16(dy));
+        foreach (int v in new[] { 1, 0, 0, size, size }) bytes.AddRange(U16(v)); // one contour, bounds
+        bytes.AddRange(U16(3));                                                // its last point
+        bytes.AddRange(U16(0));                                                // no instructions
+        bytes.AddRange(new byte[] { 1, 1, 1, 1 });                             // flags: on the curve, 16-bit coordinates
+        foreach (int dx in new[] { 0, size, 0, -size }) bytes.AddRange(U16(dx));
+        foreach (int dy in new[] { 0, 0, size, 0 }) bytes.AddRange(U16(dy));
+        return bytes.ToArray();
+    }
+
+    /// <summary>
+    /// A simple TrueType glyph from contours of points (on or off the curve), with the compact encodings of the format:
+    /// one-byte coordinates with their sign in the flags, unchanged coordinates without bytes and repeated flags.
+    /// </summary>
+    public static byte[] SimpleGlyph(params (int X, int Y, bool On)[][] contours)
+    {
+        var points = contours.SelectMany(c => c).ToList();
+        var bytes = new List<byte>();
+        bytes.AddRange(U16(contours.Length));
+        foreach (int v in new[] { points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y) }) bytes.AddRange(U16(v));
+        int last = -1;
+        foreach (var contour in contours) bytes.AddRange(U16(last += contour.Length));
+        bytes.AddRange(U16(2));
+        bytes.AddRange(new byte[] { 0xB0, 0x01 }); // two instruction bytes (skipped by the parsers)
+        var flags = new List<byte>();
+        var xs = new List<byte>();
+        var ys = new List<byte>();
+        int px = 0, py = 0;
+        foreach (var (x, y, on) in points)
+        {
+            byte flag = (byte)(on ? 1 : 0);
+            Coordinate(x - px, 2, 16, ref flag, xs);
+            Coordinate(y - py, 4, 32, ref flag, ys);
+            flags.Add(flag);
+            (px, py) = (x, y);
+        }
+        // runs of the same flag: the flag with the repeat bit and the number of repetitions
+        for (int i = 0; i < flags.Count;)
+        {
+            int run = 1;
+            while (i + run < flags.Count && flags[i + run] == flags[i] && run < 256) run++;
+            if (run > 1)
+            {
+                bytes.Add((byte)(flags[i] | 8));
+                bytes.Add((byte)(run - 1));
+            }
+            else bytes.Add(flags[i]);
+            i += run;
+        }
+        bytes.AddRange(xs);
+        bytes.AddRange(ys);
+        return bytes.ToArray();
+    }
+
+    private static void Coordinate(int delta, byte shortBit, byte sameOrPositiveBit, ref byte flag, List<byte> data)
+    {
+        if (delta == 0) flag |= sameOrPositiveBit;
+        else if (Math.Abs(delta) <= 255)
+        {
+            flag |= shortBit;
+            if (delta > 0) flag |= sameOrPositiveBit;
+            data.Add((byte)Math.Abs(delta));
+        }
+        else data.AddRange(U16(delta));
+    }
+
+    /// <summary>A component of a composite TrueType glyph: its flags, glyph, arguments and transformation (F2Dot14 values).</summary>
+    public static byte[] Component(int flags, int glyph, int arg1, int arg2, params double[] transform)
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange(U16(flags));
+        bytes.AddRange(U16(glyph));
+        if ((flags & 1) != 0)
+        {
+            bytes.AddRange(U16(arg1));
+            bytes.AddRange(U16(arg2));
+        }
+        else bytes.AddRange(new[] { (byte)(sbyte)arg1, (byte)(sbyte)arg2 });
+        foreach (double v in transform) bytes.AddRange(U16((int)Math.Round(v * 16384)));
+        return bytes.ToArray();
+    }
+
+    /// <summary>A composite TrueType glyph of components (see <see cref="Component"/>).</summary>
+    public static byte[] CompositeOf(params byte[][] components) =>
+        new[] { -1, 0, 0, 500, 500 }.SelectMany(U16).Concat(components.SelectMany(c => c)).ToArray();
+
+    /// <summary>A cmap table with subtables for (platform, encoding).</summary>
+    public static byte[] Cmap(params (int Platform, int Encoding, byte[] Subtable)[] subtables)
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange(U16(0));
+        bytes.AddRange(U16(subtables.Length));
+        int offset = 4 + 8 * subtables.Length;
+        foreach (var (platform, encoding, subtable) in subtables)
+        {
+            bytes.AddRange(U16(platform));
+            bytes.AddRange(U16(encoding));
+            bytes.AddRange(U32(offset));
+            offset += subtable.Length;
+        }
+        foreach (var (_, _, subtable) in subtables) bytes.AddRange(subtable);
+        return bytes.ToArray();
+    }
+
+    /// <summary>A cmap subtable of format 6: the glyphs of the codes from <paramref name="first"/> on.</summary>
+    public static byte[] CmapFormat6(int first, params int[] glyphs) =>
+        new[] { 6, 10 + 2 * glyphs.Length, 0, first, glyphs.Length }.Concat(glyphs).SelectMany(U16).ToArray();
+
+    /// <summary>A cmap subtable of format 0 (one byte per code) with the given glyphs.</summary>
+    public static byte[] CmapFormat0(params (int Code, int Glyph)[] glyphs)
+    {
+        var bytes = new byte[262];
+        U16(0).CopyTo(bytes, 0);
+        U16(262).CopyTo(bytes, 2);
+        foreach (var (code, glyph) in glyphs) bytes[6 + code] = (byte)glyph;
+        return bytes;
+    }
+
+    /// <summary>A post table of format 2 that names the glyphs (all names are custom names).</summary>
+    public static byte[] Post(params string[] names)
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange(U32(0x00020000));
+        bytes.AddRange(new byte[28]);
+        bytes.AddRange(U16(names.Length));
+        for (int i = 0; i < names.Length; i++) bytes.AddRange(U16(258 + i));
+        foreach (string name in names)
+        {
+            bytes.Add((byte)name.Length);
+            bytes.AddRange(Encoding.ASCII.GetBytes(name));
+        }
         return bytes.ToArray();
     }
 
@@ -184,24 +308,33 @@ internal static class TestFonts
     }
 
     /// <summary>A bare TrueType font (head, maxp, loca, glyf) with the given glyphs; glyph 0 is the first of them.</summary>
-    public static byte[] TrueType(params byte[][] glyphs)
+    public static byte[] TrueType(params byte[][] glyphs) => TrueType(false, Array.Empty<(string, byte[])>(), glyphs);
+
+    /// <summary>A TrueType font with 16-bit or 32-bit loca offsets and more tables (cmap, post, ...).</summary>
+    public static byte[] TrueType(bool shortLoca, (string Tag, byte[] Data)[] tables, params byte[][] glyphs)
     {
         var head = new byte[54];
-        U16(1000).CopyTo(head, 18); // units per em
-        U16(1).CopyTo(head, 50);    // loca with 32-bit offsets
+        U16(1000).CopyTo(head, 18);           // units per em
+        U16(shortLoca ? 0 : 1).CopyTo(head, 50); // loca with 16-bit (offset / 2) or 32-bit offsets
         var maxp = U32(0x00010000).Concat(U16(glyphs.Length)).ToArray();
         var loca = new List<byte>();
         var glyf = new List<byte>();
         foreach (var glyph in glyphs)
         {
-            loca.AddRange(U32(glyf.Count));
+            loca.AddRange(shortLoca ? U16(glyf.Count / 2) : U32(glyf.Count));
             glyf.AddRange(glyph);
             while (glyf.Count % 4 != 0) glyf.Add(0);
         }
-        loca.AddRange(U32(glyf.Count));
-        var tables = new (string Tag, byte[] Data)[] { ("glyf", glyf.ToArray()), ("head", head), ("loca", loca.ToArray()), ("maxp", maxp) };
+        loca.AddRange(shortLoca ? U16(glyf.Count / 2) : U32(glyf.Count));
+        return Sfnt(0x00010000, tables.Concat(new[] { ("glyf", glyf.ToArray()), ("head", head), ("loca", loca.ToArray()), ("maxp", maxp) }).ToArray());
+    }
+
+    /// <summary>An sfnt font file (TrueType 0x00010000, OpenType "OTTO") with the given tables.</summary>
+    public static byte[] Sfnt(uint version, params (string Tag, byte[] Data)[] tables)
+    {
+        tables = tables.OrderBy(t => t.Tag, StringComparer.Ordinal).ToArray();
         var file = new List<byte>();
-        file.AddRange(U32(0x00010000));
+        file.AddRange(U32((int)version));
         file.AddRange(U16(tables.Length));
         file.AddRange(new byte[6]);
         int offset = 12 + 16 * tables.Length;

@@ -324,8 +324,18 @@ internal sealed class Type1Font
         else s.Path.MoveTo(s.X, s.Y);
     }
 
+    /// <summary>
+    /// A line or curve after hsbw or closepath begins a subpath at the current point: hsbw sets it to the side
+    /// bearing, and closepath does not move it (unlike the PostScript closepath).
+    /// </summary>
+    private static void Start(State s)
+    {
+        if (s.Path.IsEmpty || s.Path.Segments[^1].Kind == PathGeometry.Kind.Close) s.Path.MoveTo(s.X, s.Y);
+    }
+
     private static void Line(State s, double x, double y)
     {
+        Start(s);
         s.X = x;
         s.Y = y;
         s.Path.LineTo(x, y);
@@ -333,6 +343,7 @@ internal sealed class Type1Font
 
     private static void Curve(State s, double dx1, double dy1, double dx2, double dy2, double dx3, double dy3)
     {
+        Start(s);
         double x1 = s.X + dx1, y1 = s.Y + dy1, x2 = x1 + dx2, y2 = y1 + dy2;
         s.X = x2 + dx3;
         s.Y = y2 + dy3;

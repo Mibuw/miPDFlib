@@ -89,7 +89,8 @@ internal static class Type1Charstrings
             Y = y;
         }
 
-        private void Start()
+        /// <summary>Begins the subpath at the current point (a move draws nothing until a line or curve follows).</summary>
+        public void Start()
         {
             if (Open) return;
             Outline.Segments.Add(PsSegment.Move(X, Y));
@@ -238,8 +239,10 @@ internal static class Type1Charstrings
                             var accentCode = accentName != null ? glyph(accentName) : null;
                             if (accentCode != null)
                             {
+                                // the accent's side bearing point at adx ady from the character's (as FreeType and
+                                // Ghostscript place it): its hsbw adds asb again
                                 double advance = s.Outline.AdvanceX, advanceY = s.Outline.AdvanceY;
-                                var accentState = new State(s.Outline) { OriginX = adx - asb, OriginY = ady, Accent = true };
+                                var accentState = new State(s.Outline) { OriginX = s.SideBearingX + adx - asb, OriginY = ady, Accent = true };
                                 Execute(accentCode, accentState, subr, glyph, depth + 1);
                                 if (accentState.Open) s.Outline.Segments.Add(PsSegment.Close);
                                 s.Outline.AdvanceX = advance;
@@ -293,6 +296,8 @@ internal static class Type1Charstrings
         switch (number)
         {
             case 1:
+                // the flex curves start at the current point: the moves of the flex points do not move it
+                s.Start();
                 s.Flex = true;
                 s.FlexPoints.Clear();
                 break;

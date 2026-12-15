@@ -577,7 +577,13 @@ internal sealed class CffFont
             case 26: st.Add(Math.Sqrt(Math.Abs(Pop()))); break;
             case 27: { double v = Pop(); st.Add(v); st.Add(v); break; }
             case 28: { double b = Pop(), a = Pop(); st.Add(b); st.Add(a); break; }
-            case 29: { int i = (int)Pop(); st.Add(i >= 0 && i < st.Count ? st[st.Count - 1 - i] : 0); break; }
+            case 29: // index: a negative index copies the top element
+            {
+                int i = (int)Pop();
+                if (i < 0) i = 0;
+                st.Add(i < st.Count ? st[st.Count - 1 - i] : 0);
+                break;
+            }
             case 30:
             {
                 int j = (int)Pop(), n = (int)Pop();

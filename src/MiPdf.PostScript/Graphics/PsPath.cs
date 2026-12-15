@@ -151,13 +151,20 @@ internal sealed class PsPath
     private static double Cos(double degrees) => Math.Cos(degrees * Math.PI / 180);
     private static double Sin(double degrees) => Math.Sin(degrees * Math.PI / 180);
 
-    /// <summary>The bounding box of the points (control points included, as <c>pathbbox</c> may).</summary>
-    public (double X0, double Y0, double X1, double Y1)? Bounds()
+    /// <summary>
+    /// The bounding box of the points (control points included, as <c>pathbbox</c> may). Without
+    /// <paramref name="trailingMove"/>, a moveto at the end of the path is left out unless it is the whole path, as
+    /// <c>pathbbox</c> does in Ghostscript (after charpath, the current point at the advance is no part of the glyphs).
+    /// </summary>
+    public (double X0, double Y0, double X1, double Y1)? Bounds(bool trailingMove = true)
     {
         double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
         bool any = false;
-        foreach (var s in _segments)
+        int count = _segments.Count;
+        if (!trailingMove && count > 1 && _segments[^1].Kind == PsSegmentKind.MoveTo) count--;
+        for (int i = 0; i < count; i++)
         {
+            var s = _segments[i];
             if (s.Kind == PsSegmentKind.ClosePath) continue;
             Include(s.X3, s.Y3);
             if (s.Kind == PsSegmentKind.CurveTo)
