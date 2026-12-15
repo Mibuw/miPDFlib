@@ -14,7 +14,8 @@ public static class EpsImport
     /// <summary>
     /// Runs an EPS file and returns what it paints as a form XObject of <paramref name="document"/>. The form is as
     /// large as the bounding box of the graphic (its lower left corner at 0, 0) and clips to it; text, images, patterns
-    /// and shadings stay vectors. DOS EPS binary files are read without their preview.
+    /// and shadings stay vectors. DOS EPS binary files are read without their preview. Fonts the program uses without
+    /// defining them are replaced by the closest standard font and reported in <see cref="PdfDocument.Diagnostics"/>.
     /// </summary>
     /// <param name="document">The document the form XObject is added to.</param>
     /// <param name="eps">The EPS file.</param>
@@ -40,6 +41,7 @@ public static class EpsImport
             var form = new PdfFormXObject(document, new PdfRectangle(0, 0, box.Width, box.Height));
             var device = new PsFormDevice(form, box.Left, box.Bottom);
             var interpreter = new PsInterpreter(limits, cancellationToken) { Encapsulated = true };
+            PsConverter.ReportFontProblems(interpreter, document, () => null);
             interpreter.InitGraphics(device);
             var result = interpreter.Run(program);
             if (result.ErrorName != null && !options.IgnoreErrors) throw new PostScriptException(result);

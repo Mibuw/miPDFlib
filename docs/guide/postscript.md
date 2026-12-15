@@ -19,6 +19,13 @@ document.Save("report.pdf");
 ```
 
 The result is an ordinary `PdfDocument`: it can be changed, signed or saved as PDF/A like any other document.
+What the conversion had to replace or leave out without stopping (fonts the program does not define, active content)
+is in its [diagnostics](diagnostics.md):
+
+```csharp
+foreach (var diagnostic in document.Diagnostics)
+    Console.WriteLine(diagnostic); // e.g. "Information FontSubstituted (page 1): Font Arial-BoldMT is not defined ..."
+```
 
 | Option (`PostScriptOptions`) | Meaning |
 |---|---|
@@ -35,7 +42,10 @@ using var document = PostScriptConverter.ToPdf(stream, options);
 
 **What is converted.** Paths, clipping and all color spaces (device colors are kept; CIE-based, Separation and DeviceN
 colors are converted to device colors). Text keeps its fonts: Type 1, Type 3, Type 42 and CID-keyed fonts embedded in
-the program are embedded in the PDF, the standard fonts (Helvetica, Times, Courier, ...) are referenced. Images in all
+the program are embedded in the PDF, the standard fonts (Helvetica, Times, Courier, ...) are referenced. Any other
+font the program uses but does not define is replaced by the closest standard font (Arial by Helvetica, Palatino by
+Times, ...) and reported as the diagnostic `FontSubstituted` (Information) of its page in `PdfDocument.Diagnostics`
+(for EPS import without a page). Images in all
 forms (`image`, `colorimage`, `imagemask`, ImageType 1, 3 and 4, 1 to 16 bits) with the filters of LanguageLevel 3,
 JPEG data unchanged. Patterns, shadings (all seven types) and forms stay vectors. `setpagedevice` with the page size
 and the BeginPage, EndPage and Install procedures.
@@ -124,7 +134,8 @@ with Ghostscript); for EPS import, what was painted before the error.
 ## Limits
 
 - `charpath` with a standard font that the program does not embed (Helvetica, Times, ...) gives an empty path, since
-  the package contains no font programs for them; text shown with these fonts is not affected.
+  the package contains no font programs for them (diagnostic `FontMissing`); text shown with these fonts is not
+  affected.
 - Spot colors (Separation, DeviceN) are converted to their alternate color space, not kept as spot colors.
 - CIEBasedDEF and CIEBasedDEFG tables are not evaluated, binary tokens and binary object sequences are not read.
 - The output is compared with Ghostscript page by page; differences are at anti-aliased edges and where Ghostscript

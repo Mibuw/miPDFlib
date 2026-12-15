@@ -66,9 +66,9 @@ A `PdfDiagnostic` has:
 | `ContentDamaged` | Warning | a content stream cannot be parsed further; the rest of it is ignored |
 | `ToUnicodeDamaged` | Warning | the ToUnicode map of a font cannot be read; extracted text of that font may be wrong |
 | `ImageNotDecoded` | Warning | an image cannot be decoded (damaged data, unsupported color space) and is not shown |
-| `FontSubstituted` | Information | rendering: a font is not embedded and is drawn with an installed substitute |
-| `FontMissing` | Warning | rendering: a font is not embedded and no substitute is installed; its text is not drawn |
-| `FontDamaged` | Warning | rendering: an embedded font program cannot be read; a substitute is used |
+| `FontSubstituted` | Information | rendering: a font is not embedded and is drawn with an installed substitute; PostScript conversion: the program uses a font it does not define, replaced by the closest standard font |
+| `FontMissing` | Warning | rendering: a font is not embedded and no substitute is installed; its text is not drawn; PostScript conversion: `charpath` with a standard font the program does not define, which has no outlines; its glyphs are not part of the path |
+| `FontDamaged` | Warning | rendering: an embedded font program cannot be read; a substitute is used; PostScript conversion: a font could not be written to the PDF, its text uses Helvetica (or is not shown for fonts with two-byte codes) |
 | `PaintNotSupported` | Warning | rendering: a shading or pattern is invalid or unsupported and is not painted |
 | `NestingTooDeep` | Warning | rendering: content is nested too deeply or uses itself; the inner part is not drawn |
 | `MemoryLimit` | Warning | rendering: the page needs more memory than `PdfRenderOptions.MemoryLimit` allows; transparency groups are drawn directly on the page, clipping paths reduced to their bounding rectangle, and soft masks, patterns, shadings and images left out; or a path or text larger than 1,000,000 segments or 2,000,000 points was cut off |

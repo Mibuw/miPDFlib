@@ -42,11 +42,14 @@ public class AuditRenderFindingsTests
         }
     }
 
-    /// <summary>Renders the page at 72 dpi; returns it and the memory allocated meanwhile.</summary>
+    /// <summary>
+    /// Renders the page at 72 dpi; returns it and the memory allocated meanwhile. The time limit is scaled, as the
+    /// instrumented code of the coverage run fills the masks many times slower.
+    /// </summary>
     private static (RenderedPage Page, long Allocated) Render(PdfDocument doc, long memoryLimit)
     {
         long before = GC.GetAllocatedBytesForCurrentThread();
-        var page = PdfRenderer.Render(doc.GetPage(1), new PdfRenderOptions { Dpi = 72, MemoryLimit = memoryLimit });
+        var page = PdfRenderer.Render(doc.GetPage(1), new PdfRenderOptions { Dpi = 72, MemoryLimit = memoryLimit, Timeout = TestHelpers.Seconds(60) });
         return (page, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
@@ -207,7 +210,7 @@ public class AuditRenderFindingsTests
         var reported = new List<PdfDiagnostic>();
         using var doc = PatternsWithinPatterns(levels, fills, reported);
         var clock = Stopwatch.StartNew();
-        PdfRenderer.Render(doc.GetPage(1), new PdfRenderOptions { Dpi = 72, Timeout = TimeSpan.FromSeconds(20) });
+        PdfRenderer.Render(doc.GetPage(1), new PdfRenderOptions { Dpi = 72, Timeout = TestHelpers.Seconds(20) });
         Assert.True(clock.Elapsed < TestHelpers.Seconds(10), $"{clock.Elapsed.TotalSeconds:F1} s");
         Assert.Contains(reported, d => d.Code == PdfDiagnosticCode.NestingTooDeep);
     }

@@ -11,7 +11,8 @@ public static class PostScriptConverter
     /// graphics, images, patterns and shadings stay vectors; pdfmark operators add document information, bookmarks,
     /// links and the like. The document information is also taken from the DSC comments (%%Title, %%Creator, %%For as
     /// the author). EPS files become a page of their bounding box. Print files with a PJL header and DOS EPS binary
-    /// files are read too.
+    /// files are read too. Fonts the program uses without defining them are replaced by the closest standard font; these
+    /// and other font problems are reported in <see cref="PdfDocument.Diagnostics"/>.
     /// </summary>
     /// <param name="postScript">The PostScript (or EPS) file.</param>
     /// <param name="options">The limits of the sandbox, the page size and the error handling (defaults if null).</param>
@@ -83,10 +84,26 @@ internal static class PsConverter
             AutoRotate = autoRotate, DocumentOrientation = dsc.DocumentOrientation, PageOrientations = dsc.PageOrientations,
         };
         var interpreter = new PsInterpreter(limits, cancellationToken) { PageDevice = device };
+        ReportFontProblems(interpreter, document, () => device.CurrentPageNumber);
         interpreter.InitGraphics(device);
         result = interpreter.Run(program);
         interpreter.EndJob();
         device.Finish();
         return document;
+    }
+
+    /// <summary>
+    /// Reports the fonts a program uses without defining them, and <c>charpath</c> with standard fonts, which have no
+    /// outlines, as diagnostics of the document; <paramref name="page"/> gives the page being drawn (null for EPS import).
+    /// </summary>
+    internal static void ReportFontProblems(PsInterpreter interpreter, PdfDocument document, Func<int?> page)
+    {
+        var sink = document.DiagnosticSink;
+        interpreter.DiagnosticSubstitution = (requested, standard) => sink.Report(PdfDiagnosticSeverity.Information,
+            PdfDiagnosticCode.FontSubstituted,
+            $"Font {requested} is not defined by the PostScript program; the standard font {standard} is used instead.", page());
+        interpreter.DiagnosticMissingOutline = name => sink.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.FontMissing,
+            $"charpath found no outlines of font {name} (standard fonts the PostScript program does not define have none); " +
+            "its glyphs are left out of the path.", page());
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using MiPdf.Fonts.TrueType;
 using MiPdf.Objects;
+using MiPdf.PostScript;
 using MiPdf.PostScript.Fonts;
 using MiPdf.PostScript.Graphics;
 using MiPdf.PostScript.Interpreter;
@@ -401,6 +402,79 @@ public class FontProgramTests
     public void MissingFontsAreReplacedByTheClosestStandardFont(string name, string standard)
     {
         Assert.Equal(standard, PsInterpreter.StandardFontFor(name));
+    }
+
+    // ------------------------------------------------------------------ diagnostics
+
+    [Fact]
+    public void FontsTheProgramDoesNotDefineAreReportedWithTheirSubstitutes()
+    {
+        using var doc = PostScriptConverter.ToPdf(Encoding.Latin1.GetBytes(FontTests.Page +
+            "/Helvetica findfont 10 scalefont setfont 10 10 moveto (a) show showpage " +
+            "/Palatino-Bold findfont 10 scalefont setfont 10 10 moveto (b) show showpage " +
+            "/Palatino-Bold findfont 12 scalefont setfont 10 10 moveto (c) show showpage"));
+        // a standard font is no substitute; a substituted font is reported once, on the page that first uses it
+        var diagnostic = Assert.Single(doc.Diagnostics);
+        Assert.Equal(PdfDiagnosticSeverity.Information, diagnostic.Severity);
+        Assert.Equal(PdfDiagnosticCode.FontSubstituted, diagnostic.Code);
+        Assert.Equal(2, diagnostic.PageNumber);
+        Assert.Equal("Font Palatino-Bold is not defined by the PostScript program; the standard font Times-Bold is used instead.",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void CharpathReportsStandardFontsWithoutOutlines()
+    {
+        using var doc = FontTests.Convert(FontTests.Page + FontTests.TestFont() +
+            // a glyph the defined font does not have is no missing outline
+            "/TestFont findfont 10 scalefont setfont newpath 0 0 moveto (AC) true charpath " +
+            "/Helvetica findfont 10 scalefont setfont newpath 0 0 moveto (AB) true charpath fill showpage", out var result);
+        Assert.Null(result.ErrorName);
+        var diagnostic = Assert.Single(doc.Diagnostics);
+        Assert.Equal(PdfDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(PdfDiagnosticCode.FontMissing, diagnostic.Code);
+        Assert.Equal(1, diagnostic.PageNumber);
+        Assert.Equal("charpath found no outlines of font Helvetica (standard fonts the PostScript program does not define have none); " +
+            "its glyphs are left out of the path.", diagnostic.Message);
+    }
+
+    [Fact]
+    public void FontsThatCannotBeWrittenAreReplacedByHelvetica()
+    {
+        using var doc = PdfDocument.Create();
+        var fonts = new PsPdfFonts(doc, new PsInterpreter());
+        // fonts without their data (a Type 42 font without its sfnts, a standard font without its name): writing them fails
+        var composite = fonts.Composite(new PsFont { Kind = PsFontKind.Type42, Name = "NoData" });
+        composite.Used.Add(3);
+        var simple = fonts.ForCode(new PsFont { Kind = PsFontKind.Standard, Name = "NoName" }, PsObject.Null, 65, "A");
+        Assert.Same(simple, fonts.ForCode(simple.Font, PsObject.Null, 70, "F"));
+        fonts.Finish();
+
+        double[] Widths(PdfDictionary font) => font.GetArray(PdfName.Get("Widths"))!.Select(w => ((PdfNumber)w).Value).ToArray();
+        foreach (var entry in new[] { composite, simple })
+        {
+            Assert.Equal("Type1", entry.Dictionary.GetName(PdfName.Subtype)?.Value);
+            Assert.Equal("Helvetica", entry.Dictionary.GetName(PdfName.Get("BaseFont"))?.Value);
+        }
+        // two-byte codes cannot be shown with Helvetica: an empty font
+        Assert.Equal(0, composite.Dictionary.GetInt(PdfName.Get("FirstChar"), -1));
+        Assert.Equal(0, composite.Dictionary.GetInt(PdfName.Get("LastChar"), -1));
+        Assert.Equal(new double[] { 0 }, Widths(composite.Dictionary));
+        Assert.Equal(65, simple.Dictionary.GetInt(PdfName.Get("FirstChar")));
+        Assert.Equal(70, simple.Dictionary.GetInt(PdfName.Get("LastChar")));
+        Assert.Equal(Enumerable.Repeat(500.0, 6), Widths(simple.Dictionary));
+
+        Assert.Equal(new[]
+        {
+            "Font NoData of the PostScript program could not be written to the PDF; its text is not shown.",
+            "Font NoName of the PostScript program could not be written to the PDF; its text is shown with Helvetica.",
+        }, doc.Diagnostics.Select(d => d.Message));
+        Assert.All(doc.Diagnostics, d =>
+        {
+            Assert.Equal(PdfDiagnosticSeverity.Warning, d.Severity);
+            Assert.Equal(PdfDiagnosticCode.FontDamaged, d.Code);
+            Assert.Null(d.PageNumber);
+        });
     }
 
     // ------------------------------------------------------------------ Type 3 and CIDFontType 1 outlines

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- **PostScript, diagnostics of fonts:** `PostScriptConverter` reports the font problems of a program in
+  `PdfDocument.Diagnostics`: a font the program uses but does not define, with the standard font that replaces it
+  (`FontSubstituted`, Information, on the page that first uses it); `charpath` with such a font, which has no
+  outlines, so its glyphs are left out of the path (`FontMissing`, Warning); and a font that could not be written to
+  the PDF, whose text is shown with Helvetica (`FontDamaged`, Warning). Before, nothing showed that a font was
+  replaced.
+
 ### Fixed
 
 - **Encryption:** A document encrypted with AES-256 whose `/OE` or `/UE` entry is shorter or longer than the 32 bytes
@@ -36,7 +45,8 @@
 
 - CI measures the line and branch coverage of the libraries (coverlet; 88.8 % of the lines and 72.5 % of the branches
   on .NET 10) and writes a summary by library, folder and file into the job summary; it does not fail on a threshold.
-  The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`).
+  The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`), the time limit of
+  rendering in the memory limit tests too.
 - New tests: every entry of the encryption dictionary of documents encrypted with passwords (AES-256, AES-128,
   RC4) and for certificates, removed or replaced in turn by other values and damaged versions of itself, and a damaged
   trailer only give `PdfException`; separate documents read, rendered, filled and signed on many threads at once give

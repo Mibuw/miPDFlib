@@ -504,7 +504,7 @@ internal sealed partial class PsInterpreter
                     break;
                 default:
                     if (item.Font.Outline(item.Name, this) is { } outline) segments = TransformSegments(outline.Segments, placed);
-                    else DiagnosticMissingOutline?.Invoke(item.Font.Name);
+                    else if (item.Font.Kind == PsFontKind.Standard) DiagnosticMissingOutline?.Invoke(item.Font.Name);
                     break;
             }
             if (segments != null) AppendSegments(path, segments);
@@ -516,7 +516,7 @@ internal sealed partial class PsInterpreter
         path.MoveTo(x, y);
     }
 
-    /// <summary>Reports a font without outlines (charpath with a font that is not embedded).</summary>
+    /// <summary>Reports a standard font without outlines (charpath with a font the program does not define).</summary>
     public Action<string>? DiagnosticMissingOutline;
 
     private List<PsSegment> Type3Outline(GlyphItem item, Matrix placed)

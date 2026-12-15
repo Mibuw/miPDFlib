@@ -154,13 +154,12 @@ internal sealed class PsPdfFonts
             {
                 // damaged font data: the text is kept with a standard font
                 WriteFallback(entry);
-                FontFailed?.Invoke(entry.Font.Name);
+                _document.DiagnosticSink.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.FontDamaged,
+                    $"Font {entry.Font.Name} of the PostScript program could not be written to the PDF; " +
+                    (entry.IsComposite ? "its text is not shown." : "its text is shown with Helvetica."));
             }
         }
     }
-
-    /// <summary>Reports a font that could not be written and was replaced by Helvetica.</summary>
-    public Action<string>? FontFailed;
 
     private void WriteFallback(PdfFontEntry entry)
     {

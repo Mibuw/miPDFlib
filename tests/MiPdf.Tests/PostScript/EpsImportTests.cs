@@ -88,6 +88,19 @@ public class EpsImportTests
     }
 
     [Fact]
+    public void FontsTheGraphicDoesNotDefineAreReported()
+    {
+        using var doc = PdfDocument.Create();
+        doc.ImportEps(Eps("0 0 100 50", "/Arial-BoldMT findfont 12 scalefont setfont 10 10 moveto (EPS) show"));
+        // the form is on no page yet
+        var diagnostic = Assert.Single(doc.Diagnostics);
+        Assert.Equal(PdfDiagnosticCode.FontSubstituted, diagnostic.Code);
+        Assert.Null(diagnostic.PageNumber);
+        Assert.Equal("Font Arial-BoldMT is not defined by the PostScript program; the standard font Helvetica-Bold is used instead.",
+            diagnostic.Message);
+    }
+
+    [Fact]
     public void DosEpsBinaryFilesAreReadWithoutTheirPreview()
     {
         var ps = Eps("0 0 100 100", "0 0 1 setrgbcolor 10 10 80 80 rectfill");

@@ -72,13 +72,23 @@ public static class PdfDiagnosticCode
     /// <summary>The ToUnicode map of a font could not be read; extracted text of that font may be wrong.</summary>
     public const string ToUnicodeDamaged = "ToUnicodeDamaged";
 
-    /// <summary>A font is not embedded and was drawn with an installed substitute (rendering).</summary>
+    /// <summary>
+    /// A font is not embedded and was drawn with an installed substitute (rendering), or a PostScript program uses a font
+    /// it does not define, which was replaced by the closest standard font (PostScript conversion).
+    /// </summary>
     public const string FontSubstituted = "FontSubstituted";
 
-    /// <summary>A font is not embedded and no substitute is installed: its text was not drawn (rendering).</summary>
+    /// <summary>
+    /// A font is not embedded and no substitute is installed: its text was not drawn (rendering); or <c>charpath</c>
+    /// was used with a standard font the PostScript program does not define, which has no outlines, so its glyphs are
+    /// not part of the path (PostScript conversion).
+    /// </summary>
     public const string FontMissing = "FontMissing";
 
-    /// <summary>An embedded font program is damaged; a substitute was used (rendering).</summary>
+    /// <summary>
+    /// An embedded font program is damaged; a substitute was used (rendering). Or a font of a PostScript program could not
+    /// be written to the PDF: its text uses Helvetica, or is not shown for fonts with two-byte codes (PostScript conversion).
+    /// </summary>
     public const string FontDamaged = "FontDamaged";
 
     /// <summary>An image could not be decoded (damaged data, unsupported color space) and was not drawn or converted.</summary>
