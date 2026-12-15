@@ -1,0 +1,28 @@
+{
+  "description": "Written by Ghostscript (pdfwrite) from a PostScript program with a Type 1 font of its own, which Ghostscript embeds as a CFF font (FontFile3), with an axial shading and an image.",
+  "features": ["producer-ghostscript", "cff-font", "shading", "image"],
+  "producer": "Ghostscript 10.07.1 (pdfwrite) from a PostScript program of corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "ABBA CAB",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "fbfefbf9feffffff",
+          "ab7a807d9fffffff",
+          "ffffffffffffffff",
+          "aa84a3d0908374b8",
+          "a170bfd0908374b8",
+          "985cbdec908374b8",
+          "e6d7edfee5e2dfef"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

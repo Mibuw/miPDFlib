@@ -1,0 +1,51 @@
+{
+  "description": "Two pages whose content streams have a wrong /Length, one too long and one too short.",
+  "features": ["damaged", "stream"],
+  "producer": "corpus.py",
+  "damaged": true,
+  "unconfirmedBy": {
+    "pdftotext": "does not look for endstream before the end of a stream that is too long, and reads the rest of the file as contents of page 1"
+  },
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Too long",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d9d5c9ebffffffff",
+          "ecd8cddeffffffff",
+          "ffffffffffffffff",
+          "a84fffffffffffff",
+          "8e1bffffffffffff",
+          "e5caffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Too short",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d9d5c9d8ffffffff",
+          "ecd8cddbffffffff",
+          "ffffffffffffffff",
+          "a84fffffffffffff",
+          "8e1bffffffffffff",
+          "e5caffffffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": true,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

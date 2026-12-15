@@ -1,0 +1,18 @@
+{
+  "description": "ZapfDingbats without a font program, with its built-in encoding: check marks, stars, circled digits and arrows.",
+  "features": ["standard-font", "zapfdingbats"],
+  "producer": "corpus.py",
+  "unconfirmedBy": {
+    "Ghostscript": "writes the character codes, not the characters (34Hn...)",
+    "pdftotext": "maps the codes to other characters"
+  },
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "✓✔★■①②→"
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -9,3 +9,4 @@
 *.ps binary
 *.eps binary
 tests/MiPdf.Tests/Resources/postscript/*.txt text eol=lf
+tests/MiPdf.Tests/Corpus/**/*.json text eol=lf

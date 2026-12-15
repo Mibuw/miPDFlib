@@ -1,0 +1,47 @@
+{
+  "description": "A form with a text field, a check box, radio buttons and a combo box, with their values and appearance streams in a font of their own.",
+  "features": ["acroform", "appearance"],
+  "producer": "corpus.py",
+  "fields": [
+    {
+      "name": "name",
+      "value": "Alice"
+    },
+    {
+      "name": "agree",
+      "value": "Yes"
+    },
+    {
+      "name": "choice",
+      "value": "B"
+    },
+    {
+      "name": "number",
+      "value": "Two"
+    }
+  ],
+  "textNote": "The text of the page is that of the appearance streams of the fields, which text extraction may or may not read; it is not checked.",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": null,
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "fdfbfbfbfeffffff",
+          "d8a3dfe6f8bdffff",
+          "ffffffffffffffff",
+          "f1c7eeffffffffff",
+          "ffffffffffffffff",
+          "dfcfebebfaffffff",
+          "f6ecf4f4fcffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

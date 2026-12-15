@@ -1,0 +1,31 @@
+{
+  "description": "RC4 with a 128-bit key (revision 3) and a user password.",
+  "features": ["encryption", "rc4"],
+  "producer": "corpus.py",
+  "title": "Encrypted title",
+  "password": "user",
+  "ownerPassword": "owner",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "RC4 128 bits",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d6cee4f4ffffffff",
+          "ddd6d6eaffffffff",
+          "ffffffffffffffff",
+          "c27676e2ffffffff",
+          "b04d4dd9ffffffff",
+          "edd6d6f6ffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

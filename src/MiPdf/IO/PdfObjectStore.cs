@@ -166,7 +166,17 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
             // an object too large is where the cross-reference table says: no reason to look for it
             if (obj == null && !_repaired && !_tooLarge.ContainsKey(number))
             {
-                Repair();
+                // the repair may need this very object (the catalog it looks for): it is not being loaded meanwhile
+                _loading.Remove(number);
+                try
+                {
+                    Repair();
+                }
+                finally
+                {
+                    _loading.Add(number);
+                }
+                if (_objects.TryGetValue(number, out var loaded)) return loaded;
                 if (_xref.TryGetValue(number, out var repaired))
                 {
                     entry = repaired;
@@ -446,7 +456,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         long end = parsed.AfterObject;
         if (parsed.StreamStart >= 0)
         {
-            var stream = ReadStreamData((PdfDictionary)obj, parsed.StreamStart, out end);
+            var stream = ReadStreamData((PdfDictionary)obj, parsed.Number, parsed.StreamStart, out end);
             if (decrypt && Decryptor != null && parsed.Number != EncryptObjectNumber && !stream.IsType(PdfName.XRef))
                 stream.SetRawBytes(Decryptor.DecryptStream(stream.RawBytes, parsed.Number, parsed.Generation, stream));
             obj = stream;
@@ -456,7 +466,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         return new IndirectObject(parsed.Number, parsed.Generation, obj, end);
     }
 
-    private PdfStream ReadStreamData(PdfDictionary dict, long position, out long end)
+    private PdfStream ReadStreamData(PdfDictionary dict, int number, long position, out long end)
     {
         // the "stream" keyword is followed by CRLF or LF (tolerate a lone CR)
         if (_file.ReadByte(position) == '\r') position++;
@@ -473,6 +483,10 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
             long e = idx;
             if (e > position && _file.ReadByte(e - 1) == '\n') e--;
             if (e > position && _file.ReadByte(e - 1) == '\r') e--;
+            Diagnostics?.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.StreamDamaged, length < 0
+                ? $"Stream object {number} has no /Length; its data is taken up to endstream ({e - position} bytes)."
+                : $"The /Length {length} of stream object {number} does not end at endstream; its data is taken up to endstream ({e - position} bytes).",
+                objectNumber: number);
             length = e - position;
         }
         if (length > int.MaxValue) throw new PdfParseException("Stream data larger than 2 GB", position);

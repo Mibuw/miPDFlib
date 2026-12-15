@@ -63,7 +63,10 @@ public static class PdfDiagnosticCode
     /// <summary>An indirect object could not be parsed and is treated as null.</summary>
     public const string ObjectUnreadable = "ObjectUnreadable";
 
-    /// <summary>The data of a stream could not be fully decoded (damaged or truncated compressed data).</summary>
+    /// <summary>
+    /// The data of a stream could not be fully decoded (damaged or truncated compressed data), or its /Length is wrong
+    /// or missing and its data was taken up to <c>endstream</c>.
+    /// </summary>
     public const string StreamDamaged = "StreamDamaged";
 
     /// <summary>A content stream contains a syntax error; the operators after it were ignored.</summary>

@@ -1,0 +1,15 @@
+{
+  "description": "A Type 0 font (Identity-H) without a font program whose text comes from its ToUnicode CMap: single codes, ranges, a code for several characters and characters outside the BMP.",
+  "features": ["type0-font", "tounicode"],
+  "producer": "corpus.py",
+  "referenceNote": "Ghostscript and pdftotext write U+1F600 as two surrogates in UTF-8 (CESU-8); they are joined before the text is compared.",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Habc ff de 12Ω 😀"
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

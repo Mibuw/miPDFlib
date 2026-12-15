@@ -1,0 +1,14 @@
+{
+  "description": "A standard font with an encoding of /Differences: glyph names of the Adobe Glyph List and uniXXXX names.",
+  "features": ["standard-font", "differences", "glyph-names"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "éŁД€§ xyz"
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -1,0 +1,29 @@
+{
+  "description": "The offsets of the cross-reference table are all 7 bytes off: the reader has to find the objects again.",
+  "features": ["damaged", "xref-table"],
+  "producer": "corpus.py",
+  "damaged": true,
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Cross-reference table",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "f3f1f7f7f7ffffff",
+          "deced1d5d4ffffff",
+          "ffeceaeaf9ffffff",
+          "ff8c7f7fdbffffff",
+          "ff8c7f7fdbffffff",
+          "ffe5e1e1f7ffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": true,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

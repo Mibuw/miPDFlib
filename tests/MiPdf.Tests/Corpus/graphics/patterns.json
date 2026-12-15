@@ -1,0 +1,28 @@
+{
+  "description": "A colored and an uncolored tiling pattern with a pattern matrix, and a shading pattern.",
+  "features": ["pattern", "tiling-pattern", "shading-pattern"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "dac6d9c9cdd0b5c1",
+          "ae98ada0a5b08095",
+          "b89bb6a1a2b18095",
+          "ba9cb89f9eb28095",
+          "af99aea2a2b18095",
+          "ae98aca5a3b28095",
+          "b89bb6a1a3b18095",
+          "cdc0cdbfc8cdb1be"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

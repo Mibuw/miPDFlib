@@ -1,0 +1,28 @@
+{
+  "description": "Axial and radial shadings with Extend, a function-based shading with a sampled function, and a stitching function.",
+  "features": ["shading", "function"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "b28d857d7e76687c",
+          "7a3b2d2087aea77c",
+          "7a3b2d2088aca77c",
+          "ad877e767e7c6d7c",
+          "b1857b7b9d99c1ea",
+          "792e1c1c533a6bb2",
+          "792e1c1c4d1e387d",
+          "ad7f74738f676c95"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

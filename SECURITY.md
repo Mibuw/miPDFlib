@@ -111,6 +111,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
   For whole documents ([DocumentPropertyTests.cs](tests/MiPdf.Tests/Core/DocumentPropertyTests.cs)): random page
   operations give the pages of a model, incremental updates leave the file before them unchanged, saved files
   reference only objects of their cross-reference table and keep nothing of removed pages.
+- A regression corpus of synthetic files sorted by feature ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)),
+  written without miPDFlib. Their structure, text and rendering are compared with results from Ghostscript and
+  pdftotext, and every bug found in reading, text extraction or rendering is added to it.
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - OpenSSF Best Practices badge at the passing level, and level 2 of the OpenSSF Baseline (OSPS Baseline)
   ([project 17665](https://www.bestpractices.dev/projects/17665)).

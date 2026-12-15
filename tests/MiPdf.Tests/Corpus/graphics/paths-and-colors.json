@@ -1,0 +1,28 @@
+{
+  "description": "Fills and strokes in gray, RGB and CMYK: curves, the even-odd rule, dashes, caps, joins and a nested clip.",
+  "features": ["path", "device-colors", "clip", "dash"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "e4daefecebfefefd",
+          "d1bfe4807bfeeef8",
+          "d1bfe47c76fdf4fa",
+          "e3d8eee8e7fbecf3",
+          "ffebffffffddebff",
+          "ff9beaffffc29bff",
+          "ceefc1eae6bf99ff",
+          "eaffebffffdbe6ff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -1,0 +1,28 @@
+{
+  "description": "One page whose catalog, pages, page and font are in an object stream, found through a cross-reference stream.",
+  "features": ["xref-stream", "object-stream", "type3-font"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Object streams",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d9c9d4ceccd8ffff",
+          "ecbed8d2d0dbffff",
+          "ffffffffff701c93",
+          "ffffffffff701c93",
+          "ffffffffff701c93",
+          "ffffffffffdecbe6"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -85,6 +85,9 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   whole documents – page operations compared with a model of the pages, incremental updates, the cross-reference
   table, extracted text, graphics states – are in [DocumentPropertyTests.cs](tests/MiPdf.Tests/Core/DocumentPropertyTests.cs). Add a property where one fits.
   A failing property names the input and the seed to generate it again.
+- Every bug found in reading, text extraction or rendering also gets a file in the regression corpus
+  ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)). Its files are written by a script without
+  miPDFlib, and their expected results are confirmed with Ghostscript and pdftotext.
 - Test documents are generated in the test code. Small binary fixtures may be added to `tests/MiPdf.Tests/Resources`
   if they are synthetic and free of confidential or personal data.
 - Signature tests use the test PKI in the test project; never commit real certificates or private keys.

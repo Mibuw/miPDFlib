@@ -62,7 +62,7 @@ A `PdfDiagnostic` has:
 |---|---|---|
 | `XrefRepaired` | Warning | the cross-reference table is damaged; the objects were located by scanning the file (also `PdfDocument.WasRepaired`) |
 | `ObjectUnreadable` | Warning | an object is not where the cross-reference table says, cannot be read or has more elements than `PdfLimits.MaxObjectElements`; it is treated as null |
-| `StreamDamaged` | Warning | compressed stream data is damaged; the data decoded before the error is used |
+| `StreamDamaged` | Warning | compressed stream data is damaged; the data decoded before the error is used. Or the `/Length` of a stream is missing or does not end at `endstream`; the data up to `endstream` is used |
 | `ContentDamaged` | Warning | a content stream cannot be parsed further; the rest of it is ignored |
 | `ToUnicodeDamaged` | Warning | the ToUnicode map of a font cannot be read; extracted text of that font may be wrong |
 | `ImageNotDecoded` | Warning | an image cannot be decoded (damaged data, unsupported color space) and is not shown |

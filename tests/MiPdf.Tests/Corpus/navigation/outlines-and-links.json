@@ -1,0 +1,94 @@
+{
+  "description": "Three pages with nested outlines (open and closed), destinations by name in the name tree and in /Dests, and links to a page and to a URI.",
+  "features": ["outline", "link", "named-destination"],
+  "producer": "corpus.py",
+  "outlines": [
+    {
+      "title": "Chapter 1",
+      "level": 0,
+      "page": 1
+    },
+    {
+      "title": "Chapter 2",
+      "level": 0,
+      "page": 2,
+      "open": false
+    },
+    {
+      "title": "Chapter 3 – named",
+      "level": 1,
+      "page": 3
+    }
+  ],
+  "links": [
+    {
+      "page": 1,
+      "targetPage": 3
+    },
+    {
+      "page": 1,
+      "uri": "https://example.com/corpus"
+    }
+  ],
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Chapter 1",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffc2cbd6dcffffff",
+          "ffd5c0daedffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Chapter 2",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffc2cbd6dcffffff",
+          "ffd5c0daedffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Chapter 3",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffc2cbd6dcffffff",
+          "ffd5c0daedffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

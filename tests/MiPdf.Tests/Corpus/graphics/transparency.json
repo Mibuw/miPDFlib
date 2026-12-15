@@ -1,0 +1,28 @@
+{
+  "description": "Constant opacity, the blend modes Multiply and Screen, a knockout-free transparency group and a luminosity soft mask.",
+  "features": ["transparency", "blend-mode", "soft-mask", "group"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "fff9f6ffffc6c8f3",
+          "d0ceefffff9da1eb",
+          "c2b6eeffff9da1eb",
+          "da859ed5ffc3c5f2",
+          "b47077b199a7ffff",
+          "7e3d68b1787dffff",
+          "7e4694d16e8bffff",
+          "b091d1f0c7eaffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

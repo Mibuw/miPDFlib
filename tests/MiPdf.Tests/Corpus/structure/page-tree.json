@@ -1,0 +1,86 @@
+{
+  "description": "Four pages in a page tree of three levels that inherit the media box, the resources and the rotation from their parents, one with a crop box of its own.",
+  "features": ["page-tree", "inheritance", "rotation"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Page 1",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffe2ebf5ffffffff",
+          "ffafaeefffffffff",
+          "ffffffffffffffff",
+          "e7ffffffffffffff",
+          "a8ffffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 180,
+      "text": "Page 2",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "acffffffffffffff",
+          "deffffffffffffff",
+          "ffffffffffffffff",
+          "fffffffff5b7adff",
+          "fffffffff7e6dfff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 90,
+      "text": "Page 3",
+      "grid": {
+        "width": 100,
+        "height": 150,
+        "rows": [
+          "ffffffffffffe7a8",
+          "ffffffb4e0ffffff",
+          "ffffffb4e9ffffff",
+          "fffffff0f4ffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff"
+        ]
+      }
+    },
+    {
+      "mediaBox": [0, 0, 200, 300],
+      "cropBox": [0, 0, 200, 150],
+      "rotation": 270,
+      "text": "Page 4",
+      "grid": {
+        "width": 75,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffffb6e6ffffffff",
+          "ffffb5c5ffffffff",
+          "ffffa8c3ffffffff",
+          "ffffc4ebffffe7ea",
+          "ffffffffffffa8b1"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -13,6 +13,16 @@
 
 ### Fixed
 
+- **Repairing files:** A file whose cross-reference table gave the wrong offset for the catalog could not be opened
+  ("The document has no catalog"). The repair that scans the file for its objects started while the catalog was
+  being read, and then could not read the catalog itself. Such files now open, with the warning `XrefRepaired`.
+  Found by the new regression corpus.
+- **Text of the Symbol font:** Text in the standard font Symbol without a font program was extracted as the Latin
+  letters of its codes ("abgd" instead of "αβγδ"). It is now decoded with the built-in encoding of the font, from
+  Adobe's table of Symbol to Unicode, as ZapfDingbats text already was. Found by the new regression corpus.
+- **Stream lengths:** A stream whose `/Length` is missing or does not end at `endstream` is still read up to
+  `endstream`, but this is now reported (`StreamDamaged`, Warning). Before, there was no diagnostic. Found by the new
+  regression corpus.
 - **Reading numbers:** Real numbers were read up to one unit in the last place away from the nearest `double`
   ("0.87" as 0.8700000000000001, "-.7" as -0.7000000000000001), as the digits after the point were added one by one.
   They are now read as the nearest `double`. Pages with transparency, for example, were rendered with some colors 1
@@ -74,6 +84,14 @@
   - What is drawn after a graphics state is restored is not changed by random drawing within it, and rendering
     gives the same pixels after saving.
   - Real numbers of any number of digits are read as the nearest `double`.
+- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 28 synthetic PDF files,
+  sorted by feature (file structure and damaged files, text, graphics, images, encryption, navigation and forms, files
+  of other producers).
+  - A Python script writes the files without miPDFlib, each with a JSON file of its expected results: what the script
+    put into the file, the text as confirmed by Ghostscript and pdftotext, and grids of the mean gray of the pages as
+    Ghostscript renders them.
+  - The tests open, read, render and save every file.
+  - Every bug found in reading, text extraction or rendering gets a file in it.
 
 ## 1.9.2
 

@@ -1,0 +1,28 @@
+{
+  "description": "A form XObject drawn three times with other transformations, with a matrix of its own, a bounding box that clips, and a form within it.",
+  "features": ["form-xobject", "matrix", "bbox"],
+  "producer": "corpus.py",
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "fffffffffffffeff",
+          "ffffffffffff8fe7",
+          "ffffeabebe9891a4",
+          "ffffb7879f6287cd",
+          "a26fb293667eecff",
+          "b686b18ca26affff",
+          "c9a5e5b5b5bdffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}
