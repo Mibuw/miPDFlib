@@ -35,8 +35,21 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.9.2** (stable) – all planned feature areas are implemented and tested (1697 unit tests, real-world
+> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (1697 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+
+### New in 1.10
+
+- **Attachments encrypted apart** – documents whose embedded files only are encrypted (`/EFF`; in Acrobat "Encrypt
+  only file attachments") open without a password, `EncryptEmbeddedFilesOnly` writes them, and the attachments that
+  Acrobat encrypts with AES-128 open with their data.
+- **Fixes found by new kinds of tests** – a regression corpus of 37 PDF files written without miPDFlib, property-based
+  tests of whole documents and mutation testing found bugs in the repair of files, the Symbol font, the reading of
+  numbers, RC4 encryption, the TIFF predictor, Type 1 and CFF fonts and the ZapfDingbats widths, all fixed;
+  [How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md) describes all tests.
+- **Font diagnostics of the PostScript conversion** – fonts it replaces, leaves out of `charpath` or cannot write.
+- **E-invoices in the web API sample** – `POST /invoices?format=zugferd` creates a ZUGFeRD / Factur-X invoice from
+  JSON, `POST /einvoices/check` checks an uploaded one.
 
 ### New in 1.9
 

@@ -1119,6 +1119,7 @@ MiPdf.PdfDocument.Conformance.get -> MiPdf.PdfA.PdfAConformance?
 MiPdf.PdfDocument.Conformance.set -> void
 MiPdf.PdfDocument.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<MiPdf.PdfDiagnostic!>!
 MiPdf.PdfDocument.Dispose() -> void
+MiPdf.PdfDocument.EmbeddedFilesNeedPassword.get -> bool
 MiPdf.PdfDocument.EnableTagging() -> MiPdf.Tagging.PdfStructureTree!
 MiPdf.PdfDocument.Encrypt(MiPdf.Security.PdfEncryptionOptions! options) -> void
 MiPdf.PdfDocument.EncryptionRevision.get -> int
@@ -1465,6 +1466,8 @@ MiPdf.Security.PdfEncryptionAlgorithm.Rc4_128 = 2 -> MiPdf.Security.PdfEncryptio
 MiPdf.Security.PdfEncryptionOptions
 MiPdf.Security.PdfEncryptionOptions.Algorithm.get -> MiPdf.Security.PdfEncryptionAlgorithm
 MiPdf.Security.PdfEncryptionOptions.Algorithm.set -> void
+MiPdf.Security.PdfEncryptionOptions.EncryptEmbeddedFilesOnly.get -> bool
+MiPdf.Security.PdfEncryptionOptions.EncryptEmbeddedFilesOnly.set -> void
 MiPdf.Security.PdfEncryptionOptions.EncryptMetadata.get -> bool
 MiPdf.Security.PdfEncryptionOptions.EncryptMetadata.set -> void
 MiPdf.Security.PdfEncryptionOptions.OwnerPassword.get -> string!

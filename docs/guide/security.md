@@ -45,8 +45,8 @@ AES-256 raises the document version to 2.0, AES-128 to 1.6, RC4 to 1.4 (1.5 with
 
 ## Encrypting only attachments
 
-With `EncryptEmbeddedFilesOnly`, only the embedded files are encrypted (crypt filter `/EFF` with `/AuthEvent
-/EFOpen`; in Acrobat the option "Encrypt only file attachments"): the document opens without a password, and viewers
+With `EncryptEmbeddedFilesOnly` (from 1.10.0), only the embedded files are encrypted (crypt filter `/EFF` with
+`/AuthEvent /EFOpen`; in Acrobat the option "Encrypt only file attachments"): the document opens without a password, and viewers
 ask for the password when an attachment is opened.
 
 ```csharp

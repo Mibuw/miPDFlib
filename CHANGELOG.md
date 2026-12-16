@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.10.0. It reads and writes
+documents whose embedded files are encrypted apart from the rest (`/EFF`, in Acrobat "Encrypt only file
+attachments"), reports the font problems of PostScript programs, and fixes the bugs that the new regression corpus,
+property-based tests, mutation testing and a check with files written by Acrobat found. The web API sample creates
+and checks ZUGFeRD / Factur-X e-invoices, and [How miPDFlib is tested](docs/TESTING.md) describes all tests. The
+public API is extended (`PdfDocument.EmbeddedFilesNeedPassword`, `PdfEncryptionOptions.EncryptEmbeddedFilesOnly`),
+nothing is removed; existing code compiles as before. Changes of behaviour to check when updating:
+
+- Text in the standard font ZapfDingbats has other widths, those of Adobe's font metrics.
+- Text in the standard font Symbol without a font program is extracted as Greek letters and symbols instead of the
+  Latin letters of its codes.
+- Encrypting with RC4 raises the PDF version (1.4; 1.5 with certificates or unencrypted metadata), and RC4 with
+  unencrypted metadata is written with revision 4.
+- Documents read from a file throw `ObjectDisposedException` after `Dispose` instead of `PdfException`.
+- A stream whose `/Length` is missing or does not end at `endstream` reports the warning `StreamDamaged`.
+- Documents whose embedded files only are encrypted open without a password; before, they could not be opened
+  without it.
 
 ### Added
 
@@ -109,8 +127,8 @@
   external validators in CI, fuzzing, mutation testing, coverage, the checks made during development and what the
   tests do not show.
 - CI measures the line and branch coverage of the libraries (coverlet, on Linux with .NET 10: 89.8 % of the lines and
-  74.4 % of the branches, 87.1 % and 70.5 % when the job was added) and writes a summary by library, folder and file into the job summary; it does not fail on a threshold.
-  The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`), the time limit of
+  74.4 % of the branches, 87.1 % and 70.5 % when the job was added) and writes a summary by library, folder and file
+  into the job summary; it does not fail on a threshold. The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`), the time limit of
   rendering in the memory limit tests too.
 - New tests: every entry of the encryption dictionary of documents encrypted with passwords (AES-256, AES-128,
   RC4) and for certificates, removed or replaced in turn by other values and damaged versions of itself, and a damaged

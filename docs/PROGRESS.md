@@ -152,7 +152,11 @@ System.Security.Cryptography.Pkcs to 10.0.16: on .NET 8, 10.0.15 brought in a de
 of a signature, online revocation checking with the stored validation data, content time-stamps, signing that
 keeps every PDF/A level conforming, and Markdown that keeps the titles of numbered pages. 1.9.1 releases rows 85
 and 86: Blazor WebAssembly, and the more precise checks of incoming e-invoices. 1.9.2 releases row 87: the fixes
-of text extraction and of the checks of e-invoices that the check of the ZUGFeRD corpus in CI found.
+of text extraction and of the checks of e-invoices that the check of the ZUGFeRD corpus in CI found. 1.10.0
+releases rows 88 to 97: tests of damaged encryption, threads and font programs with the coverage report, diagnostics
+of PostScript fonts, property tests of whole documents, the regression corpus, mutation testing, embedded files
+encrypted apart, streams with a crypt filter of their own, e-invoices in the web API sample, and the page on how
+miPDFlib is tested, with the fixes they found.
 
 The items of the roadmap so far:
 

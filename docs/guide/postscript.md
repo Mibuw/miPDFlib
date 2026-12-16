@@ -20,7 +20,7 @@ document.Save("report.pdf");
 
 The result is an ordinary `PdfDocument`: it can be changed, signed or saved as PDF/A like any other document.
 What the conversion had to replace or leave out without stopping (fonts the program does not define, active content)
-is in its [diagnostics](diagnostics.md):
+is in its [diagnostics](diagnostics.md) (fonts from 1.10.0):
 
 ```csharp
 foreach (var diagnostic in document.Diagnostics)
