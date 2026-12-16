@@ -1,10 +1,13 @@
 # miPDFlib web API sample
 
-A minimal ASP.NET Core API that creates, signs and validates PDF documents with miPDFlib.
+A minimal ASP.NET Core API that creates, signs and validates PDF documents with miPDFlib, and creates and checks
+ZUGFeRD / Factur-X e-invoices.
 
 | Endpoint | Input | Output |
 |---|---|---|
 | `POST /invoices` | invoice as JSON | invoice PDF |
+| `POST /invoices?format=zugferd` | invoice with seller and buyer as JSON ([example](zugferd-invoice.json)) | ZUGFeRD / Factur-X e-invoice: PDF/A-3b with the XML of EN 16931 attached |
+| `POST /einvoices/check` | e-invoice upload (`file`) | JSON: the profile the metadata declares and that of the XML, the business terms of the XML the pages do not show, PDF/A-3b issues |
 | `POST /sign` | PDF upload (`file`), optional `?reason=`, header `X-Api-Key` | signed PDF (PAdES, with time-stamp if configured) |
 | `POST /validate` | PDF upload (`file`) | signature report as JSON: overall verdict and its reason, integrity, trust of the certificate chain, changes after signing, level, algorithms, whether one is weak and whether a quantum computer could break it |
 
@@ -27,10 +30,37 @@ docker run --rm -p 8080:8080 mipdflib-webapi
 curl -X POST http://localhost:8080/invoices -H "Content-Type: application/json" -o invoice.pdf \
   -d '{"number":"2026-0042","customer":"Example Buyer AG","items":[{"description":"Consulting","quantity":10,"unitPrice":100}]}'
 
+curl -X POST "http://localhost:8080/invoices?format=zugferd" -H "Content-Type: application/json" -o e-invoice.pdf \
+  --data @samples/MiPdf.WebApi/zugferd-invoice.json
+
+curl -X POST http://localhost:8080/einvoices/check -F "file=@e-invoice.pdf"
+
 curl -X POST "http://localhost:8080/sign?reason=Approved" -H "X-Api-Key: $API_KEY" -F "file=@invoice.pdf" -o invoice-signed.pdf
 
 curl -X POST http://localhost:8080/validate -F "file=@invoice-signed.pdf"
 ```
+
+## E-invoices
+
+`/invoices?format=zugferd` makes the visible invoice and its XML (UN/CEFACT CII, profile EN 16931) from the same
+request, so both show the same data. The request needs `seller` and `buyer` with name, street, post code, city and
+country code, the VAT identifier of the seller (`vatId`), and one VAT rate for all items (`vatRate`, default 19,
+category S). `issueDate` defaults to today and `dueDate` to 14 days later; `deliveryDate`, `iban` (SEPA credit
+transfer) and `currency` (default EUR) are optional. Quantities are in pieces (unit code C62). In CI the invoice of
+[zugferd-invoice.json](zugferd-invoice.json) is created with this API and validated with Mustang (PDF/A-3 and the
+rules of EN 16931).
+
+PDF/A embeds the fonts of the document, so the e-invoice needs a TrueType font: `Invoice:FontPath`, else Arial of
+Windows or DejaVu Sans of Linux (package `fonts-dejavu-core`). The Docker image has none; mount one:
+
+```bash
+docker run --rm -p 8080:8080 -v /usr/share/fonts/truetype/dejavu:/fonts:ro \
+  -e Invoice__FontPath=/fonts/DejaVuSans.ttf mipdflib-webapi
+```
+
+Without a font, `format=zugferd` answers 501. `/einvoices/check` reads ZUGFeRD 1.0 and 2, Factur-X and XRechnung
+invoices; `findings` lists the amounts, dates, names, IBAN, VAT identifier and other terms of the XML that the text of
+the pages does not contain, with the values as the document gives them (escape them before showing them in HTML).
 
 ## Configuration
 

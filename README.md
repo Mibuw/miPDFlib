@@ -152,7 +152,8 @@ byte[] signed = PdfSigner.Sign(File.ReadAllBytes("hello.pdf"), CertificateSigner
 ```
 
 More examples: [samples/MiPdf.Samples](https://github.com/Mibuw/miPDFlib/blob/main/samples/MiPdf.Samples/Program.cs) (`dotnet run --project samples/MiPdf.Samples`)
-and an ASP.NET Core web API with Dockerfile that creates, signs and validates PDFs: [samples/MiPdf.WebApi](https://github.com/Mibuw/miPDFlib/blob/main/samples/MiPdf.WebApi/README.md).
+and an ASP.NET Core web API with Dockerfile that creates, signs and validates PDFs and creates and checks ZUGFeRD /
+Factur-X e-invoices: [samples/MiPdf.WebApi](https://github.com/Mibuw/miPDFlib/blob/main/samples/MiPdf.WebApi/README.md).
 
 ## Office documents (Word, Excel, PowerPoint)
 

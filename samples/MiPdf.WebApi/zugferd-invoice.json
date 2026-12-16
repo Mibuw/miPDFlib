@@ -1,0 +1,27 @@
+{
+  "number": "2026-0042",
+  "issueDate": "2026-11-02",
+  "dueDate": "2026-11-16",
+  "deliveryDate": "2026-10-31",
+  "seller": {
+    "name": "Example Seller GmbH",
+    "street": "Example Street 1",
+    "postCode": "10115",
+    "city": "Berlin",
+    "countryCode": "DE",
+    "vatId": "DE123456789"
+  },
+  "buyer": {
+    "name": "Example Buyer AG",
+    "street": "Sample Road 2",
+    "postCode": "80331",
+    "city": "Munich",
+    "countryCode": "DE"
+  },
+  "iban": "DE02 1203 0000 0000 2020 51",
+  "vatRate": 19,
+  "items": [
+    { "description": "Consulting", "quantity": 10, "unitPrice": 100 },
+    { "description": "Travel expenses", "quantity": 1, "unitPrice": 84.5 }
+  ]
+}

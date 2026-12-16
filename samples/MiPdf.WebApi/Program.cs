@@ -1,4 +1,5 @@
-// miPDFlib web API sample: create an invoice PDF, sign uploaded PDFs (PAdES) and validate signatures.
+// miPDFlib web API sample: create an invoice PDF or a ZUGFeRD / Factur-X e-invoice, check e-invoices, sign uploaded
+// PDFs (PAdES) and validate signatures.
 // Run: dotnet run --project samples/MiPdf.WebApi   (or with Docker, see README.md)
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -6,7 +7,9 @@ using System.Text;
 using MiPdf;
 using MiPdf.Fonts;
 using MiPdf.Graphics;
+using MiPdf.Invoicing;
 using MiPdf.Layout;
+using MiPdf.PdfA;
 using MiPdf.Signatures;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,6 +30,7 @@ if (string.IsNullOrEmpty(apiKey))
 }
 
 var signer = CreateSigner(app.Configuration, app.Logger);
+var invoiceFont = LoadInvoiceFont(app.Configuration, app.Logger);
 var timestampUrl = app.Configuration["Signing:TimestampUrl"];
 ITimestampClient? tsa = string.IsNullOrEmpty(timestampUrl) ? null : new HttpTimestampClient(timestampUrl);
 var apiKeyHash = SHA256.HashData(Encoding.UTF8.GetBytes(apiKey ?? ""));
@@ -70,17 +74,52 @@ async Task<IResult> Process(Func<IResult> work, CancellationToken aborted)
 
 app.MapGet("/", () => Results.Text(
     "miPDFlib web API sample\n" +
-    "POST /invoices  JSON invoice -> PDF\n" +
-    "POST /sign      multipart file -> signed PDF (PAdES), header X-Api-Key\n" +
-    "POST /validate  multipart file -> signature report (JSON)\n"));
+    "POST /invoices                 JSON invoice -> PDF\n" +
+    "POST /invoices?format=zugferd  JSON invoice -> ZUGFeRD / Factur-X e-invoice (PDF/A-3b, EN 16931)\n" +
+    "POST /einvoices/check          multipart file -> profile and consistency of an e-invoice (JSON)\n" +
+    "POST /sign                     multipart file -> signed PDF (PAdES), header X-Api-Key\n" +
+    "POST /validate                 multipart file -> signature report (JSON)\n"));
 
-// JSON -> invoice PDF
-app.MapPost("/invoices", (InvoiceRequest invoice, CancellationToken aborted) =>
+// JSON -> invoice PDF, or with ?format=zugferd an e-invoice: PDF/A-3b with the XML of EN 16931 attached
+app.MapPost("/invoices", (InvoiceRequest invoice, string? format, CancellationToken aborted) =>
 {
     if (invoice.Items is not { Count: > 0 }) return Task.FromResult(Results.BadRequest("The invoice needs at least one item."));
     if (invoice.Items.Count > MaxInvoiceItems) return Task.FromResult(Results.BadRequest($"At most {MaxInvoiceItems} items."));
-    return Process(() => Results.File(CreateInvoice(invoice), "application/pdf", $"invoice-{invoice.Number}.pdf"), aborted);
+    if (format is null or "pdf")
+        return Process(() => Results.File(CreateInvoice(invoice), "application/pdf", $"invoice-{invoice.Number}.pdf"), aborted);
+    if (format != "zugferd") return Task.FromResult(Results.BadRequest("format is pdf (the default) or zugferd."));
+    if (EInvoice.Problem(invoice) is { } problem) return Task.FromResult(Results.BadRequest(problem));
+    // PDF/A embeds the fonts it uses: the standard fonts of the plain PDF cannot be embedded
+    if (invoiceFont == null) return Task.FromResult(Results.Problem("No TrueType font for PDF/A: set Invoice:FontPath.", statusCode: 501));
+    return Process(() => Results.File(EInvoice.Create(invoice, invoiceFont), "application/pdf", $"invoice-{invoice.Number}.pdf"), aborted);
 });
+
+// uploaded e-invoice -> its profile and the business terms of its XML that the visible invoice does not show
+app.MapPost("/einvoices/check", async (IFormFile file, CancellationToken aborted) =>
+{
+    var pdf = await ReadUpload(file);
+    return await Process(() =>
+    {
+        try
+        {
+            using var doc = PdfDocument.Open(pdf);
+            if (FacturX.GetInvoiceXml(doc) is not { } xml) return Results.BadRequest("The document has no ZUGFeRD, Factur-X or XRechnung XML.");
+            return Results.Ok(new
+            {
+                Profile = FacturX.GetProfile(doc)?.ToString(),         // as the XMP metadata declares it
+                XmlProfile = FacturX.DetectProfile(xml)?.ToString(),   // of the XML itself; the two can differ
+                // amounts, dates, names, IBAN, VAT identifier ... of the XML not found in the text of the pages; values
+                // from the document are given as they are, so escape them before showing them in HTML
+                Findings = FacturX.CheckConsistency(doc).Select(f => new { f.BusinessTerm, f.Name, f.Value }).ToList(),
+                PdfAIssues = doc.CheckPdfA(PdfAConformance.PdfA3B).Take(50).ToList(),   // PDF/A-3b, which ZUGFeRD requires
+            });
+        }
+        catch (PdfException ex)
+        {
+            return Results.BadRequest(ex.Message);   // damaged or encrypted document
+        }
+    }, aborted);
+}).DisableAntiforgery();
 
 // uploaded PDF -> signed PDF
 app.MapPost("/sign", async (IFormFile file, string? reason, CancellationToken aborted) =>
@@ -191,6 +230,18 @@ static byte[] CreateInvoice(InvoiceRequest invoice)
     return pdf.ToArray();
 }
 
+// The TrueType font of e-invoices (Invoice:FontPath), else a common one of Windows or Linux; null if there is none.
+static PdfTrueTypeFont? LoadInvoiceFont(IConfiguration configuration, ILogger logger)
+{
+    var path = configuration["Invoice:FontPath"];
+    path = string.IsNullOrEmpty(path)
+        ? new[] { @"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf" }.FirstOrDefault(File.Exists)
+        : path;
+    if (path != null) return PdfTrueTypeFont.FromFile(path);
+    logger.LogWarning("No TrueType font found – set Invoice:FontPath for /invoices?format=zugferd.");
+    return null;
+}
+
 // Signing certificate from configuration (Signing:PfxPath, Signing:PfxPassword), otherwise a self-signed demo certificate.
 static IExternalSigner CreateSigner(IConfiguration configuration, ILogger logger)
 {
@@ -207,4 +258,11 @@ static IExternalSigner CreateSigner(IConfiguration configuration, ILogger logger
 
 record InvoiceItem(string Description, decimal Quantity, decimal UnitPrice);
 
-record InvoiceRequest(string Number, string? Customer, List<InvoiceItem>? Items);
+// customer is the address of the plain PDF; an e-invoice (format=zugferd) needs seller and buyer instead. Without dates
+// the invoice is issued today and due in 14 days.
+record InvoiceRequest(string Number, string? Customer, List<InvoiceItem>? Items,
+    Party? Seller = null, Party? Buyer = null, DateOnly? IssueDate = null, DateOnly? DueDate = null,
+    DateOnly? DeliveryDate = null, decimal VatRate = 19, string Currency = "EUR", string? Iban = null);
+
+// countryCode as ISO 3166 (DE, AT, FR); vatId is required for the seller
+record Party(string Name, string Street, string PostCode, string City, string CountryCode, string? VatId = null);

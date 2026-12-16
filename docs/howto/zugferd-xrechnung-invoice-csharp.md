@@ -199,3 +199,5 @@ See [How to sign a PDF with PAdES in .NET](sign-pdf-pades-dotnet.md).
 
 - [Attachments and e-invoices guide](../guide/attachments.md)
 - [Creating documents](../guide/creating-documents.md): fonts, tables, layout
+- [Web API sample](https://github.com/Mibuw/miPDFlib/blob/main/samples/MiPdf.WebApi/README.md): an ASP.NET Core API
+  that creates e-invoices from JSON and checks uploaded ones

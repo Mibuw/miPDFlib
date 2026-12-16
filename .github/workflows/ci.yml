@@ -58,12 +58,13 @@ jobs:
           path: ${{ runner.temp }}/coverage/**/coverage.cobertura.xml
           retention-days: 14
 
-  # ZUGFeRD sample (samples/MiPdf.Samples, 08-zugferd-invoice.pdf) validated with Mustang (PDF/A-3 + EN 16931)
-  # and the KoSIT validator (EN 16931 CII). The invoices of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X and
+  # ZUGFeRD sample (samples/MiPdf.Samples, 08-zugferd-invoice.pdf) validated with Mustang (PDF/A-3 + EN 16931) and the
+  # KoSIT validator (EN 16931 CII). Mustang also validates the e-invoice the web API sample creates, which its own check
+  # (/einvoices/check) must find consistent. The invoices of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X and
   # XRechnung, Apache-2.0) are read, saved again and signed by tests/MiPdf.EInvoice, which compares the results with
   # tests/MiPdf.EInvoice/expected.txt and creates an invoice of every profile; Mustang validates those, signed ones and
-  # signed ZUGFeRD 1.0, 2.0 and Factur-X invoices of the corpus. Downloads are pinned by version and SHA-256, the
-  # corpus by its commit.
+  # signed ZUGFeRD 1.0, 2.0 and Factur-X invoices of the corpus. Downloads are pinned by version and SHA-256, the corpus
+  # by its commit.
   einvoice:
     runs-on: ubuntu-latest
     env:
@@ -111,10 +112,28 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CORPUS_COMMIT"
       - name: Invoices of every ZUGFeRD version and profile
         run: dotnet run --project tests/MiPdf.EInvoice -c Release -- "$RUNNER_TEMP/corpus" einvoice-output
+      - name: E-invoice of the web API sample
+        run: |
+          mkdir -p webapi-output
+          dotnet build samples/MiPdf.WebApi -c Release
+          (cd samples/MiPdf.WebApi/bin/Release/net10.0 && exec dotnet MiPdf.WebApi.dll --urls http://127.0.0.1:5080) > webapi-output/server.log 2>&1 &
+          server=$!
+          for i in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:5080/ && break; sleep 1; done
+          curl -fsS -X POST "http://127.0.0.1:5080/invoices?format=zugferd" -H "Content-Type: application/json" \
+            --data @samples/MiPdf.WebApi/zugferd-invoice.json -o webapi-output/e-invoice.pdf
+          curl -fsS -X POST http://127.0.0.1:5080/einvoices/check -F "file=@webapi-output/e-invoice.pdf" -o webapi-output/check.json
+          kill "$server"
+          cat webapi-output/check.json
+          python3 - webapi-output/check.json <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          assert report['profile'] == 'EN16931' and report['xmlProfile'] == 'EN16931', report
+          assert report['findings'] == [] and report['pdfAIssues'] == [], report
+          PY
       - name: Mustang (PDF/A-3 and the rules of the profile)
         run: |
           status=0
-          for file in samples-output/08-zugferd-invoice.pdf $(sed 's|^|einvoice-output/|' einvoice-output/manifest.txt); do
+          for file in samples-output/08-zugferd-invoice.pdf webapi-output/e-invoice.pdf $(sed 's|^|einvoice-output/|' einvoice-output/manifest.txt); do
             echo "$file"
             java -jar "$RUNNER_TEMP/validators/mustang.jar" --action validate --source "$file" --no-notices > mustang.xml
             if grep -q 'status="invalid"' mustang.xml || ! grep -q 'status="valid"' mustang.xml; then cat mustang.xml; status=1; fi

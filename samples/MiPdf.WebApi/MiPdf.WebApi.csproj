@@ -9,4 +9,9 @@
     <ProjectReference Include="..\..\src\MiPdf\MiPdf.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- the example request of README.md and CI, not part of the app -->
+    <Content Update="zugferd-invoice.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
 </Project>

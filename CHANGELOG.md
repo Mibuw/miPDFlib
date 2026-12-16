@@ -21,6 +21,11 @@
   - A stream with a `/Crypt` filter of its own is encrypted with the crypt filter it names. Before, every name other
     than `/Identity` meant the crypt filter of the streams.
   - The regression corpus has a file whose two embedded files only are encrypted, one of them without `/Type`.
+- **Web API sample, e-invoices:** `POST /invoices?format=zugferd` creates a ZUGFeRD / Factur-X e-invoice (PDF/A-3b
+  with the CII XML of the EN 16931 profile) from the same JSON request as the visible invoice, with seller, buyer,
+  VAT and payment terms; `POST /einvoices/check` reports the profile of an uploaded e-invoice, the business terms of
+  its XML that its pages do not show, and its PDF/A-3b issues. CI creates the e-invoice of
+  `samples/MiPdf.WebApi/zugferd-invoice.json` with the API and validates it with Mustang.
 - **PostScript, diagnostics of fonts:** `PostScriptConverter` reports the font problems of a program in
   `PdfDocument.Diagnostics`: a font the program uses but does not define, with the standard font that replaces it
   (`FontSubstituted`, Information, on the page that first uses it); `charpath` with such a font, which has no
