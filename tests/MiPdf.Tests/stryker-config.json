@@ -4,6 +4,7 @@
     "target-framework": "net10.0",
     "configuration": "Release",
     "coverage-analysis": "perTestInIsolation",
+    "additional-timeout": 30000,
     "mutate": [
       "**/IO/PdfLexer.cs",
       "**/IO/PdfObjectParser.cs",

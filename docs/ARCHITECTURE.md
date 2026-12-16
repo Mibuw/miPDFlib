@@ -152,7 +152,9 @@ does and what is left to the application.
   that the unit tests detect changes to the code that reads files, to the stream filters, to the standard security
   handler, to certificate encryption and to the encryption settings of documents. `.github/workflows/mutation.yml`
   runs it every week in three jobs at once (reading files, stream filters, the rest) and keeps the HTML reports; it
-  only reports, no score fails the run.
+  only reports, no score fails the run. Stryker gives the tests of a mutant 30 seconds more than the time it expects
+  from the run without mutants (`additional-timeout`) before it counts a timeout, so the slower CI runners give the
+  same scores as local runs.
 - External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
   combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
   the ZUGFeRD sample is validated with Mustang and the KoSIT validator. `tests/MiPdf.EInvoice` reads, saves again
