@@ -30,6 +30,12 @@
 
 ### Fixed
 
+- **Streams with a crypt filter of their own:** A stream whose first filter is `/Crypt` with a crypt filter of `/CF`
+  is decrypted and encrypted with the file key itself, as Acrobat writes embedded files: the standard adds the object
+  number to the key only for strings and streams without such a filter (ISO 32000-2, 7.6.3.1, Algorithm 1). Before,
+  the key of the object was used, so attachments that Acrobat encrypted with AES-128 ("Encrypt only file
+  attachments") came out empty. AES-256 has no keys of objects and was not affected. The regression corpus has such a
+  file. Found by a check with files written by Acrobat.
 - **Repairing files:** A file whose cross-reference table gave the wrong offset for the catalog could not be opened
   ("The document has no catalog"). The repair that scans the file for its objects started while the catalog was
   being read, and then could not read the catalog itself. Such files now open, with the warning `XrefRepaired`.
@@ -121,7 +127,7 @@
   - What is drawn after a graphics state is restored is not changed by random drawing within it, and rendering
     gives the same pixels after saving.
   - Real numbers of any number of digits are read as the nearest `double`.
-- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 36 synthetic PDF files,
+- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 37 synthetic PDF files,
   sorted by feature (file structure and damaged files, text, graphics, images, encryption, navigation and forms, files
   of other producers).
   - A Python script writes the files without miPDFlib, each with a JSON file of its expected results: what the script

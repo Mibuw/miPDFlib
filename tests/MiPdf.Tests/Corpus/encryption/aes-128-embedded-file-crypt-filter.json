@@ -1,0 +1,41 @@
+{
+  "description": "AES-128 for the embedded files only (/EFF, revision 4, /EncryptMetadata false) as Acrobat writes it: the embedded file has a crypt filter of its own (/Filter [/Crypt /FlateDecode]), so its data is encrypted with the file key itself, not with a key made from its object number (ISO 32000-2, 7.6.3.1, Algorithm 1 b).",
+  "features": ["encryption", "aes", "attachment", "crypt-filter"],
+  "producer": "corpus.py",
+  "title": "Encrypted title",
+  "password": null,
+  "ownerPassword": "owner",
+  "attachments": [
+    {
+      "name": "crypt-filter.txt",
+      "text": "Attachment with its own crypt filter"
+    }
+  ],
+  "embeddedFilesPassword": "user",
+  "notOpenedBy": {
+    "pdftotext": "does not open documents whose embedded files only are encrypted"
+  },
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "AES 128 crypt filter",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d6cee4e9e5efffff",
+          "ddd6d3c9cee2ffff",
+          "ffffffffffffffff",
+          "c27676e2ffffffff",
+          "b04d4dd9ffffffff",
+          "edd6d6f6ffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

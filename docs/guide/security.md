@@ -69,6 +69,7 @@ opened.Attachments[0].GetData();                                     // throws P
   embedded files: `PdfAttachment.GetData` throws `PdfPasswordException`, and so does a complete save. An incremental
   save works as long as the embedded files are not changed or added. Open the document with the user or the owner
   password to read the attachments.
+- Documents whose attachments Acrobat encrypted so, with AES-128 or AES-256, open the same way.
 - It works with certificates too (`Recipients`): the document opens without a certificate. Its permissions are
   encrypted for the recipients, so `Permissions` is `None` until it is opened with one.
 - Embedded files are recognized by `/Type /EmbeddedFile`, which is optional: those of the EmbeddedFiles name tree are

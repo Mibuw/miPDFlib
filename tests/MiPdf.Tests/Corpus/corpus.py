@@ -139,13 +139,18 @@ class Pdf:
         self.objects[ref.number] = obj
 
     def body(self, n, obj):
-        enc = self.encryption.for_object(n, self.generation) if self.encryption and not getattr(obj, 'unencrypted', False) else None
+        own_filter = isinstance(obj, CryptFilterStream)
+        enc = (self.encryption.for_object(n, self.generation, own_filter)
+               if self.encryption and not getattr(obj, 'unencrypted', False) else None)
         # with /EFF only: the data of embedded files is encrypted, nothing else (/StmF and /StrF /Identity)
         only_files = self.encryption is not None and self.encryption.embedded_files_only
         if isinstance(obj, Stream):
             data = zlib.compress(obj.data, 9) if obj.compress else obj.data
             entries = dict(obj.entries)
-            if obj.compress:
+            if own_filter:
+                # its crypt filter comes first: /Crypt with the name of a crypt filter of /CF in its decode parameters
+                entries.update(Filter=[Name('Crypt'), Name('FlateDecode')], DecodeParms=[{'Name': Name('StdCF')}, None])
+            elif obj.compress:
                 entries['Filter'] = Name('FlateDecode') if 'Filter' not in entries else [Name('FlateDecode'), entries['Filter']]
             if enc and (not only_files or isinstance(obj, EmbeddedFileStream)):
                 data = enc(data)
@@ -329,7 +334,10 @@ class Encryption:
         return {'Filter': Name('Standard'), 'V': 1 if self.revision == 2 else 2, 'R': self.revision,
                 **length, 'P': self.p, 'O': self.o, 'U': self.u}
 
-    def for_object(self, n, g):
+    def for_object(self, n, g, own_filter=False):
+        """The encryption of the strings or the stream of object n, generation g. own_filter: a stream with a crypt
+        filter of its own, encrypted with the file key itself, as step b of Algorithm 1 (ISO 32000-2, 7.6.3.1) adds the
+        object number only for strings and streams without one; Acrobat writes embedded files so."""
         def encrypt(data):
             self.counter += 1
             iv = hashlib.md5(b'iv %d %d' % (n, self.counter)).digest()
@@ -337,7 +345,8 @@ class Encryption:
                 return iv + aes_cbc(self.key, iv, data)
             aes = self.revision == 4 and self.cfm == 'AESV2'
             salt = b'sAlT' if aes else b''
-            key = hashlib.md5(self.key + struct.pack('<i', n)[:3] + struct.pack('<i', g)[:2] + salt).digest()[:min(len(self.key) + 5, 16)]
+            key = self.key if own_filter else hashlib.md5(
+                self.key + struct.pack('<i', n)[:3] + struct.pack('<i', g)[:2] + salt).digest()[:min(len(self.key) + 5, 16)]
             return iv + aes_cbc(key, iv, data) if aes else rc4(key, data)
         return encrypt
 
@@ -951,6 +960,22 @@ class EmbeddedFileStream(Stream):
     """The data of an embedded file, which /EFF encrypts."""
 
 
+class CryptFilterStream(EmbeddedFileStream):
+    """An embedded file with a crypt filter of its own, /StdCF, as Acrobat writes them: /Filter [/Crypt /FlateDecode]
+    and /DecodeParms [<< /Name /StdCF >> null]."""
+
+
+def attachment_with_crypt_filter(pdf, catalog, page):
+    """One embedded file with a crypt filter of its own."""
+    name_, text = 'crypt-filter.txt', 'Attachment with its own crypt filter'
+    data = text.encode('ascii')
+    stream = pdf.add(CryptFilterStream({'Type': Name('EmbeddedFile'), 'Subtype': Name('text/plain'),
+                                        'Params': {'Size': len(data)}}, data))
+    files = [name_, pdf.add({'Type': Name('Filespec'), 'F': name_, 'UF': name_, 'EF': {'F': stream}})]
+    pdf.objects[catalog.number]['Names'] = {'EmbeddedFiles': {'Names': files}}
+    return {'attachments': [{'name': name_, 'text': text}]}
+
+
 def attachments(pdf, catalog, page):
     """Two embedded files in the EmbeddedFiles name tree, one with /Type /EmbeddedFile and one without (it is
     optional)."""
@@ -1041,6 +1066,19 @@ def aes_128_embedded_files_only():
     facts['password'] = None
     facts['embeddedFilesPassword'] = 'user'
     # xpdf 4.00 reports "Incorrect password", also with the password
+    facts['notOpenedBy'] = {'pdftotext': 'does not open documents whose embedded files only are encrypted'}
+    return data, facts
+
+
+@case('encryption', 'aes-128-embedded-file-crypt-filter', 'AES-128 for the embedded files only (/EFF, revision 4, '
+      '/EncryptMetadata false) as Acrobat writes it: the embedded file has a crypt filter of its own (/Filter [/Crypt '
+      '/FlateDecode]), so its data is encrypted with the file key itself, not with a key made from its object number '
+      '(ISO 32000-2, 7.6.3.1, Algorithm 1 b).', ['encryption', 'aes', 'attachment', 'crypt-filter'])
+def aes_128_embedded_file_crypt_filter():
+    data, facts = encrypted(4, 'user', 'owner', 'AES 128 crypt filter', extend=attachment_with_crypt_filter,
+                            embedded_files_only=True, encrypt_metadata=False)
+    facts['password'] = None
+    facts['embeddedFilesPassword'] = 'user'
     facts['notOpenedBy'] = {'pdftotext': 'does not open documents whose embedded files only are encrypted'}
     return data, facts
 

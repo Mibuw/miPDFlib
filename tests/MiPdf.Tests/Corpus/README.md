@@ -36,7 +36,7 @@ commit that makes it. `references` in each file names the tool versions.
 | `text` | standard fonts and their encodings, `/Differences`, ToUnicode CMaps, `/ActualText`, Type 3 fonts |
 | `graphics` | paths, colors, clipping, shadings, transparency, patterns, form XObjects |
 | `images` | Flate images with predictors, low bit depths, palettes, stencil masks and soft masks; JPEG images |
-| `encryption` | the standard security handler: RC4 40 and 128 bits, AES-128, AES-256 (revisions 5 and 6), crypt filters (RC4 with 40 and 128 bits, AES-128), unencrypted metadata, embedded files encrypted alone (`/EFF`), object numbers and generations of more than one byte |
+| `encryption` | the standard security handler: RC4 40 and 128 bits, AES-128, AES-256 (revisions 5 and 6), crypt filters (RC4 with 40 and 128 bits, AES-128), unencrypted metadata, embedded files encrypted alone (`/EFF`, also with a crypt filter of their own as Acrobat writes them), object numbers and generations of more than one byte |
 | `navigation` | outlines, named destinations, links, AcroForm fields |
 | `producers` | files written by other programs (Ghostscript's `pdfwrite`) from programs of corpus.py |
 

@@ -414,10 +414,16 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
 
     // ------------------------------------------------------------------ object encryption
 
-    private byte[] ObjectKey(int number, int generation, Cipher cipher)
+    /// <summary>
+    /// The key of a string or stream (ISO 32000-2, 7.6.3.1, Algorithm 1): the file key with the object number and
+    /// generation (and "sAlT" for AES-128) hashed with MD5. The file key itself for AES-256, and for streams with a crypt
+    /// filter of their own (<paramref name="ownFilter"/>), which step b leaves out ("for all strings and streams without
+    /// crypt filter specifier"): Acrobat encrypts the embedded files it writes so.
+    /// </summary>
+    private byte[] ObjectKey(int number, int generation, Cipher cipher, bool ownFilter)
     {
         var fileKey = _key!;
-        if (cipher == Cipher.Aes256) return fileKey;
+        if (cipher == Cipher.Aes256 || ownFilter) return fileKey;
         var input = new byte[fileKey.Length + 5 + (cipher == Cipher.Aes128 ? 4 : 0)];
         fileKey.CopyTo(input, 0);
         input[fileKey.Length] = (byte)number;
@@ -430,11 +436,11 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
     }
 
     /// <summary>The decrypted data; null if the handler has no key (<see cref="HasKey"/>).</summary>
-    private byte[]? Decrypt(byte[] data, int number, int generation, Cipher cipher)
+    private byte[]? Decrypt(byte[] data, int number, int generation, Cipher cipher, bool ownFilter = false)
     {
         if (cipher == Cipher.None || data.Length == 0) return data;
         if (_key == null) return null;
-        var key = ObjectKey(number, generation, cipher);
+        var key = ObjectKey(number, generation, cipher, ownFilter);
         if (cipher == Cipher.Rc4) return Rc4.Apply(key, data);
         if (data.Length < 16) return Array.Empty<byte>();
         using var aes = Aes.Create();
@@ -451,11 +457,11 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
         }
     }
 
-    private byte[] Encrypt(byte[] data, int number, int generation, Cipher cipher)
+    private byte[] Encrypt(byte[] data, int number, int generation, Cipher cipher, bool ownFilter = false)
     {
         if (cipher == Cipher.None) return data;
         if (_key == null) throw new PdfPasswordException(PdfStream.EncryptedDataMessage);
-        var key = ObjectKey(number, generation, cipher);
+        var key = ObjectKey(number, generation, cipher, ownFilter);
         if (cipher == Cipher.Rc4) return Rc4.Apply(key, data);
         using var aes = Aes.Create();
         aes.Key = key;
@@ -463,11 +469,12 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
         return [.. iv, .. aes.EncryptCbc(data, iv, PaddingMode.PKCS7)];
     }
 
-    private Cipher StreamCipherFor(PdfStream stream)
+    /// <summary>The cipher of a stream, and whether it has a crypt filter of its own (a /Crypt filter), which keys it with the file key.</summary>
+    private (Cipher Cipher, bool OwnFilter) StreamCipherFor(PdfStream stream)
     {
         var type = stream.GetName(PdfName.Type);
-        if (type == PdfName.XRef) return Cipher.None;
-        if (!_encryptMetadata && type == PdfName.Metadata) return Cipher.None;
+        if (type == PdfName.XRef) return (Cipher.None, false);
+        if (!_encryptMetadata && type == PdfName.Metadata) return (Cipher.None, false);
         // a /Crypt filter selects a crypt filter of /CF by name; "Identity" (also if no name is given) disables encryption
         var filters = stream.GetFilters();
         if (filters.Count > 0 && filters[0] == PdfName.Crypt)
@@ -478,9 +485,9 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
                 PdfArray a => a.GetDictionary(0),
                 _ => null,
             };
-            return _filters.Named.TryGetValue(parms?.GetName(PdfName.Name)?.Value ?? "Identity", out var named) ? named : _filters.Streams;
+            return (_filters.Named.TryGetValue(parms?.GetName(PdfName.Name)?.Value ?? "Identity", out var named) ? named : _filters.Streams, true);
         }
-        return type == EmbeddedFile ? _filters.EmbeddedFiles : _filters.Streams;
+        return (type == EmbeddedFile ? _filters.EmbeddedFiles : _filters.Streams, false);
     }
 
     public byte[] DecryptString(byte[] data, int objectNumber, int generation) =>
@@ -490,14 +497,18 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
     public byte[]? DecryptStream(byte[] data, int objectNumber, int generation, PdfStream stream)
     {
         if (EmbeddedFileNumbers.Contains(objectNumber) && !stream.ContainsKey(PdfName.Type)) stream[PdfName.Type] = EmbeddedFile;
-        return Decrypt(data, objectNumber, generation, StreamCipherFor(stream));
+        var (cipher, ownFilter) = StreamCipherFor(stream);
+        return Decrypt(data, objectNumber, generation, cipher, ownFilter);
     }
 
     public byte[] EncryptString(byte[] data, int objectNumber, int generation) => Encrypt(data, objectNumber, generation, _filters.Strings);
 
     /// <summary>Stream encryption that honors the exceptions of metadata, crypt filters and embedded files.</summary>
-    public byte[] EncryptStream(byte[] data, int objectNumber, int generation, PdfStream stream) =>
-        Encrypt(data, objectNumber, generation, StreamCipherFor(stream));
+    public byte[] EncryptStream(byte[] data, int objectNumber, int generation, PdfStream stream)
+    {
+        var (cipher, ownFilter) = StreamCipherFor(stream);
+        return Encrypt(data, objectNumber, generation, cipher, ownFilter);
+    }
 }
 
 /// <summary>
