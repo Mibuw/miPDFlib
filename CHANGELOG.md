@@ -105,8 +105,11 @@
 
 ### Project
 
-- CI measures the line and branch coverage of the libraries (coverlet; 88.8 % of the lines and 72.5 % of the branches
-  on .NET 10) and writes a summary by library, folder and file into the job summary; it does not fail on a threshold.
+- New page [How miPDFlib is tested](docs/TESTING.md), also in the README: the unit, property and corpus tests, the
+  external validators in CI, fuzzing, mutation testing, coverage, the checks made during development and what the
+  tests do not show.
+- CI measures the line and branch coverage of the libraries (coverlet, on Linux with .NET 10: 89.8 % of the lines and
+  74.4 % of the branches, 87.1 % and 70.5 % when the job was added) and writes a summary by library, folder and file into the job summary; it does not fail on a threshold.
   The time limits of the tests are scaled for the instrumented run (`MIPDF_TEST_TIME_SCALE`), the time limit of
   rendering in the memory limit tests too.
 - New tests: every entry of the encryption dictionary of documents encrypted with passwords (AES-256, AES-128,
@@ -120,8 +123,7 @@
   PFB, `lenIV`), with the outlines compared to those of the Type 1 interpreter of miPDFlib.PostScript; on the
   PostScript side TrueType outlines (off-curve points, composite glyphs), CIDFontType 0 glyph data after
   `StartData`, the CID maps of CIDFontType 2, CMaps with all their blocks, the mappings of composite fonts, `Metrics`
-  and the widths of the standard fonts. The coverage on .NET 10 is now 91.0 % of the lines and 75.6 % of the
-  branches.
+  and the widths of the standard fonts.
 - New property-based tests of whole documents (FsCheck, new inputs on every run):
   - Pages of any size and rotation keep their boxes when saved.
   - Random sequences of page operations (add, insert, remove, move, reorder with repeated pages, import, rotate)

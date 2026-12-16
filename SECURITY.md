@@ -95,6 +95,8 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 
 ## Verification
 
+[docs/TESTING.md](docs/TESTING.md) gives an overview of all tests and checks of the library.
+
 - Security audit (December 2026) against OWASP ASVS 5.0 and the published attacks on PDF processing and PDF
   signatures: every finding and its status in [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md).
 - Regression tests with crafted attack files (`tests/MiPdf.Tests/Security`) and a deterministic mutation fuzz test run

@@ -1,0 +1,209 @@
+# How miPDFlib is tested
+
+miPDFlib opens files from anyone, signs documents that must still verify years later and writes documents that
+must meet PDF/A, PDF/UA and e-invoice standards. It is therefore tested in several independent ways. Wherever
+possible, the expected results do not come from miPDFlib itself. They come from the program that wrote a test file,
+from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT validator) or from the standard.
+
+| Method | What it checks | When |
+|---|---|---|
+| [Unit tests](#unit-tests) | 1697 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10 |
+| [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
+| [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
+| [Attack files](#attack-files) | crafted files for the published attacks on PDF processing and signatures | every test run |
+| [PDF/A and PDF/UA](#pdfa-and-pdfua) | a document for every level, validated with veraPDF | every push |
+| [Signatures](#signatures) | signed documents verified with OpenSSL | every push |
+| [E-invoices](#e-invoices) | Mustang and the KoSIT validator; 125 invoices of the ZUGFeRD corpus | every push |
+| [Coverage](#coverage) | 89.8 % of the lines and 74.4 % of the branches of the libraries | every push |
+| [Static analysis](#static-analysis-and-repository-checks) | CodeQL, OpenSSF Scorecard | every push and every week |
+| [Fuzzing](#fuzzing) | 40,000 new mutated documents, about 40 operations on each | every night |
+| [Mutation testing](#mutation-testing) | whether the tests detect changes to the code: 92.5 % to 93.3 % of them are detected | every week |
+| [Checks during development](#checks-during-development) | third-party PDFs, rendering compared with Ghostscript, signatures checked with the EU DSS validator and Adobe Acrobat, accessibility checked with PAC and Acrobat | while a feature is built |
+| [Security audit](#security-audit) | OWASP ASVS 5.0 and the published attacks on PDF | December 2026; all findings fixed |
+
+The figures are those of December 2026 (version 1.10.0).
+
+## Unit tests
+
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 1697 tests (xUnit). They run
+on Linux and Windows, with .NET 8 and with .NET 10, as the libraries are built for both; 10 of them need .NET 10 (the
+ML-DSA post-quantum signatures). The build treats every compiler warning as an error, including those of NuGet's
+audit of packages with known vulnerabilities.
+
+## Property-based tests
+
+21 tests with [FsCheck](https://fscheck.github.io/FsCheck/) generate new inputs on every run
+([PropertyTests.cs](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/Core/PropertyTests.cs),
+[DocumentPropertyTests.cs](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/Core/DocumentPropertyTests.cs)):
+
+- documents built from random tokens, and the text of random content streams, also behind filters and predictors,
+  raise no exception other than `PdfException`;
+- objects, strings, numbers and text strings are read back as they were written;
+- encrypted documents open with their passwords and with no other;
+- redacted text and hidden information placed anywhere in a generated document are nowhere in the saved file;
+- random page operations give the pages of a model of the document; incremental updates leave the file before them
+  unchanged; saved files reference only objects of their cross-reference table and keep nothing of removed pages.
+
+## Regression corpus
+
+[tests/MiPdf.Tests/Corpus](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/Corpus/README.md) has 37
+PDF files sorted by the feature they exercise: structure and repair, text, graphics, images, navigation, encryption
+and files as other producers write them. A Python script writes them byte by byte, without miPDFlib, and the
+expected results do not come from miPDFlib either:
+
+- pages, boxes, rotations, text, metadata, outlines, links, form fields, attachments, passwords and earlier
+  versions are what the script put into the file;
+- the text of each page is also read with Ghostscript and pdftotext, and both must read what the script wrote, or the
+  file names the tool that cannot and why;
+- the rendered pages are compared with Ghostscript's rendering, cell by cell of a grid;
+- a damaged file must report a warning and a clean one must not, and every file must read and render the same after
+  saving.
+
+Every bug found in reading, text extraction or rendering is added to the corpus as a new file.
+
+## Attack files
+
+[tests/MiPdf.Tests/Security](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests/Security) has tests with
+crafted files for the attacks the [security audit](SECURITY-AUDIT.md) examined, among them:
+
+- decompression bombs, huge and deeply nested objects;
+- content that takes unlimited time or memory;
+- hidden text;
+- active content;
+- changes after signing that cover the signed content (shadow attacks, evil annotations);
+- broken encryption.
+
+Every problem the fuzzer finds becomes such a test.
+
+## PDF/A and PDF/UA
+
+[tests/MiPdf.Conformance](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance) creates a document for
+every level miPDFlib writes: PDF/A-1a to PDF/A-4f, PDF/UA-1 and PDF/UA-2, and PDF/UA together with PDF/A-2a and
+PDF/A-4. Some of them are also signed with a visible signature (RSA and ECDSA), and some are redacted and stripped of
+hidden information: both must keep the document conforming. Each document has the content of a typical report:
+headings, a link, a list, a table, an image with alternate text, header and footer, form fields, and an attachment
+where the level allows one. [veraPDF](https://verapdf.org/) validates every document on every push; its version is
+pinned by the digest of its image.
+
+## Signatures
+
+The signed documents of the conformance job are verified with OpenSSL, independently of miPDFlib: a separate script
+takes the signed bytes and the signature container from the file. The unit tests check signing and validation with
+RSA, RSA-PSS, ECDSA and ML-DSA, time-stamps, the validation data of PAdES B-LT and B-LTA, certification and field
+locks, and the verdicts of validation after ETSI EN 319 102-1. Their certificate authorities and time-stamp
+authorities run inside the tests.
+
+## E-invoices
+
+- The ZUGFeRD sample and the e-invoice of the web API sample are validated with
+  [Mustang](https://www.mustangproject.org/) (PDF/A-3 and the rules of EN 16931). The XML of the sample is also
+  validated with the [KoSIT validator](https://github.com/itplr-kosit/validator) and the XRechnung configuration.
+- [tests/MiPdf.EInvoice](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.EInvoice) reads, saves again and
+  signs the 125 invoices of the [ZUGFeRD corpus](https://github.com/ZUGFeRD/corpus) (ZUGFeRD 1.0, 2.0, 2.1 /
+  Factur-X and XRechnung). It compares the profile and the consistency check of each invoice with its expected
+  results.
+- It also creates an invoice of every profile, which Mustang validates, also signed.
+
+The validators and the corpus are pinned by version, SHA-256 and commit.
+
+## Coverage
+
+The `coverage` job of CI measures the line and branch coverage of the libraries with coverlet, on Linux with .NET 10,
+and lists the folders and files with the most branches not covered. In December 2026:
+
+| Library | Lines | Branches |
+|---|---:|---:|
+| MiPdf | 89.4 % | 75.0 % |
+| MiPdf.Rendering | 91.4 % | 80.3 % |
+| MiPdf.PostScript | 90.7 % | 70.1 % |
+| **All** | **89.8 %** | **74.4 %** |
+
+Coverage only reports; no threshold fails the build. That a line runs does not mean that a test checks its result.
+[Mutation testing](#mutation-testing) measures that.
+
+## Static analysis and repository checks
+
+CodeQL analyzes every change and runs every week. OpenSSF Scorecard checks the repository; the project has the
+[OpenSSF Best Practices](https://www.bestpractices.dev/projects/17665) badge at the passing level and meets level 2
+of the OpenSSF Baseline. The [supply chain](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md#verification) is
+covered as well: actions pinned by commit, NuGet lock files, Dependabot, and attested release packages.
+
+## Fuzzing
+
+[tests/MiPdf.Fuzz](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Fuzz/README.md) changes 22 seed documents:
+images of every codec, a TrueType font, forms, signatures, a ZUGFeRD invoice and PostScript programs. About 40
+operations run on each mutant, from opening and text extraction to rendering, signature validation, redaction and
+saving.
+
+Every night 40,000 new mutants run. A crash, a hang or an exception other than `PdfException` fails the run. Its
+log names no failing document: until the fix is released, that would be a ready-made attack. The problems the
+fuzzer found are fixed and listed in the [security audit](SECURITY-AUDIT.md). Before nightly fuzzing began, about
+170,000 mutated documents were run locally; what they found was fixed in 1.5.3.
+
+## Mutation testing
+
+[Stryker.NET](https://stryker-mutator.io/docs/stryker-net/introduction/) changes the code, for example an operator, a
+condition or a constant, and runs the tests against each change (a mutant). A mutant that no test detects shows a
+gap in the tests. It runs every week in CI
+([mutation.yml](https://github.com/Mibuw/miPDFlib/blob/main/.github/workflows/mutation.yml),
+[stryker-config.json](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/stryker-config.json)) on the
+code that reads files, the stream filters, the standard security handler, certificate encryption and the encryption
+settings of documents:
+
+| Code | Detected before the tests written for it | Detected now |
+|---|---:|---:|
+| reading files, stream filters, standard security handler | 76.3 % | 92.5 % |
+| certificate encryption, encryption settings | 83.0 % | 93.3 % |
+
+The tests written for it found five bugs. Most of the mutants left change only error messages, or cases that cannot
+occur, or they give the same result.
+
+## Checks during development
+
+Some checks need files or programs that cannot be in the repository or in CI. They are made while a feature is
+built:
+
+- **Third-party PDFs:** a corpus of PDFs from other producers, which is not in the repository. Each file is opened,
+  every stream is decoded, the file is written in all three modes (full, with object streams, incremental), and the
+  results are opened again and checked with Ghostscript.
+- **Rendering:** pages are compared with Ghostscript's rendering, among them the test files of pdf.js. For vector
+  graphics and images the mean difference is below one level of 255.
+- **Signatures:** signed documents are validated with the [EU DSS](https://github.com/esig/dss) validator (RSA,
+  RSA-PSS and ECDSA, PAdES B-B to B-LTA, field locks, form changes and further signatures after signing) and opened in
+  Adobe Acrobat. The EU DSS validator does not support ML-DSA yet; those signatures are verified with OpenSSL 3.5 and
+  4.0.
+- **Accessibility:** PDF/UA documents are checked with [PAC](https://pac.pdf-accessibility.org/) and the
+  accessibility check of Adobe Acrobat.
+- **Files written by Acrobat:** documents that Acrobat encrypted are opened and saved again with miPDFlib, and the
+  results are opened in Acrobat again. Such a check found that miPDFlib decrypted attachments with a crypt filter of
+  their own with the wrong key (fixed in 1.10.0).
+
+## Security audit
+
+The [security audit](SECURITY-AUDIT.md) of December 2026 examined miPDFlib against OWASP ASVS 5.0 and the published
+attacks on PDF processing, signatures and certification. It lists every finding and its status; all of them are
+fixed. [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md) describes the threat model and what an
+application must do itself.
+
+## What the tests do not show
+
+- A quarter of the branches is not run by any test; the coverage job lists where they are.
+- Mutation testing covers the code that reads files and the encryption code, not yet the whole library.
+- The third-party corpus and the checks with Acrobat, PAC and the EU DSS validator are not repeated on every change.
+- No test proves the absence of bugs. Please report what you find, as described in
+  [CONTRIBUTING.md](https://github.com/Mibuw/miPDFlib/blob/main/CONTRIBUTING.md), and vulnerabilities privately as
+  [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md) describes.
+
+## Running the tests
+
+```bash
+dotnet test                                                   # unit, property and corpus tests
+dotnet run --project tests/MiPdf.Conformance -- out           # the PDF/A and PDF/UA documents (validate with veraPDF)
+dotnet run --project tests/MiPdf.Fuzz -c Release -- run --first 0 --count 1000   # 1,000 mutants
+dotnet tool restore && cd tests/MiPdf.Tests && dotnet stryker # mutation testing (takes hours)
+```
+
+The [fuzzing README](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Fuzz/README.md) and the
+[corpus README](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/Corpus/README.md) describe their
+options. `python tests/MiPdf.Tests/Corpus/corpus.py --gs <Ghostscript> --pdftotext pdftotext` writes the corpus files
+and their references again.

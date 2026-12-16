@@ -42,5 +42,7 @@
     href: ../../docs/MIGRATION.md
   - name: Architecture
     href: ../../docs/ARCHITECTURE.md
+  - name: How miPDFlib is tested
+    href: ../../docs/TESTING.md
   - name: Security audit
     href: ../../docs/SECURITY-AUDIT.md

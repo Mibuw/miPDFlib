@@ -51,6 +51,7 @@
           "COMPARISON.md",
           "MIGRATION.md",
           "ARCHITECTURE.md",
+          "TESTING.md",
           "SECURITY-AUDIT.md"
         ],
         "src": "../docs",

@@ -182,6 +182,26 @@ Notes:
   Calibri and Caladea for Cambria) – missing fonts are the most common cause of layout differences.
 - LibreOffice renders Office documents very well, but not always pixel-identical to Microsoft Office.
 
+## How it is tested
+
+Every push runs 1697 unit tests on Linux and Windows with .NET 8 and .NET 10, and the results are checked with tools
+that do not depend on miPDFlib:
+
+- a **regression corpus** of 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and
+  whose rendering is compared with Ghostscript's;
+- **property-based tests** (FsCheck) with new generated documents and content on every run;
+- **veraPDF** validates a document of every PDF/A and PDF/UA level, **OpenSSL** verifies its signatures, and
+  **Mustang** and the **KoSIT validator** validate the e-invoices; the 125 invoices of the ZUGFeRD corpus are read,
+  saved again and signed;
+- **fuzzing** with 40,000 new mutated documents every night, and **mutation testing** with Stryker.NET every week:
+  the tests detect 92.5 % to 93.3 % of the changes it makes to the code that reads files and to the encryption code;
+- line coverage of 89.8 % and branch coverage of 74.4 %, CodeQL on every change, and a
+  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md) against OWASP ASVS 5.0 whose
+  findings are all fixed.
+
+Details, the checks made during development and what the tests do not show:
+[How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md).
+
 ## Documentation
 
 **[API reference and guides](https://mibuw.github.io/miPDFlib/)** – every namespace, class and method, searchable.
@@ -206,6 +226,7 @@ Notes:
 - [Error handling and diagnostics](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/diagnostics.md) – exceptions, tolerated problems, logging
 - [Migration from iText / Syncfusion](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md) and [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md)
 - [Architecture](https://github.com/Mibuw/miPDFlib/blob/main/docs/ARCHITECTURE.md) – internal structure for contributors
+- [How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md) – tests, validators, fuzzing, mutation testing and their limits
 - [Project plan](https://github.com/Mibuw/miPDFlib/blob/main/docs/PLAN.md) and [progress](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md)
 
 ## Used by

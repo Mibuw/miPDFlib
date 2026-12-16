@@ -145,6 +145,8 @@ does and what is left to the application.
 
 ## Validation
 
+An overview of all tests and checks, with their figures and limits, is in [TESTING.md](TESTING.md).
+
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10. The `coverage` job measures
   their line and branch coverage of the libraries (coverlet) and writes a summary by library, folder and file; it
   reports and does not fail on a threshold.
