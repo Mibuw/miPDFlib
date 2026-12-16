@@ -148,6 +148,8 @@ does and what is left to the application.
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10. The `coverage` job measures
   their line and branch coverage of the libraries (coverlet) and writes a summary by library, folder and file; it
   reports and does not fail on a threshold.
+- Mutation testing: Stryker.NET, run locally with `tests/MiPdf.Tests/stryker-config.json`, checks that the unit tests
+  detect changes to the code that reads files, to the stream filters and to the standard security handler.
 - External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
   combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
   the ZUGFeRD sample is validated with Mustang and the KoSIT validator. `tests/MiPdf.EInvoice` reads, saves again

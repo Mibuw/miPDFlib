@@ -67,8 +67,6 @@ internal sealed class PdfLexer
 
     public bool IsKeyword(string keyword) => Kind == TokenKind.Keyword && Text == keyword;
 
-    public int PeekByte() => Position < _end ? _data[Position] : -1;
-
     public void SkipWhitespaceAndComments()
     {
         while (Position < _end)

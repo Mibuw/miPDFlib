@@ -114,6 +114,9 @@ Limits apply process-wide (`PdfLimits.Default`) or per request (`using (PdfLimit
 - A regression corpus of synthetic files sorted by feature ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)),
   written without miPDFlib. Their structure, text and rendering are compared with results from Ghostscript and
   pdftotext, and every bug found in reading, text extraction or rendering is added to it.
+- Mutation testing with Stryker.NET of the code that reads files, the stream filters and the standard security
+  handler ([stryker-config.json](tests/MiPdf.Tests/stryker-config.json)): the tests detect 92.5 % of the changes it
+  makes to this code (76.3 % before the tests written for it, which found five bugs).
 - Static analysis with CodeQL on every change, and OpenSSF Scorecard checks of the repository.
 - OpenSSF Best Practices badge at the passing level, and level 2 of the OpenSSF Baseline (OSPS Baseline)
   ([project 17665](https://www.bestpractices.dev/projects/17665)).

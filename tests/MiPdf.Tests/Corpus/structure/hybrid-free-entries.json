@@ -1,0 +1,31 @@
+{
+  "description": "A hybrid file whose cross-reference table has free entries for the objects in the object stream, which /XRefStm of the same trailer lists (ISO 32000-2, 7.5.8.4, has the free entries in a previous section): the objects are taken from the cross-reference stream.",
+  "features": ["xref-table", "xref-stream", "hybrid"],
+  "producer": "corpus.py",
+  "unconfirmedBy": {
+    "pdftotext": "takes the free entries of the table, so that the page tree is null"
+  },
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "Hybrid file",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "ffc2cbd7c9f9ffff",
+          "ffc7cfdacdf9ffff",
+          "ffffffffffffffff",
+          "e0babababababade",
+          "b04c4c4c4c4c4caa",
+          "edd6d6d6d6d6d6eb"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

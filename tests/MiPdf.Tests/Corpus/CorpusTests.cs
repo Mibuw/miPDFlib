@@ -31,7 +31,7 @@ public class CorpusTests
     {
         var pdfs = Directory.EnumerateFiles(Folder, "*.pdf", SearchOption.AllDirectories).Select(f => Path.ChangeExtension(f, null)).ToHashSet();
         var jsons = Directory.EnumerateFiles(Folder, "*.json", SearchOption.AllDirectories).Select(f => Path.ChangeExtension(f, null)).ToHashSet();
-        Assert.True(pdfs.Count >= 28, $"{pdfs.Count} files");
+        Assert.True(pdfs.Count >= 35, $"{pdfs.Count} files");
         Assert.Empty(pdfs.Except(jsons));
         Assert.Empty(jsons.Except(pdfs));
     }
@@ -47,6 +47,7 @@ public class CorpusTests
         AssertPages(document, expected.Pages);
 
         if (expected.Title != null) Assert.Equal(expected.Title, document.Info.Title);
+        if (expected.MetadataText != null) Assert.Contains(expected.MetadataText, Encoding.UTF8.GetString(document.GetXmpMetadata() ?? []));
         if (expected.Outlines != null)
             Assert.Equal(expected.Outlines.Select(o => o with { Open = null }), Outlines(document.Outlines, 0));
         foreach (var outline in expected.Outlines?.Where(o => o.Open != null) ?? [])
@@ -126,8 +127,8 @@ public class CorpusTests
 
     private sealed record Expectations(
         string Description, string[] Features, string Producer, string? Password, string? OwnerPassword, bool Damaged,
-        string? Title, ExpectedPage[] Pages, ExpectedOutline[]? Outlines, ExpectedLink[]? Links, ExpectedField[]? Fields,
-        ExpectedVersion[]? Versions);
+        string? Title, string? MetadataText, ExpectedPage[] Pages, ExpectedOutline[]? Outlines, ExpectedLink[]? Links,
+        ExpectedField[]? Fields, ExpectedVersion[]? Versions);
 
     private sealed record ExpectedPage(double[] MediaBox, double[]? CropBox, int Rotation, string? Text, ExpectedGrid? Grid);
 

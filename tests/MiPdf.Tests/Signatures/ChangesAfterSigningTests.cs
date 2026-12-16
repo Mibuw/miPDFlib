@@ -134,6 +134,24 @@ public class ChangesAfterSigningTests : IClassFixture<TestPki>
     }
 
     [Fact]
+    public void ChangesAreFoundInDocumentsWithObjectStreams()
+    {
+        // every dictionary of the signed revision is in an object stream; the updates list their objects in a
+        // cross-reference stream, and the unchanged ones stay in the object streams
+        var compact = PdfDocument.Open(CreateForm()).ToArray(new PdfSaveOptions { UseObjectStreams = true });
+        Assert.Contains("/ObjStm", System.Text.Encoding.Latin1.GetString(compact));
+        var signed = Sign(compact);
+
+        var filled = First(Update(signed, Fill));
+        var change = Assert.Single(filled.ChangesAfterSigning);
+        Assert.Equal("field 'name': value changed", change.Description);
+        Assert.True(change.IsPermitted);
+
+        var rotated = First(Update(signed, doc => doc.GetPage(1).Rotation = 90));
+        Assert.True(rotated.HasDisallowedChanges, string.Join("; ", rotated.ChangesAfterSigning));
+    }
+
+    [Fact]
     public void ChangedDocumentLevelEntriesAreReported()
     {
         var result = First(Update(Sign(CreateForm()), doc => doc.Catalog[PdfName.Get("OpenAction")] =

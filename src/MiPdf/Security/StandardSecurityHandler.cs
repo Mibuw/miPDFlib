@@ -98,8 +98,7 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
             throw new PdfPasswordException(password == null ? "The document is password protected." : "Invalid password.");
         }
 
-        int length = r == 2 ? 5 : Math.Clamp(encrypt.GetInt(PdfName.Length, 40) / 8, 5, 16);
-        if (v >= 4 && stmCipher == Cipher.Aes128) length = 16;
+        int length = r == 2 ? 5 : KeyLength(encrypt, v, stmCipher);
         var passwordBytes = Latin1Password(pwd);
         // owner password: recover the user password from /O
         var ownerKey = OwnerRc4Key(passwordBytes, r, length);
@@ -114,6 +113,29 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
         if (CheckUserKey(keyFromUser, u, id0, r))
             return new StandardSecurityHandler(keyFromUser, stmCipher, strCipher, encryptMetadata, r, p, ownerAccess: false);
         throw new PdfPasswordException(password == null ? "The document is password protected." : "Invalid password.");
+    }
+
+    /// <summary>
+    /// The length in bytes of the file key of revisions 3 and 4 (ISO 32000-2, Tables 20 and 25): /Length of the
+    /// encryption dictionary (in bits) for V 2 and 3; for V 4 /Length of the crypt filter of the streams (of the
+    /// strings if the streams are not encrypted), which the standard security handler gives in bytes (16 for 128 bits;
+    /// values from 40 on are taken as bits, as the standard gives 128 and 256 for AES), else /Length of the encryption
+    /// dictionary, else 128 bits. AES-128 always has 16 bytes.
+    /// </summary>
+    private static int KeyLength(PdfDictionary encrypt, int v, Cipher streams)
+    {
+        if (v < 4) return Math.Clamp(encrypt.GetInt(PdfName.Length, 40) / 8, 5, 16);
+        if (streams == Cipher.Aes128) return 16;
+        var filters = encrypt.GetDictionary(PdfName.CF);
+        var name = streams == Cipher.None ? encrypt.GetName(PdfName.StrF) : encrypt.GetName(PdfName.StmF);
+        int length = name == null ? 0 : filters?.GetDictionary(name)?.GetInt(PdfName.Length) ?? 0;
+        int bits = length switch
+        {
+            > 0 and < 40 => length * 8,
+            >= 40 => length,
+            _ => encrypt.GetInt(PdfName.Length, 128),
+        };
+        return Math.Clamp(bits / 8, 5, 16);
     }
 
     /// <summary>
@@ -189,7 +211,10 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
 
         {
             bool aes = options.Algorithm == PdfEncryptionAlgorithm.Aes128;
-            int r = aes ? 4 : 3;
+            // /EncryptMetadata has a meaning from V 4 on only (ISO 32000-2, Table 20): RC4 that leaves the metadata
+            // unencrypted is written with a crypt filter (V 4, R 4); with V 2, readers would decrypt the plain metadata
+            bool cryptFilter = aes || !options.EncryptMetadata;
+            int r = cryptFilter ? 4 : 3;
             const int length = 16;
             var ownerBytes = Latin1Password(owner);
             var userBytes = Latin1Password(options.UserPassword);
@@ -204,12 +229,12 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
             for (int i = 1; i <= 19; i++) u = Rc4.Apply(XorKey(key, i), u);
             u = [.. u, .. new byte[16]];
 
-            dict.Set(PdfName.V, aes ? 4 : 2);
+            dict.Set(PdfName.V, cryptFilter ? 4 : 2);
             dict.Set(PdfName.Get("R"), r);
             dict.Set(PdfName.Length, 128);
             dict[PdfName.Get("O")] = new PdfString(o, true);
             dict[PdfName.Get("U")] = new PdfString(u, true);
-            if (aes) AddCryptFilter(dict, "AESV2", 16);
+            if (cryptFilter) AddCryptFilter(dict, aes ? "AESV2" : "V2", 16);
             var cipher = aes ? Cipher.Aes128 : Cipher.Rc4;
             return (new StandardSecurityHandler(key, cipher, cipher, options.EncryptMetadata, r, p, true), dict);
         }
@@ -262,11 +287,16 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
         return hash.AsSpan(0, length).ToArray();
     }
 
+    /// <summary>
+    /// Algorithm 3 (a) to (d): the RC4 key of /O. The 50 rounds of revision 3 and later hash the first
+    /// <paramref name="length"/> bytes of the hash, as in Algorithm 2: the text of Algorithm 3 does not say so, but
+    /// readers (xpdf, Ghostscript, MuPDF) take only these; it matters for keys shorter than 128 bits.
+    /// </summary>
     private static byte[] OwnerRc4Key(byte[] ownerPassword, int r, int length)
     {
         var hash = MD5.HashData(Pad(ownerPassword));
         if (r >= 3)
-            for (int i = 0; i < 50; i++) hash = MD5.HashData(hash);
+            for (int i = 0; i < 50; i++) hash = MD5.HashData(hash.AsSpan(0, length));
         return hash.AsSpan(0, r == 2 ? 5 : length).ToArray();
     }
 

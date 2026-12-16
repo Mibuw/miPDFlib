@@ -70,8 +70,7 @@ internal static class Predictor
     /// <summary>
     /// Reverses the predictor declared in the decode parameters (<c>/Predictor</c>, <c>/Colors</c>,
     /// <c>/BitsPerComponent</c>, <c>/Columns</c>). Returns <paramref name="data"/> unchanged if there is no
-    /// predictor (<c>/Predictor</c> 1 or absent) or the parameters are inconsistent; the TIFF predictor (2)
-    /// is only applied for 8 bits per component.
+    /// predictor (<c>/Predictor</c> 1 or absent) or the parameters are inconsistent.
     /// </summary>
     /// <param name="data">The data after Flate or LZW decompression.</param>
     /// <param name="parms">The <c>/DecodeParms</c> dictionary of the filter, or <c>null</c>.</param>
@@ -86,7 +85,9 @@ internal static class Predictor
         long bytesPerRow = (colors * bpc * Math.Min(columns, int.MaxValue) + 7) / 8;
         if (bytesPerRow > data.Length) return data; // inconsistent parameters: leave the data as it is
         int bpp = (int)Math.Max(1, (colors * bpc + 7) / 8);
-        return predictor == 2 ? Tiff(data, (int)bytesPerRow, bpp, (int)bpc) : Png(data, (int)bytesPerRow, bpp);
+        // the samples of a row (their bit positions fit into an int)
+        int samples = (int)Math.Min(colors * Math.Min(columns, int.MaxValue), int.MaxValue / 16);
+        return predictor == 2 ? Tiff(data, (int)bytesPerRow, (int)colors, (int)bpc, samples) : Png(data, (int)bytesPerRow, bpp);
     }
 
     private static byte[] Png(byte[] data, int rowLength, int bpp)
@@ -133,14 +134,58 @@ internal static class Predictor
         return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
     }
 
-    private static byte[] Tiff(byte[] data, int rowLength, int bpp, int bpc)
+    /// <summary>
+    /// TIFF predictor 2 (TIFF 6.0, section 14): each sample of a row is the difference to the sample of the same
+    /// component before it, modulo 2^<paramref name="bpc"/>. Rows are whole bytes; a partial row at the end is left as
+    /// it is.
+    /// </summary>
+    private static byte[] Tiff(byte[] data, int rowLength, int colors, int bpc, int samples)
     {
-        if (bpc != 8) return data; // only the common 8-bit case is supported
         var output = (byte[])data.Clone();
         for (int rowStart = 0; rowStart + rowLength <= output.Length; rowStart += rowLength)
-            for (int i = bpp; i < rowLength; i++)
-                output[rowStart + i] += output[rowStart + i - bpp];
+        {
+            WorkLimit.Check(1 + rowLength / 1024);
+            var row = output.AsSpan(rowStart, rowLength);
+            switch (bpc)
+            {
+                case 8:
+                    for (int i = colors; i < rowLength; i++) row[i] += row[i - colors];
+                    break;
+                case 16:
+                    for (int i = 2 * colors; i + 1 < rowLength; i += 2)
+                    {
+                        int sum = (row[i] << 8 | row[i + 1]) + (row[i - 2 * colors] << 8 | row[i - 2 * colors + 1]);
+                        row[i] = (byte)(sum >> 8);
+                        row[i + 1] = (byte)sum;
+                    }
+                    break;
+                default:
+                    // samples of 1 to 7 bits (or other sizes up to 16), big-endian in the bytes; the bits after the
+                    // last sample of a row are left as they are
+                    int mask = (1 << bpc) - 1;
+                    for (int s = colors; s < samples; s++)
+                        WriteBits(row, s * bpc, bpc, (ReadBits(row, s * bpc, bpc) + ReadBits(row, (s - colors) * bpc, bpc)) & mask);
+                    break;
+            }
+        }
         return output;
+    }
+
+    private static int ReadBits(ReadOnlySpan<byte> data, int bit, int count)
+    {
+        int value = 0;
+        for (int i = 0; i < count; i++, bit++) value = value << 1 | (data[bit >> 3] >> (7 - (bit & 7)) & 1);
+        return value;
+    }
+
+    private static void WriteBits(Span<byte> data, int bit, int count, int value)
+    {
+        for (int i = count - 1; i >= 0; i--, bit++)
+        {
+            int mask = 1 << (7 - (bit & 7));
+            if ((value >> i & 1) != 0) data[bit >> 3] |= (byte)mask;
+            else data[bit >> 3] &= (byte)~mask;
+        }
     }
 }
 

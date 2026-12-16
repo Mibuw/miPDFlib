@@ -41,6 +41,17 @@ public class CcittDecoderTests
         Assert.Equal(Reference, decoded.Select(b => (byte)~b).ToArray());
     }
 
+    [Theory]
+    [InlineData("CCITTFaxDecode")]
+    [InlineData("CCF")] // the abbreviation of inline images
+    public void ImageFiltersAreAppliedByEitherName(string filter)
+    {
+        var dict = new PdfDictionary { [PdfName.Filter] = PdfName.Get(filter), [PdfName.DecodeParms] = Parms(-1, blackIs1: true) };
+        var decoded = StreamFilters.DecodeImage(Convert.FromBase64String(Fixtures["g4"][2]), dict, out var remaining);
+        Assert.Null(remaining);
+        Assert.Equal(Reference, decoded);
+    }
+
     [Fact]
     public void BlackIs1InvertsTheBits()
     {

@@ -56,6 +56,18 @@ public class JpegDecoderTests
         return image;
     }
 
+    [Theory]
+    [InlineData("DCTDecode")]
+    [InlineData("DCT")] // the abbreviation of inline images
+    public void ImageFiltersAreAppliedByEitherName(string filter)
+    {
+        var image = JpegImage("gray-baseline", out var expected);
+        image[PdfName.Filter] = PdfName.Get(filter);
+        var decoded = StreamFilters.DecodeImage(image.RawBytes, image, out var remaining);
+        Assert.Null(remaining);
+        Assert.Equal(expected, decoded);
+    }
+
     [Fact]
     public void JpegImagesAreDecodedToPixels()
     {

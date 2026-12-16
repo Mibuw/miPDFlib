@@ -81,8 +81,15 @@ public sealed partial class PdfDocument
         Trailer[PdfName.Encrypt] = AddObject(dict);
         _security = handler;
         _encryptionChanged = true;
-        if (options.Algorithm == PdfEncryptionAlgorithm.Aes256 && string.CompareOrdinal(Version, "2.0") < 0) Version = "2.0";
-        else if (options.Algorithm == PdfEncryptionAlgorithm.Aes128 && string.CompareOrdinal(Version, "1.6") < 0) Version = "1.6";
+        // the version that introduced the encryption: AES-256 2.0, AES-128 1.6, crypt filters (certificates, RC4 that
+        // leaves the metadata unencrypted) 1.5, RC4 with a 128-bit key 1.4
+        string required = options.Algorithm switch
+        {
+            PdfEncryptionAlgorithm.Aes256 => "2.0",
+            PdfEncryptionAlgorithm.Aes128 => "1.6",
+            _ => options.Recipients.Count > 0 || !options.EncryptMetadata ? "1.5" : "1.4",
+        };
+        if (string.CompareOrdinal(Version, required) < 0) Version = required;
     }
 
     /// <summary>Removes the encryption; the document is saved unencrypted. Requires owner access.</summary>

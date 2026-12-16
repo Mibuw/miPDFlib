@@ -1,0 +1,20 @@
+{
+  "stryker-config": {
+    "project": "MiPdf.csproj",
+    "target-framework": "net10.0",
+    "configuration": "Release",
+    "coverage-analysis": "perTestInIsolation",
+    "mutate": [
+      "**/IO/PdfLexer.cs",
+      "**/IO/PdfObjectParser.cs",
+      "**/IO/PdfObjectStore.cs",
+      "**/IO/PdfObjectStore.Xref.cs",
+      "**/IO/PdfObjectStore.Repair.cs",
+      "**/Filters/Filters.cs",
+      "**/Filters/StreamFilters.cs",
+      "**/Security/StandardSecurityHandler.cs",
+      "**/Security/PdfEncryption.cs"
+    ],
+    "reporters": [ "Progress", "ClearText", "Json", "Html" ]
+  }
+}

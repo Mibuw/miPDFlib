@@ -1,0 +1,20 @@
+{
+  "description": "RC4 with a 40-bit key in a crypt filter (revision 4, /Length 5 in bytes in the crypt filter only).",
+  "features": ["encryption", "rc4", "crypt-filter"],
+  "producer": "corpus.py",
+  "title": "Encrypted title",
+  "password": "user",
+  "ownerPassword": "owner",
+  "notOpenedBy": {
+    "Ghostscript": "opens RC4 crypt filters with 128-bit keys only"
+  },
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "RC4 40 crypt filter"
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

@@ -157,7 +157,7 @@ internal sealed partial class PdfObjectStore
     }
 
     /// <summary>Given the position of "obj", parses "n g " before it (not before <paramref name="min"/>). Returns the start index or -1.</summary>
-    private static int ParseObjectHeaderBackwards(byte[] data, int objPos, int min, out int number, out int generation)
+    internal static int ParseObjectHeaderBackwards(byte[] data, int objPos, int min, out int number, out int generation)
     {
         number = generation = 0;
         int p = objPos - 1;

@@ -229,9 +229,9 @@ public sealed class BrokenEncryptionTests : IDisposable
     }
 
     /// <summary>The trailer entries an incremental update repeats; <see cref="EncryptEntry"/> null refers to the replaced object.</summary>
-    private sealed record Trailer(int Size, string Root, string? Info, string? Id, int EncryptNumber, long PreviousXref, string? EncryptEntry = null);
+    internal sealed record Trailer(int Size, string Root, string? Info, string? Id, int EncryptNumber, long PreviousXref, string? EncryptEntry = null);
 
-    private static (PdfDictionary Encrypt, Trailer Trailer) ReadEncryption(byte[] pdf, PdfOpenOptions options)
+    internal static (PdfDictionary Encrypt, Trailer Trailer) ReadEncryption(byte[] pdf, PdfOpenOptions options)
     {
         using var doc = PdfDocument.Open(pdf, options);
         var trailer = doc.Trailer;
@@ -247,7 +247,7 @@ public sealed class BrokenEncryptionTests : IDisposable
     }
 
     /// <summary>The document with the encryption dictionary replaced by <paramref name="encrypt"/> in an incremental update.</summary>
-    private static byte[] WithEncryption(byte[] pdf, Trailer trailer, PdfObject encrypt)
+    internal static byte[] WithEncryption(byte[] pdf, Trailer trailer, PdfObject encrypt)
     {
         var ms = new MemoryStream();
         ms.Write(pdf);

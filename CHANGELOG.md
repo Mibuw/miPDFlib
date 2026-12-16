@@ -30,6 +30,26 @@
 - **Encryption:** A document encrypted with AES-256 whose `/OE` or `/UE` entry is shorter or longer than the 32 bytes
   the standard requires threw a `CryptographicException` when its text or streams were read; it now throws a
   `PdfException` if the entry is shorter, and bytes after the first 32 are ignored, as after `/O` and `/U`.
+- **Encryption, RC4 with unencrypted metadata:** `PdfEncryptionAlgorithm.Rc4_128` with `EncryptMetadata = false`
+  wrote revision 3, which cannot leave the metadata unencrypted (`/EncryptMetadata` has a meaning from `/V 4` on
+  only): other readers decrypted the unencrypted XMP metadata and could not read it. Such documents are now written
+  with revision 4 and an RC4 crypt filter (PDF 1.5). Found by mutation testing.
+- **Encryption, PDF version:** Encrypting with RC4 or with certificates and RC4 left the PDF version as it was; it is
+  now raised to the version that introduced the encryption: 1.4 for RC4 with a 128-bit key, 1.5 for crypt filters
+  (certificates, RC4 with unencrypted metadata), as before 1.6 for AES-128 and 2.0 for AES-256.
+- **Encryption, RC4 crypt filters:** Documents encrypted with revision 4 and an RC4 crypt filter whose key length is
+  given only in the crypt filter could not be opened ("Invalid password"): the length was read from `/Length` of the
+  encryption dictionary only, 40 bits if it was missing. The length is now taken from the crypt filter, in bytes as
+  the standard security handler gives it (values from 40 on as bits, as the standard gives 128 and 256 for AES), else
+  from the encryption dictionary, else 128 bits; the regression corpus has a file with a 40-bit key in a crypt filter.
+  Found by mutation testing.
+- **Encryption, owner password:** Documents encrypted with RC4 (revision 3 or 4) and a key shorter than 128 bits
+  could not be opened with the owner password, only with the user password: the 50 rounds of MD5 that give the key
+  of `/O` hashed all 16 bytes instead of the first bytes of the key length. They now hash these, as xpdf, Ghostscript
+  and MuPDF do. Documents encrypted by miPDFlib have 128-bit keys and were not affected. Found by mutation testing.
+- **TIFF predictor:** Streams with the TIFF predictor (`/Predictor 2`) and 1, 2, 4 or 16 bits per component were
+  returned with the differences as they were, so such images were drawn wrong; only 8 bits were decoded. All bit
+  depths are now decoded, compared with Ghostscript pixel for pixel. Found by mutation testing.
 - **Disposed documents:** Reading or saving a document read from a file (`PdfOpenOptions.ReadFromFile`) after
   `Dispose` threw a `PdfException` ("Text extraction failed"), as if the file were damaged; it now throws
   `ObjectDisposedException`. `Dispose` also closes the file of a document with data before its `%PDF-` header
@@ -84,14 +104,35 @@
   - What is drawn after a graphics state is restored is not changed by random drawing within it, and rendering
     gives the same pixels after saving.
   - Real numbers of any number of digits are read as the nearest `double`.
-- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 28 synthetic PDF files,
+- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 35 synthetic PDF files,
   sorted by feature (file structure and damaged files, text, graphics, images, encryption, navigation and forms, files
   of other producers).
   - A Python script writes the files without miPDFlib, each with a JSON file of its expected results: what the script
-    put into the file, the text as confirmed by Ghostscript and pdftotext, and grids of the mean gray of the pages as
-    Ghostscript renders them.
+    put into the file, the text as confirmed by Ghostscript and pdftotext (encrypted files with the user and the owner
+    password), and grids of the mean gray of the pages as Ghostscript renders them.
   - The tests open, read, render and save every file.
   - Every bug found in reading, text extraction or rendering gets a file in it.
+- Mutation testing with Stryker.NET 5.2.0, run locally (CONTRIBUTING.md says how): it changes the code that reads
+  files (lexer, parser, cross-reference tables, object store, repair), the stream filters and the standard security
+  handler one change at a time and runs the tests on each change. The tests detected 76.3 % of these mutants
+  before and 92.5 % now; those left change error messages, or cases that cannot occur or give the same result.
+  The new tests for what they did not detect found the last five bugs under Fixed:
+  - Lexer and parser: literal and hexadecimal strings, names, stray delimiters, and damaged objects, which are read
+    as far as they go.
+  - File structure: cross-reference tables with several subsections, without the `trailer` keyword or beginning at
+    object 1; objects added between saves and replaced missing objects; object headers found by the repair; stream
+    data read up to `endstream` with every end of line and a missing or wrong `/Length`; changes after signing in
+    documents with object streams.
+  - Filters: Flate data without the zlib header, ASCII85, ASCIIHex and RunLength at their edges, LZW with codes of
+    every length (with and without clear codes and early change, compared with Ghostscript), the limits of decoded
+    data and of filters per stream, PNG and TIFF predictors of every bit depth.
+  - Encryption: strings in arrays and dictionaries, streams with a `/Crypt` filter, the random owner password when
+    none is given, AES-256 passwords of more than 127 bytes, test vectors of the password hash of revision 6
+    (confirmed with pypdf), and the encryption dictionaries of the corpus files with entries changed (the key length
+    of crypt filters in bits, `/StmF` or `/StrF` `/Identity`, longer `/O` and `/U`).
+  - Seven new corpus files: AES-256 of revision 5, AES-128 and RC4 crypt filters with unencrypted metadata, RC4 with
+    40 bits in a crypt filter and in revision 3 without `/Length` and with object numbers and generations of more
+    than one byte, and hybrid files whose hidden objects are free in the same section or in an update section.
 
 ## 1.9.2
 

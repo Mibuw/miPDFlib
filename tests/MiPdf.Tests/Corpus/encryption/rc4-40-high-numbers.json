@@ -1,0 +1,38 @@
+{
+  "description": "RC4 with a 40-bit key in revision 3 without /Length (40 bits by default), objects numbered from 70000 with generation 300 (the key of each object takes three bytes of its number and two of its generation), and an outline to a destination named in the name tree.",
+  "features": ["encryption", "rc4", "named-destination"],
+  "producer": "corpus.py",
+  "title": "Encrypted title",
+  "password": "user",
+  "ownerPassword": "owner",
+  "outlines": [
+    {
+      "title": "Named destination",
+      "level": 0,
+      "page": 1
+    }
+  ],
+  "pages": [
+    {
+      "mediaBox": [0, 0, 300, 200],
+      "rotation": 0,
+      "text": "RC4 40 bits R3",
+      "grid": {
+        "width": 150,
+        "height": 100,
+        "rows": [
+          "ffffffffffffffff",
+          "ffffffffffffffff",
+          "d6d4e6daffffffff",
+          "dddcd1dcffffffff",
+          "ffffffffffffffff",
+          "c27676e2ffffffff",
+          "b04d4dd9ffffffff",
+          "edd6d6f6ffffffff"
+        ]
+      }
+    }
+  ],
+  "ghostscriptReportedProblems": false,
+  "references": "text checked with Ghostscript 10.07.1 (txtwrite) and pdftotext version 4.00; grids of mean gray from Ghostscript 10.07.1 (ppmraw, 288 dpi, alpha bits 4), 8 x 8 cells of the page at 36 dpi, gray = 0.3 R + 0.59 G + 0.11 B"
+}

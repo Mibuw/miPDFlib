@@ -37,7 +37,11 @@ public enum PdfEncryptionAlgorithm
     /// <summary>AES with 128-bit key (PDF 1.6, revision 4). For older viewers.</summary>
     Aes128,
 
-    /// <summary>RC4 with 128-bit key (PDF 1.4, revision 3). Insecure, only for legacy compatibility.</summary>
+    /// <summary>
+    /// RC4 with 128-bit key (PDF 1.4, revision 3). Insecure, only for legacy compatibility. With
+    /// <see cref="PdfEncryptionOptions.EncryptMetadata"/> false, revision 4 with an RC4 crypt filter (PDF 1.5): revision 3
+    /// cannot leave the metadata unencrypted.
+    /// </summary>
     Rc4_128,
 }
 
@@ -59,7 +63,11 @@ public sealed class PdfEncryptionOptions
     /// <summary>The encryption algorithm (default <see cref="PdfEncryptionAlgorithm.Aes256"/>).</summary>
     public PdfEncryptionAlgorithm Algorithm { get; set; } = PdfEncryptionAlgorithm.Aes256;
 
-    /// <summary>Encrypt the XMP metadata stream (default true).</summary>
+    /// <summary>
+    /// Encrypt the XMP metadata stream (default true). If false, tools that do not open the document can read its
+    /// metadata; not every reader supports this: some decrypt the metadata stream anyway and then cannot read it (the
+    /// rest of the document is not affected).
+    /// </summary>
     public bool EncryptMetadata { get; set; } = true;
 
     /// <summary>

@@ -121,23 +121,25 @@ def serialize(obj, encrypt=None):
 
 
 class Pdf:
-    """Objects numbered from 1 and written with a cross-reference table or stream."""
+    """Objects numbered from 1 (or first, all with one generation) and written with a cross-reference table or
+    stream."""
 
-    def __init__(self, version='1.7'):
+    def __init__(self, version='1.7', first=1, generation=0):
         self.version = version
         self.objects = {}
         self.encryption = None
+        self.first, self.generation = first, generation
 
     def add(self, obj=None):
-        n = len(self.objects) + 1
+        n = self.first + len(self.objects)
         self.objects[n] = obj
-        return Ref(n)
+        return Ref(n, self.generation)
 
     def set(self, ref, obj):
         self.objects[ref.number] = obj
 
     def body(self, n, obj):
-        enc = self.encryption.for_object(n, 0) if self.encryption and not getattr(obj, 'unencrypted', False) else None
+        enc = self.encryption.for_object(n, self.generation) if self.encryption and not getattr(obj, 'unencrypted', False) else None
         if isinstance(obj, Stream):
             data = zlib.compress(obj.data, 9) if obj.compress else obj.data
             entries = dict(obj.entries)
@@ -158,7 +160,16 @@ class Pdf:
             if n in object_stream:
                 continue
             offsets[n] = len(out)
-            out += b'%d 0 obj\n' % n + self.body(n, obj) + b'\nendobj\n'
+            out += b'%d %d obj\n' % (n, self.generation) + self.body(n, obj) + b'\nendobj\n'
+        if self.first > 1:
+            # a subsection for the free object 0 and one for the objects
+            assert xref == 'table' and not object_stream
+            start = len(out)
+            out += b'xref\n0 1\n0000000000 65535 f \n%d %d\n' % (self.first, len(offsets))
+            for n in range(self.first, self.first + len(offsets)):
+                out += b'%010d %05d n \n' % (offsets[n], self.generation)
+            out += b'trailer\n' + serialize(dict(trailer, Size=max(offsets) + 1)) + b'\nstartxref\n%d\n%%%%EOF\n' % start
+            return bytes(out)
         if object_stream:
             parts, index = [], []
             for i, n in enumerate(object_stream):
@@ -234,25 +245,35 @@ def aes_ecb(key, data):
 
 
 class Encryption:
-    """The standard security handler: R2 and R3 (RC4), R4 (AES-128) and R6 (AES-256), written as ISO 32000-2, 7.6.4
-    describes it; the IVs are made from the object numbers, so that the files are the same on every run."""
+    """The standard security handler: R2 and R3 (RC4), R4 (AES-128 or RC4 in a crypt filter), R5 (AES-256 of the Adobe
+    extension to PDF 1.7) and R6 (AES-256), written as ISO 32000-2, 7.6.4 describes it; the IVs are made from the object
+    numbers, so that the files are the same on every run. length is the key length in bytes of R3 and R4 (RC4), cfm
+    the method of the crypt filter of R4 (AESV2 or V2); length_entry False leaves out /Length of R3, whose default is
+    40 bits."""
 
-    def __init__(self, revision, user, owner, file_id, permissions=-3904):
+    def __init__(self, revision, user, owner, file_id, permissions=-3904, length=16, cfm='AESV2', encrypt_metadata=True,
+                 length_entry=True):
         self.revision, self.p, self.id = revision, permissions, file_id
+        self.cfm, self.encrypt_metadata, self.length_entry = cfm, encrypt_metadata, length_entry
         self.counter = 0
-        if revision == 6:
+        if revision >= 5:
+            # revision 5: one SHA-256 of password, salt and /U; revision 6: Algorithm 2.B
+            hash_ = self.hash6 if revision == 6 else lambda password, salt, udata: hashlib.sha256(password + salt + udata).digest()
             self.key = hashlib.sha256(b'file key' + file_id).digest()
             u_salt, uk_salt, o_salt, ok_salt = (hashlib.md5(s + file_id).digest()[:8] for s in (b'u', b'uk', b'o', b'ok'))
             user_b, owner_b = user.encode('utf-8')[:127], owner.encode('utf-8')[:127]
-            self.u = self.hash6(user_b, u_salt, b'') + u_salt + uk_salt
-            self.ue = aes_cbc(self.hash6(user_b, uk_salt, b''), bytes(16), self.key, pad=False)
-            self.o = self.hash6(owner_b, o_salt, self.u) + o_salt + ok_salt
-            self.oe = aes_cbc(self.hash6(owner_b, ok_salt, self.u), bytes(16), self.key, pad=False)
-            self.perms = aes_ecb(self.key, struct.pack('<i', permissions) + b'\xff\xff\xff\xffTadb' + hashlib.md5(file_id).digest()[:4])
+            self.u = hash_(user_b, u_salt, b'') + u_salt + uk_salt
+            self.ue = aes_cbc(hash_(user_b, uk_salt, b''), bytes(16), self.key, pad=False)
+            self.o = hash_(owner_b, o_salt, self.u) + o_salt + ok_salt
+            self.oe = aes_cbc(hash_(owner_b, ok_salt, self.u), bytes(16), self.key, pad=False)
+            self.perms = aes_ecb(self.key, struct.pack('<i', permissions) + b'\xff\xff\xff\xff' + (b'T' if encrypt_metadata else b'F')
+                                 + b'adb' + hashlib.md5(file_id).digest()[:4])
             return
-        n = 5 if revision == 2 else 16
+        n = 5 if revision == 2 else length
         owner_key = hashlib.md5((owner.encode('latin-1') + PAD)[:32]).digest()
         if revision >= 3:
+            # the first n bytes of the hash, as in Algorithm 2 (h): the text of Algorithm 3 (c) does not say so, but
+            # readers (xpdf, Ghostscript, MuPDF) take only these
             for _ in range(50):
                 owner_key = hashlib.md5(owner_key[:n]).digest()
         o = rc4(owner_key[:n], (user.encode('latin-1') + PAD)[:32])
@@ -260,7 +281,8 @@ class Encryption:
             for i in range(1, 20):
                 o = rc4(bytes(b ^ i for b in owner_key[:n]), o)
         self.o = o
-        key = hashlib.md5((user.encode('latin-1') + PAD)[:32] + o + struct.pack('<i', permissions) + file_id).digest()
+        key = hashlib.md5((user.encode('latin-1') + PAD)[:32] + o + struct.pack('<i', permissions) + file_id
+                          + (b'\xff\xff\xff\xff' if revision >= 4 and not encrypt_metadata else b'')).digest()
         if revision >= 3:
             for _ in range(50):
                 key = hashlib.md5(key[:n]).digest()
@@ -286,27 +308,32 @@ class Encryption:
                 return k[:32]
 
     def dictionary(self):
-        if self.revision == 6:
-            return {'Filter': Name('Standard'), 'V': 5, 'R': 6, 'P': self.p, 'O': self.o, 'U': self.u,
+        # /EncryptMetadata has a meaning from V 4 on; /Length only for V 2 and 3, for V 4 the crypt filter has it (in
+        # bytes for the standard security handler)
+        metadata = {} if self.encrypt_metadata else {'EncryptMetadata': False}
+        if self.revision >= 5:
+            return {'Filter': Name('Standard'), 'V': 5, 'R': self.revision, 'P': self.p, 'O': self.o, 'U': self.u,
                     'OE': self.oe, 'UE': self.ue, 'Perms': self.perms,
                     'CF': {'StdCF': {'CFM': Name('AESV3'), 'AuthEvent': Name('DocOpen'), 'Length': 32}},
-                    'StmF': Name('StdCF'), 'StrF': Name('StdCF')}
+                    'StmF': Name('StdCF'), 'StrF': Name('StdCF'), **metadata}
         if self.revision == 4:
             return {'Filter': Name('Standard'), 'V': 4, 'R': 4, 'P': self.p, 'O': self.o, 'U': self.u,
-                    'CF': {'StdCF': {'CFM': Name('AESV2'), 'AuthEvent': Name('DocOpen'), 'Length': 16}},
-                    'StmF': Name('StdCF'), 'StrF': Name('StdCF')}
+                    'CF': {'StdCF': {'CFM': Name(self.cfm), 'AuthEvent': Name('DocOpen'), 'Length': len(self.key)}},
+                    'StmF': Name('StdCF'), 'StrF': Name('StdCF'), **metadata}
+        length = {'Length': 8 * len(self.key)} if self.length_entry else {}
         return {'Filter': Name('Standard'), 'V': 1 if self.revision == 2 else 2, 'R': self.revision,
-                'Length': 40 if self.revision == 2 else 128, 'P': self.p, 'O': self.o, 'U': self.u}
+                **length, 'P': self.p, 'O': self.o, 'U': self.u}
 
     def for_object(self, n, g):
         def encrypt(data):
             self.counter += 1
             iv = hashlib.md5(b'iv %d %d' % (n, self.counter)).digest()
-            if self.revision == 6:
+            if self.revision >= 5:
                 return iv + aes_cbc(self.key, iv, data)
-            salt = b'sAlT' if self.revision == 4 else b''
+            aes = self.revision == 4 and self.cfm == 'AESV2'
+            salt = b'sAlT' if aes else b''
             key = hashlib.md5(self.key + struct.pack('<i', n)[:3] + struct.pack('<i', g)[:2] + salt).digest()[:min(len(self.key) + 5, 16)]
-            return iv + aes_cbc(key, iv, data) if self.revision == 4 else rc4(key, data)
+            return iv + aes_cbc(key, iv, data) if aes else rc4(key, data)
         return encrypt
 
 
@@ -397,6 +424,30 @@ def xref_stream():
 @case('structure', 'hybrid', 'A hybrid file (PDF 1.5): a cross-reference table for the objects outside the object '
       'stream, and /XRefStm for those in it, which readers of PDF 1.4 do not see.', ['xref-table', 'xref-stream', 'hybrid'])
 def hybrid():
+    return hybrid_file('omitted')
+
+
+@case('structure', 'hybrid-update-section', 'A hybrid file as in the example of ISO 32000-2, 7.5.8.4: the main '
+      'cross-reference table has free entries (generation 65535, linked to object 0) for the objects in the object '
+      'stream, and an update section without entries has /XRefStm, where readers find them.',
+      ['xref-table', 'xref-stream', 'hybrid', 'incremental-update'])
+def hybrid_update_section():
+    return hybrid_file('update-section')
+
+
+@case('structure', 'hybrid-free-entries', 'A hybrid file whose cross-reference table has free entries for the objects '
+      'in the object stream, which /XRefStm of the same trailer lists (ISO 32000-2, 7.5.8.4, has the free entries in '
+      'a previous section): the objects are taken from the cross-reference stream.', ['xref-table', 'xref-stream', 'hybrid'])
+def hybrid_free_entries():
+    data, facts = hybrid_file('free-entries')
+    return data, dict(facts, unconfirmedBy={'pdftotext': 'takes the free entries of the table, so that the page tree '
+                                                         'is null'})
+
+
+def hybrid_file(layout):
+    """A hybrid file with the objects of the object stream left out of the table ('omitted'), as free entries of the
+    same section ('free-entries'), or as free entries of the main section before an update section with /XRefStm
+    ('update-section')."""
     pdf = Pdf('1.5')
     font = box_font(pdf, 'Hybrid file')
     catalog, page = single_page(pdf, text_op('Hybrid file', 40, 120) + b'1 0 0 rg 20 20 260 40 re f\n',
@@ -411,20 +462,31 @@ def hybrid():
     offsets = {int(m.group(1)): m.start() for m in re.finditer(rb'(?m)^(\d+) 0 obj', bytes(out))}
     table_start = len(out)
     size = xref_obj + 1
-    # the objects in the object stream are left out of the table: readers find them through /XRefStm
-    listed = [n for n in range(1, size) if n not in in_stream]
-    out += b'xref\n0 1\n0000000000 65535 f \n'
-    run_start = 0
-    while run_start < len(listed):
-        run_end = run_start
-        while run_end + 1 < len(listed) and listed[run_end + 1] == listed[run_end] + 1:
-            run_end += 1
-        out += b'%d %d\n' % (listed[run_start], run_end - run_start + 1)
-        for n in listed[run_start:run_end + 1]:
-            out += b'%010d 00000 n \n' % offsets[n]
-        run_start = run_end + 1
-    out += b'trailer\n' + serialize({'Size': size, 'Root': catalog, 'XRefStm': start, 'ID': [FILE_ID, FILE_ID]}) + \
-        b'\nstartxref\n%d\n%%%%EOF\n' % table_start
+    trailer = {'Size': size, 'Root': catalog, 'XRefStm': start, 'ID': [FILE_ID, FILE_ID]}
+    if layout != 'omitted':
+        # one subsection for all objects; those in the object stream are free for readers without /XRefStm
+        out += b'xref\n0 %d\n0000000000 65535 f \n' % size
+        for n in range(1, size):
+            out += b'0000000000 65535 f \n' if n in in_stream else b'%010d 00000 n \n' % offsets[n]
+        if layout == 'update-section':
+            out += b'trailer\n' + serialize({'Size': size, 'Root': catalog, 'ID': [FILE_ID, FILE_ID]}) + b'\n'
+            trailer = {'Size': size, 'Root': catalog, 'Prev': table_start, 'XRefStm': start, 'ID': [FILE_ID, FILE_ID]}
+            table_start = len(out)
+            out += b'xref\n0 0\n'
+    else:
+        # the objects in the object stream are left out of the table: readers find them through /XRefStm
+        listed = [n for n in range(1, size) if n not in in_stream]
+        out += b'xref\n0 1\n0000000000 65535 f \n'
+        run_start = 0
+        while run_start < len(listed):
+            run_end = run_start
+            while run_end + 1 < len(listed) and listed[run_end + 1] == listed[run_end] + 1:
+                run_end += 1
+            out += b'%d %d\n' % (listed[run_start], run_end - run_start + 1)
+            for n in listed[run_start:run_end + 1]:
+                out += b'%010d 00000 n \n' % offsets[n]
+            run_start = run_end + 1
+    out += b'trailer\n' + serialize(trailer) + b'\nstartxref\n%d\n%%%%EOF\n' % table_start
     return bytes(out), {'pages': page_facts('Hybrid file')}
 
 
@@ -844,22 +906,49 @@ def jpeg_images():
 
 # ------------------------------------------------------------------------------------------------------ encryption
 
-def encrypted(revision, user, owner, label):
-    pdf = Pdf('2.0' if revision == 6 else '1.6' if revision == 4 else '1.4')
+def encrypted(revision, user, owner, label, pdf=None, extend=None, **options):
+    """A page with label, a title in /Info, encrypted; extend(pdf, catalog, page) adds objects and returns facts."""
+    pdf = pdf or Pdf('2.0' if revision == 6 else '1.7' if revision == 5 else '1.6' if revision == 4 else '1.4')
     font = box_font(pdf, label)
-    catalog, _ = single_page(pdf, text_op(label, 10, 120, 18) + b'0.3 g 20 20 100 50 re f\n', resources={'Font': {'B': font}})
+    catalog, page = single_page(pdf, text_op(label, 10, 120, 18) + b'0.3 g 20 20 100 50 re f\n', resources={'Font': {'B': font}})
     info = pdf.add({'Title': 'Encrypted title', 'Author': 'Corpus'})
+    facts = extend(pdf, catalog, page) if extend else {}
     # all permissions, so that tools that keep to them (pdftotext) extract the text
-    encryption = Encryption(revision, user, owner, FILE_ID, permissions=-4)
+    encryption = Encryption(revision, user, owner, FILE_ID, permissions=-4, **options)
     pdf.encryption = encryption
     encrypt_ref = pdf.add(UnencryptedDict(encryption.dictionary()))
     data = pdf.write({'Root': catalog, 'Info': info, 'Encrypt': encrypt_ref, 'ID': [FILE_ID, FILE_ID]})
-    return data, {'pages': page_facts(label), 'title': 'Encrypted title', 'password': user or None, 'ownerPassword': owner}
+    return data, dict({'pages': page_facts(label), 'title': 'Encrypted title', 'password': user or None, 'ownerPassword': owner}, **facts)
 
 
 class UnencryptedDict(dict):
     """The encryption dictionary, whose strings are not encrypted."""
     unencrypted = True
+
+
+class UnencryptedStream(Stream):
+    """A stream that is not encrypted: metadata with /EncryptMetadata false."""
+    unencrypted = True
+
+
+def cleartext_metadata(pdf, catalog, page):
+    """XMP metadata that is not encrypted. (Not the Identity crypt filter: Ghostscript and xpdf do not know /Crypt.)"""
+    xmp = ('<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF '
+           'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" '
+           'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">Cleartext '
+           'metadata</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>')
+    pdf.objects[catalog.number]['Metadata'] = pdf.add(UnencryptedStream(
+        {'Type': Name('Metadata'), 'Subtype': Name('XML')}, xmp.encode('utf-8'), compress=False))
+    return {'metadataText': 'Cleartext metadata'}
+
+
+def named_destination(pdf, catalog, page):
+    """An outline item to a destination named in the name tree: a string in an array."""
+    outlines, item = pdf.add(), pdf.add()
+    pdf.set(item, {'Title': 'Named destination', 'Parent': outlines, 'Dest': 'target'})
+    pdf.set(outlines, {'Type': Name('Outlines'), 'First': item, 'Last': item, 'Count': 1})
+    pdf.objects[catalog.number].update({'Outlines': outlines, 'Names': {'Dests': {'Names': ['target', [page, Name('Fit')]]}}})
+    return {'outlines': [{'title': 'Named destination', 'level': 0, 'page': 1}]}
 
 
 @case('encryption', 'rc4-40', 'RC4 with a 40-bit key (revision 2) and an empty user password.', ['encryption', 'rc4'])
@@ -880,6 +969,45 @@ def aes_128():
 @case('encryption', 'aes-256', 'AES-256 (revision 6) with a user password of characters outside ASCII.', ['encryption', 'aes'])
 def aes_256():
     return encrypted(6, 'Grüße€', 'Owner-ß', 'AES 256 bits')
+
+
+@case('encryption', 'aes-256-r5', 'AES-256 in revision 5, the Adobe extension to PDF 1.7: the passwords hashed with '
+      'SHA-256 once, without the rounds of revision 6.', ['encryption', 'aes'])
+def aes_256_r5():
+    return encrypted(5, 'user', 'owner', 'AES 256 bits R5')
+
+
+@case('encryption', 'rc4-40-high-numbers', 'RC4 with a 40-bit key in revision 3 without /Length (40 bits by default), '
+      'objects numbered from 70000 with generation 300 (the key of each object takes three bytes of its number and two '
+      'of its generation), and an outline to a destination named in the name tree.',
+      ['encryption', 'rc4', 'named-destination'])
+def rc4_40_high_numbers():
+    return encrypted(3, 'user', 'owner', 'RC4 40 bits R3', pdf=Pdf('1.4', first=70000, generation=300),
+                     extend=named_destination, length=5, length_entry=False)
+
+
+@case('encryption', 'aes-128-cleartext-metadata', 'AES-128 in a crypt filter with /EncryptMetadata false: the XMP '
+      'metadata is not encrypted.', ['encryption', 'aes', 'metadata'])
+def aes_128_cleartext_metadata():
+    return encrypted(4, 'user', 'owner', 'AES 128 cleartext', extend=cleartext_metadata, encrypt_metadata=False)
+
+
+@case('encryption', 'rc4-crypt-filter', 'RC4 with a 128-bit key in a crypt filter (revision 4, the key length in the '
+      'crypt filter only) with /EncryptMetadata false.', ['encryption', 'rc4', 'metadata'])
+def rc4_crypt_filter():
+    return encrypted(4, 'user', 'owner', 'RC4 crypt filter', pdf=Pdf('1.5'), extend=cleartext_metadata, cfm='V2',
+                     encrypt_metadata=False)
+
+
+@case('encryption', 'rc4-40-crypt-filter', 'RC4 with a 40-bit key in a crypt filter (revision 4, /Length 5 in bytes '
+      'in the crypt filter only).', ['encryption', 'rc4', 'crypt-filter'])
+def rc4_40_crypt_filter():
+    data, facts = encrypted(4, 'user', 'owner', 'RC4 40 crypt filter', pdf=Pdf('1.5'), cfm='V2', length=5)
+    # Ghostscript opens RC4 crypt filters with 128-bit keys only, whatever their /Length: no grid, the text confirmed
+    # by pdftotext only
+    facts['pages'] = page_facts('RC4 40 crypt filter', grid=False)
+    facts['notOpenedBy'] = {'Ghostscript': 'opens RC4 crypt filters with 128-bit keys only'}
+    return data, facts
 
 
 # ------------------------------------------------------------------------------------------------------ navigation
@@ -1064,8 +1192,9 @@ def gray_grid(ppm):
     return {'width': width, 'height': height, 'rows': rows}
 
 
-def pdftotext_pages(tool, path, password, count):
-    """The text of each page in the order of the content streams (-raw), without the guesses of the layout."""
+def pdftotext_pages(tool, path, password, count, owner=False):
+    """The text of each page in the order of the content streams (-raw), without the guesses of the layout; with
+    the user or the owner password."""
     if password and os.name == 'nt':
         # pdftotext takes the password in the ANSI code page of Windows: pass the characters whose bytes there are
         # the UTF-8 of the password, which the security handler of revision 6 wants (ASCII is the same in both)
@@ -1075,7 +1204,7 @@ def pdftotext_pages(tool, path, password, count):
             pass
     texts = []
     for n in range(1, count + 1):
-        result = run([tool, '-enc', 'UTF-8', '-raw', '-f', str(n), '-l', str(n)] + (['-upw', password] if password else []) + [path, '-'])
+        result = run([tool, '-enc', 'UTF-8', '-raw', '-f', str(n), '-l', str(n)] + (['-opw' if owner else '-upw', password] if password else []) + [path, '-'])
         texts.append(decode(result.stdout))
     return texts
 
@@ -1130,11 +1259,17 @@ def main():
             open(path, 'wb').write(data)
         password = facts.get('password')
 
-        def references(file, page_facts_, label):
+        # a file that Ghostscript cannot open has no grids, and only pdftotext confirms its text
+        gs_opens = 'Ghostscript' not in facts.get('notOpenedBy', {})
+
+        def references(file, page_facts_, label, password_=password, owner=False):
             """Renders and reads the pages of a file with the tools; reports where they read other text."""
-            with tempfile.TemporaryDirectory() as tmp:
-                gs_texts, grids_, messages_ = ghostscript_pages(args.gs, file, password, tmp)
-            xpdf_texts = pdftotext_pages(args.pdftotext, file, password, len(page_facts_))
+            if gs_opens:
+                with tempfile.TemporaryDirectory() as tmp:
+                    gs_texts, grids_, messages_ = ghostscript_pages(args.gs, file, password_, tmp)
+            else:
+                gs_texts, grids_, messages_ = None, [None] * len(page_facts_), ''
+            xpdf_texts = pdftotext_pages(args.pdftotext, file, password_, len(page_facts_), owner)
             if len(grids_) != len(page_facts_):
                 problems.append('%s: Ghostscript shows %d pages, %d expected (%s)' % (label, len(grids_), len(page_facts_), messages_.strip()))
                 return None, messages_
@@ -1143,13 +1278,16 @@ def main():
                 if text is None:
                     continue
                 for tool, texts in (('Ghostscript', gs_texts), ('pdftotext', xpdf_texts)):
-                    if tool not in facts.get('unconfirmedBy', {}) and normalize(texts[i]) != normalize(text):
+                    if texts is not None and tool not in facts.get('unconfirmedBy', {}) and normalize(texts[i]) != normalize(text):
                         problems.append('%s page %d: %s reads %r, expected %r' % (label, i + 1, tool, normalize(texts[i]), text))
             return grids_, messages_
 
         grids, messages = references(path, facts['pages'], key)
         if grids is None:
             continue
+        if facts.get('ownerPassword'):
+            # the tools open the file with the owner password too
+            references(path, facts['pages'], key + ' with the owner password', facts['ownerPassword'], owner=True)
         pages = []
         for i, page in enumerate(facts['pages']):
             entry = {k: v for k, v in page.items() if k != 'grid'}

@@ -41,12 +41,92 @@ public class EncryptionTests
         Assert.Equal("Secret content", asOwner.GetPage(1).ExtractText());
     }
 
-    [Fact]
-    public void WrongOrMissingPasswordThrows()
+    /// <summary>The exception says whether the password is missing or wrong.</summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128)]
+    public void WrongOrMissingPasswordThrows(PdfEncryptionAlgorithm algorithm)
     {
-        var bytes = CreateEncrypted(PdfEncryptionAlgorithm.Aes256);
-        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes));
-        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, "wrong"));
+        var bytes = CreateEncrypted(algorithm);
+        Assert.Equal("The document is password protected.", Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes)).Message);
+        Assert.Equal("Invalid password.", Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, "wrong")).Message);
+    }
+
+    /// <summary>Without an owner password the owner password is random: no password gives owner access.</summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128)]
+    public void WithoutAnOwnerPasswordNoPasswordGivesOwnerAccess(PdfEncryptionAlgorithm algorithm)
+    {
+        var withUserPassword = CreateEncrypted(algorithm, user: "user", owner: "");
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(withUserPassword, ""));
+        using (var doc = PdfDocument.Open(withUserPassword, "user")) Assert.False(doc.IsOwnerAccess);
+
+        using var withoutPasswords = PdfDocument.Open(CreateEncrypted(algorithm, user: "", owner: ""));
+        Assert.False(withoutPasswords.IsOwnerAccess);
+        Assert.Equal(PdfPermissions.Print, withoutPasswords.Permissions);
+    }
+
+    /// <summary>The document that encrypts has owner access: it can encrypt again with other passwords.</summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128)]
+    public void TheEncryptingDocumentHasOwnerAccess(PdfEncryptionAlgorithm algorithm)
+    {
+        var doc = PdfDocument.Create();
+        using (var c = doc.AddPage().GetCanvas()) c.DrawText("Secret content", PdfStandardFont.Helvetica, 12, 72, 700);
+        doc.Encrypt(new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", Algorithm = algorithm, Permissions = PdfPermissions.None });
+        Assert.True(doc.IsOwnerAccess);
+        doc.Encrypt(new PdfEncryptionOptions { UserPassword = "second", OwnerPassword = "second owner", Algorithm = algorithm });
+        var bytes = doc.ToArray();
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, "user"));
+        using var reopened = PdfDocument.Open(bytes, "second");
+        Assert.Equal("Secret content", reopened.GetPage(1).ExtractText());
+    }
+
+    /// <summary>Passwords of AES-256 are cut to 127 bytes of UTF-8 (ISO 32000-2, 7.6.4.3.3, Algorithm 2.A).</summary>
+    [Fact]
+    public void PasswordsOfAes256AreCutTo127Bytes()
+    {
+        string user = new('u', 130), owner = new('o', 140);
+        var bytes = CreateEncrypted(PdfEncryptionAlgorithm.Aes256, user, owner);
+        using (var doc = PdfDocument.Open(bytes, user[..127])) Assert.Equal("Secret content", doc.GetPage(1).ExtractText());
+        using (var doc = PdfDocument.Open(bytes, owner[..127] + "and more")) Assert.True(doc.IsOwnerAccess);
+        Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, user[..126]));
+    }
+
+    /// <summary>
+    /// A stream whose first filter is /Crypt has the crypt filter its decode parameters name: /Identity, also by default,
+    /// leaves it unencrypted, another name gives it the crypt filter of the document.
+    /// </summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, "Identity", false, false)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, null, false, false)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, "StdCF", true, true)]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, "Identity", true, false)]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, "StdCF", false, true)]
+    public void StreamsWithACryptFilterAreEncryptedAsItSays(PdfEncryptionAlgorithm algorithm, string? name, bool inArray, bool encrypted)
+    {
+        var doc = PdfDocument.Create();
+        doc.AddPage();
+        var stream = new PdfStream(Encoding.ASCII.GetBytes("Secret stream data"), compress: false);
+        stream[PdfName.Filter] = inArray ? new PdfArray(PdfName.Crypt) : PdfName.Crypt;
+        if (name != null)
+        {
+            var parms = new PdfDictionary { [PdfName.Type] = PdfName.Get("CryptFilterDecodeParms"), [PdfName.Name] = PdfName.Get(name) };
+            stream[PdfName.DecodeParms] = inArray ? new PdfArray(parms) : parms;
+        }
+        doc.Catalog[PdfName.Get("Test")] = doc.AddObject(stream);
+        doc.Encrypt(new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", Algorithm = algorithm });
+        var bytes = doc.ToArray();
+        Assert.Equal(!encrypted, Encoding.Latin1.GetString(bytes).Contains("Secret stream data"));
+
+        using var reopened = PdfDocument.Open(bytes, "user");
+        var read = Assert.IsType<PdfStream>(reopened.Catalog.Get(PdfName.Get("Test")));
+        Assert.Equal("Secret stream data", Encoding.ASCII.GetString(read.GetBytes()));
     }
 
     [Fact]
@@ -103,6 +183,121 @@ public class EncryptionTests
         Assert.Equal(6, encrypt.GetInt("R"));
         Assert.Equal(48, encrypt.GetString("U")!.Bytes.Length);
         Assert.Equal(32, encrypt.GetString("UE")!.Bytes.Length);
+    }
+
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, true, 5, 6, 256, "AESV3", 32, "2.0")]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, false, 5, 6, 256, "AESV3", 32, "2.0")]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, true, 4, 4, 128, "AESV2", 16, "1.6")]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, false, 4, 4, 128, "AESV2", 16, "1.6")]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128, true, 2, 3, 128, null, 0, "1.4")]
+    // revision 3 cannot leave the metadata unencrypted: RC4 in a crypt filter
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128, false, 4, 4, 128, "V2", 16, "1.5")]
+    public void EncryptionDictionariesAreWrittenAsTheStandardRequires(PdfEncryptionAlgorithm algorithm, bool encryptMetadata,
+        int v, int r, int length, string? cfm, int cfLength, string minimumVersion)
+    {
+        var source = PdfDocument.Create();
+        source.Version = "1.3";
+        source.AddPage();
+        source.Encrypt(new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", Algorithm = algorithm, EncryptMetadata = encryptMetadata, Permissions = PdfPermissions.Print });
+        var bytes = source.ToArray();
+        Assert.Equal($"%PDF-{minimumVersion}", Encoding.ASCII.GetString(bytes, 0, 8));
+
+        var encrypt = PdfDocument.Open(bytes, "user").Trailer.GetDictionary(PdfName.Encrypt)!;
+        Assert.Equal("Standard", encrypt.GetName(PdfName.Filter)!.Value);
+        Assert.Equal(v, encrypt.GetInt(PdfName.V));
+        Assert.Equal(r, encrypt.GetInt("R"));
+        Assert.Equal(length, encrypt.GetInt(PdfName.Length));
+        Assert.Equal(unchecked((int)0xFFFFF0C0) | (int)PdfPermissions.Print, encrypt.GetInt(PdfName.P));
+        Assert.Equal(encryptMetadata, encrypt.GetBool(PdfName.EncryptMetadata, true));
+        Assert.Equal(!encryptMetadata, encrypt.ContainsKey(PdfName.EncryptMetadata));
+        int hashLength = r == 6 ? 48 : 32;
+        Assert.Equal(hashLength, encrypt.GetString("O")!.Bytes.Length);
+        Assert.Equal(hashLength, encrypt.GetString("U")!.Bytes.Length);
+        if (cfm == null)
+        {
+            Assert.False(encrypt.ContainsKey(PdfName.CF));
+            Assert.False(encrypt.ContainsKey(PdfName.StmF));
+            return;
+        }
+        var stdCf = encrypt.GetDictionary(PdfName.CF)!.GetDictionary(PdfName.StdCF)!;
+        Assert.Equal(cfm, stdCf.GetName(PdfName.CFM)!.Value);
+        Assert.Equal("DocOpen", stdCf.GetName("AuthEvent")!.Value);
+        Assert.Equal(cfLength, stdCf.GetInt(PdfName.Length));
+        Assert.Equal(PdfName.StdCF, encrypt.GetName(PdfName.StmF));
+        Assert.Equal(PdfName.StdCF, encrypt.GetName(PdfName.StrF));
+        if (r != 6) return;
+
+        // /Perms: the permissions, encrypted with the file key (ISO 32000-2, Algorithm 10)
+        Assert.Equal(32, encrypt.GetString("OE")!.Bytes.Length);
+        var u = encrypt.GetString("U")!.Bytes;
+        var userKey = StandardSecurityHandler.Hash(6, "user"u8.ToArray(), u.AsSpan(40, 8), ReadOnlySpan<byte>.Empty);
+        using var aes = System.Security.Cryptography.Aes.Create();
+        aes.Key = userKey;
+        aes.Key = aes.DecryptCbc(encrypt.GetString("UE")!.Bytes, new byte[16], System.Security.Cryptography.PaddingMode.None);
+        var perms = aes.DecryptEcb(encrypt.GetString(PdfName.Perms)!.Bytes, System.Security.Cryptography.PaddingMode.None);
+        Assert.Equal(encrypt.GetInt(PdfName.P), BitConverter.ToInt32(perms, 0));
+        Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, perms[4..8]);
+        Assert.Equal(encryptMetadata ? (byte)'T' : (byte)'F', perms[8]);
+        Assert.Equal("adb", Encoding.ASCII.GetString(perms, 9, 3));
+    }
+
+    /// <summary>The metadata is encrypted unless <see cref="PdfEncryptionOptions.EncryptMetadata"/> is false (null: not set).</summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, null)]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, true)]
+    [InlineData(PdfEncryptionAlgorithm.Aes256, false)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, null)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, true)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128, false)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128, null)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128, true)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128, false)]
+    public void MetadataIsLeftUnencryptedIfAsked(PdfEncryptionAlgorithm algorithm, bool? encryptMetadata)
+    {
+        var doc = PdfDocument.Create();
+        using (var c = doc.AddPage().GetCanvas()) c.DrawText("Secret content", PdfStandardFont.Helvetica, 12, 72, 700);
+        doc.Info.Title = "Public title";
+        doc.SetXmpMetadata(Encoding.UTF8.GetBytes("<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">" +
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Public title</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>"));
+        var options = new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", Algorithm = algorithm };
+        if (encryptMetadata != null) options.EncryptMetadata = encryptMetadata.Value;
+        doc.Encrypt(options);
+        var bytes = doc.ToArray();
+        var text = Encoding.Latin1.GetString(bytes);
+        Assert.Equal(encryptMetadata == false, text.Contains("Public title"));
+        Assert.DoesNotContain("Secret", text);
+
+        foreach (var password in new[] { "user", "owner" })
+        {
+            using var reopened = PdfDocument.Open(bytes, password);
+            Assert.Contains("Public title", Encoding.UTF8.GetString(reopened.GetXmpMetadata()!));
+            Assert.Equal("Public title", reopened.Info.Title);
+            Assert.Equal("Secret content", reopened.GetPage(1).ExtractText());
+        }
+    }
+
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    [InlineData(PdfEncryptionAlgorithm.Aes128)]
+    [InlineData(PdfEncryptionAlgorithm.Rc4_128)]
+    public void StringsInArraysAndDictionariesAreEncrypted(PdfEncryptionAlgorithm algorithm)
+    {
+        var doc = PdfDocument.Create();
+        doc.AddPage();
+        doc.Catalog[PdfName.Get("Test")] = new PdfArray(new PdfString("Secret in an array"),
+            new PdfArray(new PdfString("Secret in a nested array")),
+            new PdfDictionary { [PdfName.Get("S")] = new PdfString("Secret in a dictionary in an array") });
+        doc.Encrypt(new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", Algorithm = algorithm });
+        var bytes = doc.ToArray();
+        Assert.DoesNotContain("Secret", Encoding.Latin1.GetString(bytes));
+
+        using var reopened = PdfDocument.Open(bytes, "user");
+        var test = reopened.Catalog.GetArray(PdfName.Get("Test"))!;
+        Assert.Equal("Secret in an array", Assert.IsType<PdfString>(test[0]).Text);
+        Assert.Equal("Secret in a nested array", Assert.IsType<PdfString>(Assert.IsType<PdfArray>(test[1])[0]).Text);
+        Assert.Equal("Secret in a dictionary in an array", Assert.IsType<PdfDictionary>(test[2]).GetText(PdfName.Get("S")));
     }
 
     [Fact]

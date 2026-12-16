@@ -41,7 +41,12 @@ Looking for a place to start? Issues labelled
    is measured locally with
    `dotnet test tests/MiPdf.Tests -c Release -f net10.0 --settings tests/coverage.runsettings --results-directory coverage`
    (set `MIPDF_TEST_TIME_SCALE=10`: instrumented code is slower than the time limits of some tests allow) and
-   summarized with `python tests/coverage-summary.py coverage`.
+   summarized with `python tests/coverage-summary.py coverage`. Mutation testing with Stryker.NET runs locally, not
+   in CI: install it with `dotnet tool install -g dotnet-stryker --version 5.2.0` and run `dotnet stryker` in
+   `tests/MiPdf.Tests` (with `MIPDF_TEST_TIME_SCALE=10`). [stryker-config.json](tests/MiPdf.Tests/stryker-config.json)
+   mutates the reading of files (lexer, parser, cross-reference tables, repair), the stream filters and the standard
+   security handler; add the files you changed to `mutate`. A mutant that survives needs a test unless it cannot
+   change a result.
 5. Open the pull request and fill in the checklist.
 6. On your first pull request the CLA bot asks you to accept the [Contributor License Agreement](CLA.md) by
    posting a comment. This is needed once.

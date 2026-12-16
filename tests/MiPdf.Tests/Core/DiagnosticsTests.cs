@@ -61,6 +61,45 @@ public class DiagnosticsTests
         }
     }
 
+    private const string NoLength = "Stream object 4 has no /Length; its data is taken up to endstream";
+
+    private const string WrongLength = "of stream object 4 does not end at endstream; its data is taken up to endstream";
+
+    /// <summary>
+    /// The data of a stream begins after the end of line of <c>stream</c> (CR LF or LF; a lone CR is tolerated) and is
+    /// /Length bytes long. Without a /Length that ends at <c>endstream</c>, the data ends at the end of line before
+    /// <c>endstream</c> (LF, CR LF or CR), and a diagnostic says so.
+    /// </summary>
+    [Theory]
+    [InlineData("/Length 3", "\r\n", "abc\nendstream", "abc", null)]
+    [InlineData("/Length 3", "\r", "abc\nendstream", "abc", null)]
+    [InlineData("/Length 3", "\n", "abc\r\nendstream", "abc", null)]
+    [InlineData("", "\n", "abc\r\nendstream", "abc", NoLength + " (3 bytes).")]
+    [InlineData("", "\r\n", "abc\nendstream", "abc", NoLength + " (3 bytes).")]
+    [InlineData("", "\n", "ab\rc\rendstream", "ab\rc", NoLength + " (4 bytes).")]
+    [InlineData("", "\n", "endstream", "", NoLength + " (0 bytes).")]
+    [InlineData("", "\r", "endstream", "", NoLength + " (0 bytes).")]
+    [InlineData("", "\n", "\nendstream", "", NoLength + " (0 bytes).")]
+    [InlineData("/Length 99", "\n", "abc\rendstream", "abc", "The /Length 99 " + WrongLength + " (3 bytes).")]
+    [InlineData("/Length 1", "\n", "abc\nendstream", "abc", "The /Length 1 " + WrongLength + " (3 bytes).")]
+    [InlineData("/Length 0", "\n", "abc\nendstream", "abc", "The /Length 0 " + WrongLength + " (3 bytes).")]
+    public void StreamDataIsReadUpToEndstream(string length, string eol, string data, string expected, string? message)
+    {
+        var (doc, reported) = Open(HardeningTests.BuildPdf(Page(B($"<< {length} >>\nstream{eol}{data}"))));
+        using (doc)
+        {
+            Assert.Equal(expected, Encoding.Latin1.GetString(doc.GetPage(1).GetContentBytes()));
+            if (message == null) Assert.Empty(reported);
+            else
+            {
+                var damaged = Assert.Single(reported);
+                Assert.Equal(PdfDiagnosticCode.StreamDamaged, damaged.Code);
+                Assert.Equal(message, damaged.Message);
+                Assert.Equal(4, damaged.ObjectNumber);
+            }
+        }
+    }
+
     [Fact]
     public void UnreadableObjectsAndDamagedStreams()
     {

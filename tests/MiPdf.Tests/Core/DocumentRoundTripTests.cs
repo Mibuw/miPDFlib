@@ -1,6 +1,7 @@
 using System.Text;
 using MiPdf.IO;
 using MiPdf.Objects;
+using MiPdf.Tests.Security;
 
 namespace MiPdf.Tests.Core;
 
@@ -200,6 +201,7 @@ public class DocumentRoundTripTests
     public void IncrementalUpdateOfADamagedEncryptedFile(bool objectStreams, string damage)
     {
         var doc = CreateSample();
+        doc.Catalog[PdfName.Get("Lang")] = new PdfString("de-AT");
         doc.Encrypt(new MiPdf.Security.PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner" });
         var saved = doc.ToArray(new PdfSaveOptions { UseObjectStreams = objectStreams });
         // the objects of an encrypted file in object streams are found once the password is known; a wrong offset in
@@ -208,6 +210,9 @@ public class DocumentRoundTripTests
         var opened = PdfDocument.Open(original, "owner");
         Assert.Equal(3, opened.PageCount);
         Assert.True(opened.WasRepaired);
+        // the objects the repair read before the password was known (the catalog) are read again decrypted
+        Assert.Equal("de-AT", opened.Catalog.GetText(PdfName.Get("Lang")));
+        Assert.Equal("Round trip – Prüfung", opened.Info.Title);
         opened.Info.Title = "Changed title";
         var updated = opened.ToArray(new PdfSaveOptions { Incremental = true });
         Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
@@ -230,6 +235,46 @@ public class DocumentRoundTripTests
             int firstEntry = text.IndexOf('\n', text.IndexOf('\n', xref) + 1) + 1;  // after "xref" and "0 n"
             int entry = firstEntry + number * 20;
             return Encoding.Latin1.GetBytes(text[..entry] + "0000000009" + text[(entry + 10)..]);
+        }
+    }
+
+    [Fact]
+    public void ObjectsAddedBetweenSavesGetNewNumbers()
+    {
+        // every save of a file with a cross-reference stream reserves an object number for the stream
+        using var doc = PdfDocument.Open(CreateSample().ToArray(new PdfSaveOptions { UseObjectStreams = true }));
+        for (int round = 1; round <= 3; round++)
+        {
+            doc.AddPage(PageSize.A5).SetContent(Encoding.ASCII.GetBytes($"0 g 0 0 10 10 re f % added page {round}"));
+            foreach (var incremental in new[] { true, false })
+            {
+                using var reopened = PdfDocument.Open(doc.ToArray(new PdfSaveOptions { Incremental = incremental }));
+                Assert.False(reopened.WasRepaired);
+                Assert.Equal(3 + round, reopened.PageCount);
+                for (int i = 1; i <= 3; i++) Assert.Contains($"page {i}", Encoding.ASCII.GetString(reopened.GetPage(i).GetContentBytes()));
+                for (int i = 1; i <= round; i++)
+                    Assert.Contains($"added page {i}", Encoding.ASCII.GetString(reopened.GetPage(3 + i).GetContentBytes()));
+            }
+        }
+    }
+
+    [Fact]
+    public void AReplacedMissingObjectIsSaved()
+    {
+        var file = HardeningTests.BuildPdf(new Dictionary<int, byte[]>
+        {
+            [1] = Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R /Extra 9 0 R >>"),
+            [2] = Encoding.ASCII.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = Encoding.ASCII.GetBytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"),
+        });
+        using var doc = PdfDocument.Open(file);
+        var reference = Assert.IsType<PdfReference>(doc.Catalog[PdfName.Get("Extra")]);
+        Assert.True(reference.Resolve() is null or PdfNull); // a reference to an object that is not there
+        doc.ReplaceObject(reference, new PdfDictionary { [PdfName.Get("Found")] = PdfBoolean.True });
+        foreach (var incremental in new[] { true, false })
+        {
+            using var reopened = PdfDocument.Open(doc.ToArray(new PdfSaveOptions { Incremental = incremental }));
+            Assert.True(reopened.Catalog.GetDictionary(PdfName.Get("Extra"))?.GetBool(PdfName.Get("Found")));
         }
     }
 
@@ -316,6 +361,65 @@ public class DocumentRoundTripTests
         Assert.True(doc.WasRepaired);
         Assert.Equal(3, doc.PageCount);
         Assert.Contains("page 3", Encoding.ASCII.GetString(doc.GetPage(3).GetContentBytes()));
+    }
+
+    /// <summary>
+    /// Cross-reference tables that the standard allows (several subsections) or that producers write wrongly (no
+    /// <c>trailer</c> keyword; a first subsection <c>1 n</c> whose first entry is the free head of object 0) are read
+    /// as they are, without looking for the objects in the file.
+    /// </summary>
+    [Theory]
+    [InlineData("subsections")]
+    [InlineData("no-trailer-keyword")]
+    [InlineData("first-subsection-from-1")]
+    public void UnusualXrefTablesAreReadWithoutRepair(string variant)
+    {
+        var text = Encoding.Latin1.GetString(CreateSample().ToArray());
+        var table = System.Text.RegularExpressions.Regex.Match(text, "\nxref\n0 (\\d+)\n");
+        Assert.True(table.Success);
+        int size = int.Parse(table.Groups[1].Value), entries = table.Index + table.Length;
+        Assert.True(size > 4);
+        string Entries(int from, int count) => text.Substring(entries + 20 * from, 20 * count);
+        int trailer = entries + 20 * size;
+        Assert.StartsWith("trailer", text[trailer..]);
+        string changed = variant switch
+        {
+            "subsections" => text[..entries].Replace($"\nxref\n0 {size}\n", "\nxref\n0 1\n") + Entries(0, 1) +
+                "1 2\n" + Entries(1, 2) + $"3 {size - 3}\r\n" + Entries(3, size - 3) + text[trailer..],
+            "no-trailer-keyword" => text[..trailer] + text[(trailer + "trailer".Length)..].TrimStart(),
+            _ => text[..table.Index] + $"\nxref\n1 {size}\n" + text[entries..],
+        };
+        Assert.NotEqual(text, changed);
+
+        using var doc = PdfDocument.Open(Encoding.Latin1.GetBytes(changed));
+        Assert.False(doc.WasRepaired);
+        Assert.Equal(3, doc.PageCount);
+        Assert.Equal("Round trip – Prüfung", doc.Info.Title);
+        Assert.Contains("page 3", Encoding.ASCII.GetString(doc.GetPage(3).GetContentBytes()));
+    }
+
+    /// <summary>The repair finds objects by "obj" and reads the object number and generation before it.</summary>
+    [Theory]
+    [InlineData("12 0 obj", 0, 0, 12, 0)]
+    [InlineData(" 12 3 obj", 0, 1, 12, 3)]
+    [InlineData("12 \r\n 0 \n obj", 0, 0, 12, 0)]
+    [InlineData("/12 0 obj", 0, 1, 12, 0)] // a delimiter before the number
+    [InlineData("x12 0 obj", 0, -1, 0, 0)] // a letter before the number
+    [InlineData("x12 0 obj", 1, 1, 12, 0)] // what lies before the window is not looked at
+    [InlineData("12 0obj", 0, -1, 0, 0)]
+    [InlineData("12x0 obj", 0, -1, 0, 0)]
+    [InlineData("12 obj", 0, -1, 0, 0)]
+    [InlineData("0 0 obj", 0, -1, 0, 0)] // object 0 is never an object
+    [InlineData("1234567890 0 obj", 0, 0, 1234567890, 0)]
+    [InlineData("00000000012 0 obj", 0, -1, 0, 0)] // more than 10 digits
+    [InlineData("9999999999 0 obj", 0, -1, 0, 0)] // too large
+    [InlineData("12 12345 obj", 0, 0, 12, 12345)]
+    [InlineData("12 000001 obj", 0, -1, 0, 0)] // more than 5 digits
+    public void ObjectHeadersAreFoundBeforeObj(string text, int min, int start, int number, int generation)
+    {
+        var data = Encoding.ASCII.GetBytes(text);
+        Assert.Equal(start, PdfObjectStore.ParseObjectHeaderBackwards(data, text.IndexOf("obj", StringComparison.Ordinal), min, out int n, out int g));
+        if (start >= 0) Assert.Equal((number, generation), (n, g));
     }
 
     [Fact]
