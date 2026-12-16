@@ -13,7 +13,9 @@
       "**/Filters/Filters.cs",
       "**/Filters/StreamFilters.cs",
       "**/Security/StandardSecurityHandler.cs",
-      "**/Security/PdfEncryption.cs"
+      "**/Security/PublicKeySecurity.cs",
+      "**/Security/PdfEncryption.cs",
+      "**/Document/PdfDocument.Security.cs"
     ],
     "reporters": [ "Progress", "ClearText", "Json", "Html" ]
   }

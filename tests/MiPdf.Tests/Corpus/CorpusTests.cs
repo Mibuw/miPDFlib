@@ -31,7 +31,7 @@ public class CorpusTests
     {
         var pdfs = Directory.EnumerateFiles(Folder, "*.pdf", SearchOption.AllDirectories).Select(f => Path.ChangeExtension(f, null)).ToHashSet();
         var jsons = Directory.EnumerateFiles(Folder, "*.json", SearchOption.AllDirectories).Select(f => Path.ChangeExtension(f, null)).ToHashSet();
-        Assert.True(pdfs.Count >= 35, $"{pdfs.Count} files");
+        Assert.True(pdfs.Count >= 36, $"{pdfs.Count} files");
         Assert.Empty(pdfs.Except(jsons));
         Assert.Empty(jsons.Except(pdfs));
     }
@@ -59,6 +59,20 @@ public class CorpusTests
             Assert.NotNull(form);
             Assert.Equal(expected.Fields, form.Fields.Select(f => new ExpectedField(f.FullName, f.Value)));
         }
+        if (expected.Attachments != null)
+        {
+            // embedded files encrypted apart (/EFF) need their password; the rest of the document does not
+            Assert.Equal(expected.EmbeddedFilesPassword != null, document.EmbeddedFilesNeedPassword);
+            if (expected.EmbeddedFilesPassword == null) AssertAttachments(document, expected.Attachments);
+            else
+            {
+                Assert.Equal(expected.Attachments.Select(a => a.Name), document.Attachments.Select(a => a.Name));
+                Assert.All(document.Attachments, a => Assert.Throws<PdfPasswordException>(() => a.GetData()));
+                using var withPassword = PdfDocument.Open(data, expected.EmbeddedFilesPassword);
+                Assert.False(withPassword.EmbeddedFilesNeedPassword);
+                AssertAttachments(withPassword, expected.Attachments);
+            }
+        }
 
         // damaged files are reported as such, others not
         var warnings = document.Diagnostics.Where(d => d.Severity >= PdfDiagnosticSeverity.Warning).ToList();
@@ -82,6 +96,8 @@ public class CorpusTests
         using var document = PdfDocument.Open(data, expected.OwnerPassword);
         AssertPages(document, expected.Pages);
         Assert.Equal(expected.Title, document.Info.Title);
+        Assert.True(document.IsOwnerAccess);
+        if (expected.Attachments != null) AssertAttachments(document, expected.Attachments);
     }
 
     [Theory]
@@ -113,12 +129,21 @@ public class CorpusTests
     public void FilesSavedAgainAreReadAndRenderedAsBefore(string file)
     {
         var (data, expected) = Load(file);
-        using var document = PdfDocument.Open(data, expected.Password);
+        // a document saved completely is encrypted again: with the password of its embedded files if they need one
+        string? password = expected.Password ?? expected.EmbeddedFilesPassword;
+        using var document = PdfDocument.Open(data, password);
         var renders = document.Pages.Select(p => Render(p).Rgba).ToList();
         using var saved = new MemoryStream();
         document.Save(saved);
-        using var again = PdfDocument.Open(saved.ToArray(), expected.Password);
+        using var again = PdfDocument.Open(saved.ToArray(), password);
         AssertPages(again, expected.Pages);
+        if (expected.Attachments != null) AssertAttachments(again, expected.Attachments);
+        if (expected.EmbeddedFilesPassword != null)
+        {
+            using var withoutPassword = PdfDocument.Open(saved.ToArray());
+            Assert.True(withoutPassword.EmbeddedFilesNeedPassword);
+            AssertPages(withoutPassword, expected.Pages);
+        }
         for (int i = 0; i < renders.Count; i++)
             Assert.True(renders[i].AsSpan().SequenceEqual(Render(again.GetPage(i + 1)).Rgba), $"page {i + 1} is rendered otherwise");
     }
@@ -128,7 +153,9 @@ public class CorpusTests
     private sealed record Expectations(
         string Description, string[] Features, string Producer, string? Password, string? OwnerPassword, bool Damaged,
         string? Title, string? MetadataText, ExpectedPage[] Pages, ExpectedOutline[]? Outlines, ExpectedLink[]? Links,
-        ExpectedField[]? Fields, ExpectedVersion[]? Versions);
+        ExpectedField[]? Fields, ExpectedVersion[]? Versions, ExpectedAttachment[]? Attachments, string? EmbeddedFilesPassword);
+
+    private sealed record ExpectedAttachment(string Name, string Text);
 
     private sealed record ExpectedPage(double[] MediaBox, double[]? CropBox, int Rotation, string? Text, ExpectedGrid? Grid);
 
@@ -148,6 +175,9 @@ public class CorpusTests
         var expected = JsonSerializer.Deserialize<Expectations>(File.ReadAllText(Path.ChangeExtension(path, ".json")), JsonOptions)!;
         return (File.ReadAllBytes(path), expected);
     }
+
+    private static void AssertAttachments(PdfDocument document, ExpectedAttachment[] attachments) =>
+        Assert.Equal(attachments, document.Attachments.Select(a => new ExpectedAttachment(a.Name, Encoding.UTF8.GetString(a.GetData()))));
 
     private static void AssertPages(PdfDocument document, ExpectedPage[] pages)
     {

@@ -45,10 +45,11 @@ public sealed partial class PdfDocument
                 findings.Add($"The document is encrypted for certificates with {string.Join(" and ", kinds)}: a quantum computer could " +
                     "recover the file key from a copy of the file and decrypt it later (\"harvest now, decrypt later\"). Encryption with a " +
                     "password and AES-256 is not affected.");
-            var (streams, strings) = _security.Ciphers;
-            if (streams == Cipher.Rc4 || strings == Cipher.Rc4)
+            var filters = _security.Filters;
+            var ciphers = new[] { filters.Streams, filters.Strings, filters.EmbeddedFiles };
+            if (ciphers.Contains(Cipher.Rc4))
                 findings.Add("The document is encrypted with RC4, which is insecure even without a quantum computer; use AES-256.");
-            else if (streams == Cipher.Aes128 || strings == Cipher.Aes128)
+            else if (ciphers.Contains(Cipher.Aes128))
                 findings.Add("The document is encrypted with AES-128: a quantum computer halves its effective key length (Grover's " +
                     "algorithm); AES-256 is recommended for long-term confidentiality.");
         }

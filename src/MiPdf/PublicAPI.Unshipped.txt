@@ -1,1 +1,4 @@
 #nullable enable
+MiPdf.PdfDocument.EmbeddedFilesNeedPassword.get -> bool
+MiPdf.Security.PdfEncryptionOptions.EncryptEmbeddedFilesOnly.get -> bool
+MiPdf.Security.PdfEncryptionOptions.EncryptEmbeddedFilesOnly.set -> void

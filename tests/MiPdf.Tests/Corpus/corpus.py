@@ -140,16 +140,18 @@ class Pdf:
 
     def body(self, n, obj):
         enc = self.encryption.for_object(n, self.generation) if self.encryption and not getattr(obj, 'unencrypted', False) else None
+        # with /EFF only: the data of embedded files is encrypted, nothing else (/StmF and /StrF /Identity)
+        only_files = self.encryption is not None and self.encryption.embedded_files_only
         if isinstance(obj, Stream):
             data = zlib.compress(obj.data, 9) if obj.compress else obj.data
             entries = dict(obj.entries)
             if obj.compress:
                 entries['Filter'] = Name('FlateDecode') if 'Filter' not in entries else [Name('FlateDecode'), entries['Filter']]
-            if enc:
+            if enc and (not only_files or isinstance(obj, EmbeddedFileStream)):
                 data = enc(data)
             entries['Length'] = len(data)
-            return serialize(entries, enc) + b'\nstream\n' + data + b'\nendstream'
-        return serialize(obj, enc)
+            return serialize(entries, None if only_files else enc) + b'\nstream\n' + data + b'\nendstream'
+        return serialize(obj, None if only_files else enc)
 
     def write(self, trailer, xref='table', object_stream=(), header=None):
         """The file; xref is 'table' or 'stream'; the objects in object_stream are written into an object stream."""
@@ -249,12 +251,14 @@ class Encryption:
     extension to PDF 1.7) and R6 (AES-256), written as ISO 32000-2, 7.6.4 describes it; the IVs are made from the object
     numbers, so that the files are the same on every run. length is the key length in bytes of R3 and R4 (RC4), cfm
     the method of the crypt filter of R4 (AESV2 or V2); length_entry False leaves out /Length of R3, whose default is
-    40 bits."""
+    40 bits; embedded_files_only encrypts only embedded files (R4 to R6): /StmF and /StrF /Identity, /EFF /StdCF, which
+    asks for the password when an embedded file is opened (/AuthEvent /EFOpen)."""
 
     def __init__(self, revision, user, owner, file_id, permissions=-3904, length=16, cfm='AESV2', encrypt_metadata=True,
-                 length_entry=True):
+                 length_entry=True, embedded_files_only=False):
         self.revision, self.p, self.id = revision, permissions, file_id
         self.cfm, self.encrypt_metadata, self.length_entry = cfm, encrypt_metadata, length_entry
+        self.embedded_files_only = embedded_files_only
         self.counter = 0
         if revision >= 5:
             # revision 5: one SHA-256 of password, salt and /U; revision 6: Algorithm 2.B
@@ -311,15 +315,16 @@ class Encryption:
         # /EncryptMetadata has a meaning from V 4 on; /Length only for V 2 and 3, for V 4 the crypt filter has it (in
         # bytes for the standard security handler)
         metadata = {} if self.encrypt_metadata else {'EncryptMetadata': False}
+        event = Name('EFOpen' if self.embedded_files_only else 'DocOpen')
+        filters = ({'StmF': Name('Identity'), 'StrF': Name('Identity'), 'EFF': Name('StdCF')} if self.embedded_files_only
+                   else {'StmF': Name('StdCF'), 'StrF': Name('StdCF')})
         if self.revision >= 5:
             return {'Filter': Name('Standard'), 'V': 5, 'R': self.revision, 'P': self.p, 'O': self.o, 'U': self.u,
                     'OE': self.oe, 'UE': self.ue, 'Perms': self.perms,
-                    'CF': {'StdCF': {'CFM': Name('AESV3'), 'AuthEvent': Name('DocOpen'), 'Length': 32}},
-                    'StmF': Name('StdCF'), 'StrF': Name('StdCF'), **metadata}
+                    'CF': {'StdCF': {'CFM': Name('AESV3'), 'AuthEvent': event, 'Length': 32}}, **filters, **metadata}
         if self.revision == 4:
             return {'Filter': Name('Standard'), 'V': 4, 'R': 4, 'P': self.p, 'O': self.o, 'U': self.u,
-                    'CF': {'StdCF': {'CFM': Name(self.cfm), 'AuthEvent': Name('DocOpen'), 'Length': len(self.key)}},
-                    'StmF': Name('StdCF'), 'StrF': Name('StdCF'), **metadata}
+                    'CF': {'StdCF': {'CFM': Name(self.cfm), 'AuthEvent': event, 'Length': len(self.key)}}, **filters, **metadata}
         length = {'Length': 8 * len(self.key)} if self.length_entry else {}
         return {'Filter': Name('Standard'), 'V': 1 if self.revision == 2 else 2, 'R': self.revision,
                 **length, 'P': self.p, 'O': self.o, 'U': self.u}
@@ -942,6 +947,24 @@ def cleartext_metadata(pdf, catalog, page):
     return {'metadataText': 'Cleartext metadata'}
 
 
+class EmbeddedFileStream(Stream):
+    """The data of an embedded file, which /EFF encrypts."""
+
+
+def attachments(pdf, catalog, page):
+    """Two embedded files in the EmbeddedFiles name tree, one with /Type /EmbeddedFile and one without (it is
+    optional)."""
+    files, facts = [], []
+    for name_, text, typed in (('typed.txt', 'Attachment with a type', True), ('untyped.txt', 'Attachment without a type', False)):
+        data = text.encode('ascii')
+        entries = {'Type': Name('EmbeddedFile')} if typed else {}
+        stream = pdf.add(EmbeddedFileStream(dict(entries, Subtype=Name('text/plain'), Params={'Size': len(data)}), data))
+        files += [name_, pdf.add({'Type': Name('Filespec'), 'F': name_, 'UF': name_, 'EF': {'F': stream}})]
+        facts.append({'name': name_, 'text': text})
+    pdf.objects[catalog.number]['Names'] = {'EmbeddedFiles': {'Names': files}}
+    return {'attachments': facts}
+
+
 def named_destination(pdf, catalog, page):
     """An outline item to a destination named in the name tree: a string in an array."""
     outlines, item = pdf.add(), pdf.add()
@@ -1007,6 +1030,18 @@ def rc4_40_crypt_filter():
     # by pdftotext only
     facts['pages'] = page_facts('RC4 40 crypt filter', grid=False)
     facts['notOpenedBy'] = {'Ghostscript': 'opens RC4 crypt filters with 128-bit keys only'}
+    return data, facts
+
+
+@case('encryption', 'aes-128-embedded-files-only', 'AES-128 for the embedded files only (/EFF, revision 4): the pages '
+      'and strings are not encrypted (/StmF and /StrF /Identity), the file opens without a password, and its two '
+      'embedded files, one without /Type, need the password (/AuthEvent /EFOpen).', ['encryption', 'aes', 'attachment'])
+def aes_128_embedded_files_only():
+    data, facts = encrypted(4, 'user', 'owner', 'AES 128 attachments', extend=attachments, embedded_files_only=True)
+    facts['password'] = None
+    facts['embeddedFilesPassword'] = 'user'
+    # xpdf 4.00 reports "Incorrect password", also with the password
+    facts['notOpenedBy'] = {'pdftotext': 'does not open documents whose embedded files only are encrypted'}
     return data, facts
 
 
@@ -1259,8 +1294,10 @@ def main():
             open(path, 'wb').write(data)
         password = facts.get('password')
 
-        # a file that Ghostscript cannot open has no grids, and only pdftotext confirms its text
+        # a file that Ghostscript cannot open has no grids, and only pdftotext confirms its text; one that pdftotext
+        # cannot open has its text confirmed by Ghostscript only
         gs_opens = 'Ghostscript' not in facts.get('notOpenedBy', {})
+        xpdf_opens = 'pdftotext' not in facts.get('notOpenedBy', {})
 
         def references(file, page_facts_, label, password_=password, owner=False):
             """Renders and reads the pages of a file with the tools; reports where they read other text."""
@@ -1269,7 +1306,7 @@ def main():
                     gs_texts, grids_, messages_ = ghostscript_pages(args.gs, file, password_, tmp)
             else:
                 gs_texts, grids_, messages_ = None, [None] * len(page_facts_), ''
-            xpdf_texts = pdftotext_pages(args.pdftotext, file, password_, len(page_facts_), owner)
+            xpdf_texts = pdftotext_pages(args.pdftotext, file, password_, len(page_facts_), owner) if xpdf_opens else None
             if len(grids_) != len(page_facts_):
                 problems.append('%s: Ghostscript shows %d pages, %d expected (%s)' % (label, len(grids_), len(page_facts_), messages_.strip()))
                 return None, messages_

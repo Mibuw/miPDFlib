@@ -4,7 +4,7 @@ PDF files sorted by the feature they exercise, each with a JSON file of what is 
 [CorpusTests.cs](CorpusTests.cs) opens every file and compares miPDFlib's results with the expectations:
 
 - the pages, with their boxes, rotations and text;
-- the title, the XMP metadata, outlines, links and form fields;
+- the title, the XMP metadata, outlines, links, form fields and attachments;
 - the earlier versions of incremental updates;
 - the rendered pages;
 - a damaged file must report a warning, a clean one must not;
@@ -13,13 +13,13 @@ PDF files sorted by the feature they exercise, each with a JSON file of what is 
 The files are written byte by byte by [corpus.py](corpus.py), without miPDFlib. The expected results do not come
 from miPDFlib either:
 
-- **Facts:** pages, boxes, rotations, text, metadata, outlines, links, fields, passwords and earlier versions are
-  what corpus.py put into the file.
+- **Facts:** pages, boxes, rotations, text, metadata, outlines, links, fields, attachments, passwords and earlier
+  versions are what corpus.py put into the file.
 - **Text:** the text of each page is also read with Ghostscript (`txtwrite`) and pdftotext (`-raw`). Both must read
   the text corpus.py wrote, or the case names the tool that cannot and why (`unconfirmedBy`). For example, Ghostscript
   ignores `/ActualText`, and pdftotext reads past a wrong stream length. Encrypted files are read with the user
-  password and with the owner password. A file that Ghostscript cannot open names it in `notOpenedBy`; its text is
-  confirmed by pdftotext alone, and it has no grid.
+  password and with the owner password. A file that a tool cannot open names it in `notOpenedBy`: without
+  Ghostscript, its text is confirmed by pdftotext alone, and it has no grid; without pdftotext, by Ghostscript alone.
 - **Rendering:** a page whose look does not depend on installed fonts has a grid of 8 x 8 cells. Each cell holds the
   mean gray (0.3 R + 0.59 G + 0.11 B) of the page as Ghostscript renders it at 288 dpi, over the cells of the page at
   36 dpi. miPDFlib renders at 36 dpi, and each cell must be within 12 of Ghostscript's (at most 10 with Ghostscript
@@ -36,7 +36,7 @@ commit that makes it. `references` in each file names the tool versions.
 | `text` | standard fonts and their encodings, `/Differences`, ToUnicode CMaps, `/ActualText`, Type 3 fonts |
 | `graphics` | paths, colors, clipping, shadings, transparency, patterns, form XObjects |
 | `images` | Flate images with predictors, low bit depths, palettes, stencil masks and soft masks; JPEG images |
-| `encryption` | the standard security handler: RC4 40 and 128 bits, AES-128, AES-256 (revisions 5 and 6), crypt filters (RC4 with 40 and 128 bits, AES-128), unencrypted metadata, object numbers and generations of more than one byte |
+| `encryption` | the standard security handler: RC4 40 and 128 bits, AES-128, AES-256 (revisions 5 and 6), crypt filters (RC4 with 40 and 128 bits, AES-128), unencrypted metadata, embedded files encrypted alone (`/EFF`), object numbers and generations of more than one byte |
 | `navigation` | outlines, named destinations, links, AcroForm fields |
 | `producers` | files written by other programs (Ghostscript's `pdfwrite`) from programs of corpus.py |
 
@@ -46,9 +46,9 @@ Every bug found in reading, text extraction or rendering gets a case here, unles
 file. The case is added with its fix.
 
 1. Write a function in corpus.py with the `@case(category, name, description, features)` decorator. It returns the
-   bytes of the file and its facts: `pages` (see `page_facts`), and if needed `password`, `ownerPassword`, `title`,
-   `metadataText`, `outlines`, `links`, `fields`, `versions`, `damaged`, `unconfirmedBy`, `notOpenedBy` and
-   `referenceNote`.
+   bytes of the file and its facts: `pages` (see `page_facts`), and if needed `password`, `ownerPassword`,
+   `embeddedFilesPassword`, `title`, `metadataText`, `outlines`, `links`, `fields`, `attachments`, `versions`,
+   `damaged`, `unconfirmedBy`, `notOpenedBy` and `referenceNote`.
 2. Run the generator. Without case names it runs every case:
 
    ```

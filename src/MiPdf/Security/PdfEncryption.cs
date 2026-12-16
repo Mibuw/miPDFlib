@@ -71,6 +71,16 @@ public sealed class PdfEncryptionOptions
     public bool EncryptMetadata { get; set; } = true;
 
     /// <summary>
+    /// Encrypts only the embedded files (attachments), not the pages and the rest of the document (default false): the
+    /// document opens without a password, and its embedded files need the user or the owner password, or one of the
+    /// certificates of <see cref="Recipients"/> (crypt filter /EFF with /AuthEvent /EFOpen, PDF 1.6). Viewers ask for
+    /// the password when an attachment is opened. Requires a <see cref="UserPassword"/> (or recipients): without one,
+    /// the embedded files would open without a password as well. <see cref="Permissions"/> are written as given, but
+    /// they are not protected, since the content is not encrypted.
+    /// </summary>
+    public bool EncryptEmbeddedFilesOnly { get; set; }
+
+    /// <summary>
     /// Certificates of the recipients for certificate encryption (public-key security handler, /Adobe.PubSec): only
     /// holders of a matching private key can open the document (<see cref="PdfOpenOptions.Certificate"/>). The
     /// passwords are then not used; <see cref="Permissions"/> apply to all recipients. RSA certificates are supported.

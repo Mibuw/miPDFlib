@@ -1,0 +1,88 @@
+name: Mutation testing
+
+# Stryker.NET (pinned in dotnet-tools.json) changes the code that tests/MiPdf.Tests/stryker-config.json lists one
+# change at a time and runs the unit tests on each change: a change that no test detects shows code that the tests do
+# not check. A run of all files takes hours on one runner, so they run in three jobs at once: reading files (IO),
+# stream filters and the rest (encryption). Every week and on demand; the scores are in the job summaries, the HTML
+# reports in the artifacts. It only reports - no score fails the run.
+on:
+  schedule:
+    - cron: '43 4 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [reading, filters, others]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet tool restore
+      - name: Files of the group
+        working-directory: tests/MiPdf.Tests
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          python3 -I - "$GROUP" <<'EOF'
+          import json, sys
+          group = sys.argv[1]
+          with open("stryker-config.json", encoding="utf-8") as f:
+              config = json.load(f)
+          def chosen(pattern):
+              if group == "reading":
+                  return "/IO/" in pattern
+              if group == "filters":
+                  return "/Filters/" in pattern
+              return "/IO/" not in pattern and "/Filters/" not in pattern
+          files = [p for p in config["stryker-config"]["mutate"] if chosen(p)]
+          if not files:
+              sys.exit(f"No files in the group {group}.")
+          config["stryker-config"]["mutate"] = files
+          with open("stryker-group.json", "w", encoding="utf-8") as f:
+              json.dump(config, f, indent=2)
+          print("\n".join(files))
+          EOF
+      - name: Stryker
+        working-directory: tests/MiPdf.Tests
+        env:
+          # the tests run many times at once on the runner, so their time limits are scaled
+          MIPDF_TEST_TIME_SCALE: '10'
+        run: |
+          set -o pipefail
+          dotnet stryker --config-file stryker-group.json --concurrency 4 --output "$RUNNER_TEMP/stryker" \
+            | tee "$RUNNER_TEMP/stryker.log"
+      - name: Summary
+        if: always()
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          {
+            echo "### Mutation testing: $GROUP"
+            echo
+            python3 -I -c 'import json, sys; print("\n".join("- `%s`" % p for p in json.load(open(sys.argv[1], encoding="utf-8"))["stryker-config"]["mutate"]))' \
+              tests/MiPdf.Tests/stryker-group.json || true
+            echo
+            sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/stryker.log" 2>/dev/null \
+              | grep -E '^(Killed|Survived|Timeout|No coverage):|final mutation score' | sed -E 's/^\[[^]]*\] //; s/$/  /' \
+              || echo "No result: see the log of the job."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutation-report-${{ matrix.group }}
+          path: ${{ runner.temp }}/stryker/reports
+          retention-days: 30
+          if-no-files-found: ignore

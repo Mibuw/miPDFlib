@@ -26,6 +26,7 @@ MergeAndStamp(Out("01-invoice.pdf"), Out("02-merged-stamped.pdf"));
 FormFillAndFlatten(Out("03-form.pdf"), Out("03-form-flattened.pdf"));
 ExtractText(Out("01-invoice.pdf"));
 Encrypt(Out("01-invoice.pdf"), Out("05-encrypted.pdf"));
+EncryptAttachmentsOnly(Out("01-invoice.pdf"), Out("05-attachments-encrypted.pdf"));
 Sign(Out("01-invoice.pdf"), Out("06-signed.pdf"));
 Accessible(Out("07-accessible.pdf"));
 ZugferdInvoice(Out("08-zugferd-invoice.pdf"));
@@ -141,6 +142,19 @@ static void Encrypt(string source, string path)
         Permissions = PdfPermissions.Print | PdfPermissions.CopyContents,
     });
     doc.Save(path);
+}
+
+// 5b. Encrypt only the attachments: the invoice opens without a password, its attachment needs one
+static void EncryptAttachmentsOnly(string source, string path)
+{
+    using (var doc = PdfDocument.Open(source))
+    {
+        doc.AddAttachment("terms.txt", System.Text.Encoding.UTF8.GetBytes("Payment within 30 days."), "text/plain");
+        doc.Encrypt(new PdfEncryptionOptions { UserPassword = "user", OwnerPassword = "owner", EncryptEmbeddedFilesOnly = true });
+        doc.Save(path);
+    }
+    using var opened = PdfDocument.Open(path);
+    Console.WriteLine($"Attachments encrypted: page text readable, attachment needs the password: {opened.EmbeddedFilesNeedPassword}");
 }
 
 // 6. Sign with a (self-signed demo) certificate, visible signature

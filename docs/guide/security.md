@@ -13,8 +13,10 @@ password open without a password; their permissions are then reported via `Permi
 (`IsOwnerAccess == false`). Applications should respect them.
 
 Supported for reading: standard security handler revisions 2–6 (RC4 40/128 bit, AES-128, AES-256 incl.
-the Acrobat 9 variant R5), crypt filters (`/StmF`, `/StrF`, `/Identity`), unencrypted metadata, and documents
-encrypted for certificates (see [below](#certificate-encryption)).
+the Acrobat 9 variant R5), crypt filters (`/StmF`, `/StrF`, `/EFF` for embedded files, `/Identity`, and the crypt
+filter a stream names with a `/Crypt` filter of its own), unencrypted metadata, documents whose embedded files only
+are encrypted (see [below](#encrypting-only-attachments)), and documents encrypted for certificates (see
+[below](#certificate-encryption)).
 
 ## Encrypting
 
@@ -29,7 +31,7 @@ doc.Encrypt(new PdfEncryptionOptions
 doc.Save("protected.pdf");
 ```
 
-AES-256 raises the document version to 2.0, AES-128 to 1.6.
+AES-256 raises the document version to 2.0, AES-128 to 1.6, RC4 to 1.4 (1.5 with unencrypted metadata).
 
 | Permission | Meaning |
 |---|---|
@@ -40,6 +42,39 @@ AES-256 raises the document version to 2.0, AES-128 to 1.6.
 | `FillForms` | fill form fields |
 | `ExtractForAccessibility` | text extraction for accessibility |
 | `AssembleDocument` | insert, rotate, delete pages, bookmarks |
+
+## Encrypting only attachments
+
+With `EncryptEmbeddedFilesOnly`, only the embedded files are encrypted (crypt filter `/EFF` with `/AuthEvent
+/EFOpen`; in Acrobat the option "Encrypt only file attachments"): the document opens without a password, and viewers
+ask for the password when an attachment is opened.
+
+```csharp
+doc.AddAttachment("contract.docx", File.ReadAllBytes("contract.docx"));
+doc.Encrypt(new PdfEncryptionOptions
+{
+    UserPassword = "open-attachments",   // required: without it the attachments would open without a password too
+    OwnerPassword = "full-access",
+    EncryptEmbeddedFilesOnly = true,
+});
+doc.Save("attachments-protected.pdf");   // PDF 1.6 (2.0 with AES-256)
+
+using var opened = PdfDocument.Open("attachments-protected.pdf");   // no password
+Console.WriteLine(opened.GetPage(1).ExtractText());                 // the content is not encrypted
+Console.WriteLine(opened.EmbeddedFilesNeedPassword);                 // True
+opened.Attachments[0].GetData();                                     // throws PdfPasswordException
+```
+
+- A document opened without the password reads and changes like an unencrypted one, except for the data of its
+  embedded files: `PdfAttachment.GetData` throws `PdfPasswordException`, and so does a complete save. An incremental
+  save works as long as the embedded files are not changed or added. Open the document with the user or the owner
+  password to read the attachments.
+- It works with certificates too (`Recipients`): the document opens without a certificate. Its permissions are
+  encrypted for the recipients, so `Permissions` is `None` until it is opened with one.
+- Embedded files are recognized by `/Type /EmbeddedFile`, which is optional: those of the EmbeddedFiles name tree are
+  taken as embedded files without it too, and saving such a document gives the embedded files of all file
+  specifications the type.
+- The content is not protected, and neither are the `Permissions`.
 
 ## Certificate encryption
 

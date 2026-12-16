@@ -9,6 +9,9 @@ internal interface IObjectEncryptor
     byte[] EncryptString(byte[] data, int objectNumber, int generation);
 
     byte[] EncryptStream(byte[] data, int objectNumber, int generation, PdfStream stream);
+
+    /// <summary>True if embedded files (/Type /EmbeddedFile) are encrypted in another way than the other streams (/EFF).</summary>
+    bool EncryptsEmbeddedFilesApart { get; }
 }
 
 /// <summary>A byte output with position tracking.</summary>

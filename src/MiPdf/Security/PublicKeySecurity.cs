@@ -23,25 +23,31 @@ internal static class PublicKeySecurity
 
     public static StandardSecurityHandler Open(PdfDictionary encrypt, X509Certificate2? certificate)
     {
-        if (certificate == null || !certificate.HasPrivateKey)
-            throw new PdfPasswordException("The document is encrypted for certificates: open it with a certificate and its private key (PdfOpenOptions.Certificate).");
         int v = encrypt.GetInt(PdfName.V);
+        var filters = v >= 4 ? CryptFilters.Read(encrypt) : CryptFilters.All(Cipher.Rc4);
+        if (certificate == null || !certificate.HasPrivateKey)
+        {
+            // only embedded files encrypted (/AuthEvent /EFOpen): the document opens without a certificate; the
+            // permissions are in the /Recipients entries, which only a certificate decrypts
+            if (certificate == null && v >= 4 && StandardSecurityHandler.OnlyEmbeddedFilesNeedKey(encrypt, filters))
+                return new StandardSecurityHandler(null, filters, encryptMetadata: true, v, permissions: 0, ownerAccess: false);
+            throw new PdfPasswordException("The document is encrypted for certificates: open it with a certificate and its private key (PdfOpenOptions.Certificate).");
+        }
         PdfObject? recipients;
         bool encryptMetadata = true;
-        Cipher streamCipher, stringCipher;
+        Cipher keyCipher;
         int length;
         if (v >= 4)
         {
-            string filter = encrypt.GetName(PdfName.StmF)?.Value ?? "Identity";
+            // the crypt filter with the recipients: of the streams, else of the strings, else of embedded files
+            (string filter, keyCipher) = StandardSecurityHandler.KeyFilter(encrypt, filters);
             var cryptFilter = encrypt.GetDictionary(PdfName.CF)?.GetDictionary(PdfName.Get(filter))
                 ?? throw new PdfException($"Encryption dictionary without crypt filter '{filter}'.");
             recipients = cryptFilter.Get(Recipients);
             encryptMetadata = cryptFilter.GetBool(PdfName.EncryptMetadata, true);
-            streamCipher = StandardSecurityHandler.CipherFromFilter(encrypt, filter);
-            stringCipher = StandardSecurityHandler.CipherFromFilter(encrypt, encrypt.GetName(PdfName.StrF)?.Value ?? "Identity");
             int bits = cryptFilter.GetInt(PdfName.Length, 128);
             // /Length of crypt filters is given in bits or (by some writers) in bytes
-            length = streamCipher switch
+            length = keyCipher switch
             {
                 Cipher.Aes256 => 32,
                 Cipher.Aes128 => 16,
@@ -51,7 +57,7 @@ internal static class PublicKeySecurity
         else
         {
             recipients = encrypt.Get(Recipients);
-            streamCipher = stringCipher = Cipher.Rc4;
+            keyCipher = Cipher.Rc4;
             length = Math.Clamp(encrypt.GetInt(PdfName.Length, 40) / 8, 5, 16);
         }
 
@@ -69,9 +75,9 @@ internal static class PublicKeySecurity
             throw new PdfPasswordException("The document is not encrypted for this certificate.");
 
         int permissions = BinaryPrimitives.ReadInt32BigEndian(content.AsSpan(20, 4));
-        var key = DeriveKey(content.AsSpan(0, 20), entries, encryptMetadata, streamCipher == Cipher.Aes256, length);
+        var key = DeriveKey(content.AsSpan(0, 20), entries, encryptMetadata, keyCipher == Cipher.Aes256, length);
         bool ownerAccess = ((PdfPermissions)permissions & PdfPermissions.All) == PdfPermissions.All;
-        return new StandardSecurityHandler(key, streamCipher, stringCipher, encryptMetadata, v, permissions, ownerAccess);
+        return new StandardSecurityHandler(key, filters, encryptMetadata, v, permissions, ownerAccess);
     }
 
     /// <summary>
@@ -82,7 +88,7 @@ internal static class PublicKeySecurity
     {
         PdfObject? recipients = encrypt.Get(Recipients);
         if (encrypt.GetInt(PdfName.V) >= 4
-            && encrypt.GetDictionary(PdfName.CF)?.GetDictionary(PdfName.Get(encrypt.GetName(PdfName.StmF)?.Value ?? "Identity")) is { } filter)
+            && encrypt.GetDictionary(PdfName.CF)?.GetDictionary(PdfName.Get(StandardSecurityHandler.KeyFilter(encrypt, CryptFilters.Read(encrypt)).Name)) is { } filter)
             recipients = filter.Get(Recipients) ?? recipients;
         var kinds = new List<string>();
         foreach (var entry in (recipients?.Resolve() as PdfArray ?? (recipients != null ? new PdfArray(recipients) : new PdfArray()))
@@ -179,7 +185,7 @@ internal static class PublicKeySecurity
 
         var cryptFilter = new PdfDictionary();
         cryptFilter[PdfName.CFM] = PdfName.Get(cfm);
-        cryptFilter[PdfName.Get("AuthEvent")] = PdfName.Get("DocOpen");
+        cryptFilter[PdfName.Get("AuthEvent")] = PdfName.Get(options.EncryptEmbeddedFilesOnly ? "EFOpen" : "DocOpen");
         cryptFilter.Set(PdfName.Length, length * 8);
         cryptFilter[Recipients] = new PdfArray(new PdfString(entry, hex: true));
         if (!options.EncryptMetadata) cryptFilter.Set(PdfName.EncryptMetadata, false);
@@ -189,9 +195,12 @@ internal static class PublicKeySecurity
         dict.Set(PdfName.V, v);
         dict.Set(PdfName.Length, length * 8);
         dict[PdfName.CF] = new PdfDictionary { [DefaultCryptFilter] = cryptFilter };
-        dict[PdfName.StmF] = DefaultCryptFilter;
-        dict[PdfName.StrF] = DefaultCryptFilter;
+        // only embedded files encrypted: streams and strings are not (/Identity), embedded files with the crypt filter
+        var objects = options.EncryptEmbeddedFilesOnly ? PdfName.Identity : DefaultCryptFilter;
+        dict[PdfName.StmF] = objects;
+        dict[PdfName.StrF] = objects;
+        if (options.EncryptEmbeddedFilesOnly) dict[StandardSecurityHandler.Eff] = DefaultCryptFilter;
         if (!options.EncryptMetadata) dict.Set(PdfName.EncryptMetadata, false);
-        return (new StandardSecurityHandler(key, cipher, cipher, options.EncryptMetadata, v, p, ownerAccess: true), dict);
+        return (new StandardSecurityHandler(key, CryptFilters.Read(dict), options.EncryptMetadata, v, p, ownerAccess: true), dict);
     }
 }

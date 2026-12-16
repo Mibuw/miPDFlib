@@ -4,6 +4,23 @@
 
 ### Added
 
+- **Encryption, embedded files (`/EFF`):** Embedded files encrypted with a crypt filter of their own are read and
+  written with it. Before, `/EFF` was ignored: such embedded files were decrypted as the other streams, and the data
+  of the attachments came out wrong.
+  - Documents whose embedded files only are encrypted (`/StmF` and `/StrF /Identity`, the crypt filter of `/EFF` with
+    `/AuthEvent /EFOpen`; in Acrobat "Encrypt only file attachments") open without a password, as the standard
+    describes. Before, they could not be opened without the password at all.
+  - `PdfDocument.EmbeddedFilesNeedPassword` tells that such a document was opened without its password. Its pages and
+    the rest of it are read and changed as usual. `PdfAttachment.GetData` throws a `PdfPasswordException`, and so
+    does a complete save; an incremental save works while the embedded files are left as they are.
+  - New option `PdfEncryptionOptions.EncryptEmbeddedFilesOnly` writes such documents, with passwords or for
+    certificates (PDF 1.6, with AES-256 2.0).
+  - Embedded files are recognized by `/Type /EmbeddedFile`, which is optional: the embedded files of the
+    EmbeddedFiles name tree count without it, and saving gives the embedded files of all file specifications the
+    type.
+  - A stream with a `/Crypt` filter of its own is encrypted with the crypt filter it names. Before, every name other
+    than `/Identity` meant the crypt filter of the streams.
+  - The regression corpus has a file whose two embedded files only are encrypted, one of them without `/Type`.
 - **PostScript, diagnostics of fonts:** `PostScriptConverter` reports the font problems of a program in
   `PdfDocument.Diagnostics`: a font the program uses but does not define, with the standard font that replaces it
   (`FontSubstituted`, Information, on the page that first uses it); `charpath` with such a font, which has no
@@ -104,7 +121,7 @@
   - What is drawn after a graphics state is restored is not changed by random drawing within it, and rendering
     gives the same pixels after saving.
   - Real numbers of any number of digits are read as the nearest `double`.
-- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 35 synthetic PDF files,
+- New regression corpus ([tests/MiPdf.Tests/Corpus](tests/MiPdf.Tests/Corpus/README.md)): 36 synthetic PDF files,
   sorted by feature (file structure and damaged files, text, graphics, images, encryption, navigation and forms, files
   of other producers).
   - A Python script writes the files without miPDFlib, each with a JSON file of its expected results: what the script
@@ -112,11 +129,16 @@
     password), and grids of the mean gray of the pages as Ghostscript renders them.
   - The tests open, read, render and save every file.
   - Every bug found in reading, text extraction or rendering gets a file in it.
-- Mutation testing with Stryker.NET 5.2.0, run locally (CONTRIBUTING.md says how): it changes the code that reads
-  files (lexer, parser, cross-reference tables, object store, repair), the stream filters and the standard security
-  handler one change at a time and runs the tests on each change. The tests detected 76.3 % of these mutants
-  before and 92.5 % now; those left change error messages, or cases that cannot occur or give the same result.
-  The new tests for what they did not detect found the last five bugs under Fixed:
+- Mutation testing with Stryker.NET 5.2.0 (pinned in `dotnet-tools.json`), every week in the new workflow
+  `mutation.yml`, which keeps the HTML reports and fails on no score, and locally (CONTRIBUTING.md says how): it
+  changes the code that reads files (lexer, parser, cross-reference tables, object store, repair), the stream
+  filters and the standard security handler one change at a time and runs the tests on each change. The tests
+  detected 76.3 % of these mutants before and 92.5 % now; those left change error messages, or cases that cannot
+  occur or give the same result.
+  Of the mutants of the encryption code with certificate encryption and the encryption settings of documents, they
+  detected 83.0 % before and 93.3 % now; besides those of that kind, the recipients with keys agreed by ECDH or
+  named by subject key identifier are left, which miPDFlib does not write. The new tests for what they did not
+  detect found the last five bugs under Fixed:
   - Lexer and parser: literal and hexadecimal strings, names, stray delimiters, and damaged objects, which are read
     as far as they go.
   - File structure: cross-reference tables with several subsections, without the `trailer` keyword or beginning at
@@ -129,7 +151,13 @@
   - Encryption: strings in arrays and dictionaries, streams with a `/Crypt` filter, the random owner password when
     none is given, AES-256 passwords of more than 127 bytes, test vectors of the password hash of revision 6
     (confirmed with pypdf), and the encryption dictionaries of the corpus files with entries changed (the key length
-    of crypt filters in bits, `/StmF` or `/StrF` `/Identity`, longer `/O` and `/U`).
+    of crypt filters in bits, `/StmF` or `/StrF` `/Identity` or missing, longer `/O` and `/U`, shorter `/OE` and
+    `/UE`, revision 2 with another `/Length`, other security handlers), crypt filters with `/CFM /None`, and AES data
+    without valid padding.
+  - Certificate encryption: the file key computed as the standard says, independently of miPDFlib (SHA-1 and
+    SHA-256, unencrypted metadata, key lengths in bits and bytes, the entry for the certificate among others), the
+    older form with `/Recipients` in the encryption dictionary (`adbe.pkcs7.s4`), the entries of the encryption
+    dictionary written, the PDF version, and the kinds of keys named in the quantum safety report.
   - Seven new corpus files: AES-256 of revision 5, AES-128 and RC4 crypt filters with unencrypted metadata, RC4 with
     40 bits in a crypt filter and in revision 3 without `/Length` and with object numbers and generations of more
     than one byte, and hybrid files whose hidden objects are free in the same section or in an update section.

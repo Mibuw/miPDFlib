@@ -94,6 +94,39 @@ public class EncryptionVariantTests
         }
     }
 
+    /// <summary>Revision 2 has keys of 40 bits (ISO 32000-2, 7.6.4.3.2), whatever /Length says.</summary>
+    [Fact]
+    public void Revision2HasKeysOf40Bits()
+    {
+        var pdf = Changed(Corpus("rc4-40"), "owner", encrypt => encrypt.Set(PdfName.Length, 128));
+        foreach (var password in new[] { "", "owner" })
+        {
+            using var doc = PdfDocument.Open(pdf, password);
+            Assert.Equal(password == "owner", doc.IsOwnerAccess);
+            Assert.Equal("RC4 40 bits", doc.GetPage(1).ExtractText());
+        }
+    }
+
+    /// <summary>/OE and /UE of AES-256 shorter than 32 bytes: the file key cannot be decrypted, and the message says why.</summary>
+    [Theory]
+    [InlineData("Owner-ß", "OE")]
+    [InlineData("Grüße€", "UE")]
+    public void ShortFileKeyEntriesAreReported(string password, string entry)
+    {
+        var pdf = Changed(Corpus("aes-256"), "Owner-ß", encrypt =>
+            encrypt[PdfName.Get(entry)] = new PdfString(encrypt.GetString(PdfName.Get(entry))!.Bytes[..16], true));
+        var error = Assert.ThrowsAny<PdfException>(() => PdfDocument.Open(pdf, password));
+        Assert.Contains($"/{entry} has 16 bytes instead of 32", error.Message);
+    }
+
+    /// <summary>Security handlers other than the standard one and that of certificates are not supported; the message names them.</summary>
+    [Fact]
+    public void OtherSecurityHandlersAreReported()
+    {
+        var pdf = Changed(Corpus("aes-128"), "owner", encrypt => encrypt[PdfName.Filter] = PdfName.Get("OtherSec"));
+        Assert.Contains("Unsupported security handler 'OtherSec'", Assert.ThrowsAny<PdfException>(() => PdfDocument.Open(pdf, "user")).Message);
+    }
+
     /// <summary>
     /// Algorithm 2.B (ISO 32000-2, 7.6.4.3.4) ends after round 64 as soon as the last byte of E is at most the round
     /// minus 32: vectors that end at round 64 exactly and at a last byte equal to the round minus 32 (35 in round 67),

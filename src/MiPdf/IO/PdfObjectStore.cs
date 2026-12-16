@@ -24,7 +24,8 @@ internal interface IObjectDecryptor
 {
     byte[] DecryptString(byte[] data, int objectNumber, int generation);
 
-    byte[] DecryptStream(byte[] data, int objectNumber, int generation, PdfStream stream);
+    /// <summary>The decrypted data; null if it needs a key the document was opened without (embedded files).</summary>
+    byte[]? DecryptStream(byte[] data, int objectNumber, int generation, PdfStream stream);
 }
 
 /// <summary>
@@ -46,7 +47,6 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     private readonly Dictionary<(int, int), PdfReference> _references = new();
     private readonly Dictionary<PdfObject, PdfReference> _objectToReference = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<int> _added = new();
-    private readonly HashSet<int> _deleted = new();
     private readonly HashSet<int> _loading = new();
     // objects with more elements than PdfLimits.MaxObjectElements, with the limit they exceeded: not parsed again
     private readonly Dictionary<int, long> _tooLarge = new();
@@ -156,7 +156,7 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     public PdfObject? GetObject(int number)
     {
         if (_objects.TryGetValue(number, out var obj)) return obj;
-        if (_deleted.Contains(number) || !_xref.TryGetValue(number, out var entry) || entry.Type == XrefEntryType.Free)
+        if (!_xref.TryGetValue(number, out var entry) || entry.Type == XrefEntryType.Free)
             return null;
         if (IsTooLarge(number)) return null;
         if (!_loading.Add(number)) return null; // circular /Length or object stream reference
@@ -224,7 +224,6 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
     {
         if (_objects.TryGetValue(number, out var old)) _objectToReference.Remove(old);
         _objects[number] = obj;
-        _deleted.Remove(number);
         if (!_generations.ContainsKey(number))
             _generations[number] = _xref.TryGetValue(number, out var e) && e.Type == XrefEntryType.InUse ? e.Generation : 0;
         if (!_xref.ContainsKey(number)) _added.Add(number);
@@ -232,34 +231,22 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         if (number >= _nextNumber) _nextNumber = number + 1;
     }
 
-    public void Delete(int number)
-    {
-        if (_objects.Remove(number, out var old)) _objectToReference.Remove(old);
-        _deleted.Add(number);
-        _added.Remove(number);
-    }
-
     public int GetGeneration(int number) =>
         _generations.TryGetValue(number, out var g) ? g :
         _xref.TryGetValue(number, out var e) && e.Type == XrefEntryType.InUse ? e.Generation : 0;
 
-    /// <summary>All object numbers that exist (in the file or in memory) and are not deleted.</summary>
+    /// <summary>All object numbers that exist (in the file or in memory).</summary>
     public IEnumerable<int> GetObjectNumbers()
     {
         var numbers = new SortedSet<int>(_objects.Keys);
         foreach (var (n, e) in _xref)
             if (e.Type != XrefEntryType.Free) numbers.Add(n);
-        numbers.ExceptWith(_deleted);
         return numbers;
     }
 
     public IReadOnlyCollection<int> LoadedObjectNumbers => _objects.Keys;
 
     public bool IsAdded(int number) => _added.Contains(number);
-
-    public IReadOnlyCollection<int> DeletedObjectNumbers => _deleted;
-
-    public bool ExistsInFile(int number) => _xref.TryGetValue(number, out var e) && e.Type != XrefEntryType.Free;
 
     /// <summary>The cross-reference entries of the objects in the original file; after a repair as the scan found them.</summary>
     public IEnumerable<(int Number, XrefEntry Entry)> FileEntries() =>
@@ -458,7 +445,10 @@ internal sealed partial class PdfObjectStore : IPdfObjectResolver, IDisposable
         {
             var stream = ReadStreamData((PdfDictionary)obj, parsed.Number, parsed.StreamStart, out end);
             if (decrypt && Decryptor != null && parsed.Number != EncryptObjectNumber && !stream.IsType(PdfName.XRef))
-                stream.SetRawBytes(Decryptor.DecryptStream(stream.RawBytes, parsed.Number, parsed.Generation, stream));
+            {
+                if (Decryptor.DecryptStream(stream.RawBytes, parsed.Number, parsed.Generation, stream) is { } plain) stream.SetRawBytes(plain);
+                else stream.KeepEncrypted();
+            }
             obj = stream;
         }
         if (decrypt && Decryptor != null && parsed.Number != EncryptObjectNumber)

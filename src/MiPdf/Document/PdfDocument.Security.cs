@@ -42,6 +42,16 @@ public sealed partial class PdfDocument
     /// <summary>The certificate the document was opened with (documents encrypted for certificates).</summary>
     internal X509Certificate2? OpenCertificate { get; private set; }
 
+    /// <summary>
+    /// True if only the embedded files of the document are encrypted, with a password or for certificates that it was
+    /// opened without (crypt filter /EFF with /AuthEvent /EFOpen, as written with
+    /// <see cref="PdfEncryptionOptions.EncryptEmbeddedFilesOnly"/>): its pages and the rest of its content can be read
+    /// and changed, but not the data of its embedded files. <see cref="PdfAttachment.GetData"/> then throws a
+    /// <see cref="PdfPasswordException"/>, and so does a complete save; an incremental save works as long as the embedded
+    /// files are not changed. Open the document with the password (or the certificate) to read them.
+    /// </summary>
+    public bool EmbeddedFilesNeedPassword => _security is { HasKey: false };
+
     /// <summary>True if the document is encrypted for the certificates of its recipients rather than with passwords.</summary>
     public bool IsCertificateEncrypted => Trailer.GetDictionary(PdfName.Encrypt) is { } encrypt && PublicKeySecurity.IsPublicKey(encrypt);
 
@@ -57,6 +67,20 @@ public sealed partial class PdfDocument
             ? PublicKeySecurity.Open(encrypt, certificate)
             : StandardSecurityHandler.Open(encrypt, Trailer.GetArray(PdfName.ID), password);
         Store.Decryptor = _security;
+        if (_security.EncryptsEmbeddedFilesApart) FindEmbeddedFiles(_security);
+    }
+
+    /// <summary>
+    /// Embedded files encrypted apart (/EFF) are told by /Type /EmbeddedFile, which is optional: the embedded file
+    /// streams of the EmbeddedFiles name tree are taken as such without it too. Only the references are read: the
+    /// streams are read later, with these numbers known.
+    /// </summary>
+    private void FindEmbeddedFiles(StandardSecurityHandler security)
+    {
+        foreach (var (_, value) in NameTree.Read(EmbeddedFilesTree()))
+            if (value.Resolve() is PdfDictionary spec && spec.GetDictionary(PdfName.Get("EF")) is { } ef)
+                foreach (var (_, stream) in ef)
+                    if (stream is PdfReference r) security.EmbeddedFileNumbers.Add(r.ObjectNumber);
     }
 
     /// <summary>
@@ -75,18 +99,20 @@ public sealed partial class PdfDocument
         }
         if (options.Recipients.Count > 0 && (options.UserPassword.Length > 0 || options.OwnerPassword.Length > 0))
             throw new ArgumentException("Use either passwords or recipient certificates, not both.", nameof(options));
+        if (options.EncryptEmbeddedFilesOnly && options.Recipients.Count == 0 && options.UserPassword.Length == 0)
+            throw new ArgumentException("EncryptEmbeddedFilesOnly requires a user password: without one, the embedded files open without a password.", nameof(options));
         var (handler, dict) = options.Recipients.Count > 0
             ? PublicKeySecurity.Create(options)
             : StandardSecurityHandler.Create(options, id.GetString(0)!.Bytes);
         Trailer[PdfName.Encrypt] = AddObject(dict);
         _security = handler;
         _encryptionChanged = true;
-        // the version that introduced the encryption: AES-256 2.0, AES-128 1.6, crypt filters (certificates, RC4 that
-        // leaves the metadata unencrypted) 1.5, RC4 with a 128-bit key 1.4
+        // the version that introduced the encryption: AES-256 2.0, AES-128 and /EFF 1.6, crypt filters (certificates,
+        // RC4 that leaves the metadata unencrypted) 1.5, RC4 with a 128-bit key 1.4
         string required = options.Algorithm switch
         {
             PdfEncryptionAlgorithm.Aes256 => "2.0",
-            PdfEncryptionAlgorithm.Aes128 => "1.6",
+            _ when options.Algorithm == PdfEncryptionAlgorithm.Aes128 || options.EncryptEmbeddedFilesOnly => "1.6",
             _ => options.Recipients.Count > 0 || !options.EncryptMetadata ? "1.5" : "1.4",
         };
         if (string.CompareOrdinal(Version, required) < 0) Version = required;

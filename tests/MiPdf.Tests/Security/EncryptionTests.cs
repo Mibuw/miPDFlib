@@ -136,7 +136,9 @@ public class EncryptionTests
         var doc = PdfDocument.Open(bytes);
         Assert.False(doc.IsOwnerAccess);
         Assert.Equal(PdfPermissions.Print | PdfPermissions.CopyContents, doc.Permissions);
-        Assert.Throws<PdfException>(() => doc.RemoveEncryption());
+        Assert.Contains("requires the owner password", Assert.Throws<PdfException>(() => doc.RemoveEncryption()).Message);
+        Assert.Contains("requires the owner password",
+            Assert.Throws<PdfException>(() => doc.Encrypt(new PdfEncryptionOptions { UserPassword = "new" })).Message);
     }
 
     [Fact]
@@ -144,9 +146,40 @@ public class EncryptionTests
     {
         var doc = PdfDocument.Open(CreateEncrypted(PdfEncryptionAlgorithm.Aes256), "owner");
         doc.RemoveEncryption();
+        // an incremental update cannot remove the encryption of the objects before it
+        Assert.Throws<PdfException>(() => doc.ToArray(new PdfSaveOptions { Incremental = true }));
         var bytes = doc.ToArray();
         Assert.Contains("Secret content", PdfDocument.Open(bytes).GetPage(1).ExtractText());
         Assert.False(PdfDocument.Open(bytes).IsEncrypted);
+    }
+
+    /// <summary>
+    /// AES data whose padding is not valid, here with its last block (all padding) cut off, is kept as it is
+    /// decrypted.
+    /// </summary>
+    [Fact]
+    public void AesDataWithoutValidPaddingIsKept()
+    {
+        using var doc = PdfDocument.Open(CreateEncrypted(PdfEncryptionAlgorithm.Aes128), "user");
+        var handler = StandardSecurityHandler.Open(doc.Trailer.GetDictionary(PdfName.Encrypt)!, doc.Trailer.GetArray(PdfName.ID), "user");
+        var plain = Encoding.ASCII.GetBytes("Exactly thirty-two bytes of text");
+        var encrypted = handler.EncryptString(plain, 9, 0);
+        Assert.Equal(16 + 48, encrypted.Length);
+        Assert.Equal(plain, handler.DecryptString(encrypted[..^16], 9, 0));
+    }
+
+    /// <summary>Removing the encryption of a document without one changes nothing: it is still saved incrementally.</summary>
+    [Fact]
+    public void RemovingNoEncryptionChangesNothing()
+    {
+        var created = PdfDocument.Create();
+        created.AddPage();
+        using var doc = PdfDocument.Open(created.ToArray());
+        Assert.Equal(PdfPermissions.All, doc.Permissions);
+        doc.RemoveEncryption();
+        doc.Info.Title = "Changed title";
+        Assert.Equal("Changed title", PdfDocument.Open(doc.ToArray(new PdfSaveOptions { Incremental = true })).Info.Title);
+        Assert.Throws<ArgumentNullException>(() => doc.Encrypt(null!));
     }
 
     [Theory]
@@ -169,7 +202,7 @@ public class EncryptionTests
     {
         var doc = PdfDocument.Open(CreateEncrypted(PdfEncryptionAlgorithm.Aes128), "owner");
         doc.Encrypt(new PdfEncryptionOptions { UserPassword = "new", Algorithm = PdfEncryptionAlgorithm.Aes256 });
-        Assert.Throws<PdfException>(() => doc.ToArray(new PdfSaveOptions { Incremental = true }));
+        Assert.Contains("saved completely", Assert.Throws<PdfException>(() => doc.ToArray(new PdfSaveOptions { Incremental = true })).Message);
         var bytes = doc.ToArray();
         Assert.Equal("Secret content", PdfDocument.Open(bytes, "new").GetPage(1).ExtractText());
         Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, "user"));

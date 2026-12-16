@@ -17,6 +17,11 @@ public sealed class PdfStream : PdfDictionary
     private ReadOnlyMemory<byte> _source;
     private FileRegion? _region;
 
+    // the data is encrypted with a key the document was opened without (embedded files, /EFF): it is not given out
+    private bool _encrypted;
+
+    internal const string EncryptedDataMessage = "The data is encrypted with the password of the embedded files, which the document was opened without: open the document with the password (or the certificate).";
+
     /// <summary>Creates an empty stream without data.</summary>
     public PdfStream() { }
 
@@ -40,11 +45,15 @@ public sealed class PdfStream : PdfDictionary
     /// <inheritdoc/>
     public override PdfObjectType ObjectType => PdfObjectType.Stream;
 
-    /// <summary>The encoded stream data.</summary>
+    /// <summary>
+    /// The encoded stream data. Throws a <see cref="PdfPasswordException"/> for an embedded file of a document opened
+    /// without the password that only its embedded files need (<see cref="PdfDocument.EmbeddedFilesNeedPassword"/>).
+    /// </summary>
     public byte[] RawBytes
     {
         get
         {
+            if (_encrypted) throw new PdfPasswordException(EncryptedDataMessage);
             if (_raw == null)
             {
                 _raw = _region?.Read() ?? _source.ToArray();
@@ -55,12 +64,16 @@ public sealed class PdfStream : PdfDictionary
         }
     }
 
+    /// <summary>Keeps the data, which is encrypted with a key the document was opened without, from being given out.</summary>
+    internal void KeepEncrypted() => _encrypted = true;
+
     /// <summary>The length of the encoded data.</summary>
     internal int RawLength => _raw?.Length ?? _region?.Length ?? _source.Length;
 
     /// <summary>Writes the encoded data; data still in the file is copied from there.</summary>
     internal void WriteRawTo(PdfOutput output)
     {
+        if (_encrypted) throw new PdfPasswordException(EncryptedDataMessage);
         if (_raw != null) output.Write(_raw);
         else if (_region is { } region) output.Write(region);
         else output.Write(_source.Span);
@@ -82,7 +95,8 @@ public sealed class PdfStream : PdfDictionary
 
     /// <summary>
     /// Returns the decoded data. Image-specific filters (DCT, JPX, JBIG2, CCITT) are not decoded;
-    /// data encoded with those is returned as-is after all preceding generic filters.
+    /// data encoded with those is returned as-is after all preceding generic filters. Throws a
+    /// <see cref="PdfPasswordException"/> as <see cref="RawBytes"/> does.
     /// </summary>
     public byte[] GetBytes() => StreamFilters.Decode(RawBytes, this, out _);
 
@@ -103,6 +117,7 @@ public sealed class PdfStream : PdfDictionary
         }
         _source = default;
         _region = null;
+        _encrypted = false;
         Set(PdfName.Length, _raw.Length);
     }
 
@@ -112,6 +127,7 @@ public sealed class PdfStream : PdfDictionary
         _raw = raw ?? throw new ArgumentNullException(nameof(raw));
         _source = default;
         _region = null;
+        _encrypted = false;
         Set(PdfName.Length, _raw.Length);
     }
 
@@ -129,6 +145,7 @@ public sealed class PdfStream : PdfDictionary
             _region = other._region;
             Set(PdfName.Length, other.RawLength);
         }
+        _encrypted = other._encrypted;
     }
 
     /// <summary>Returns the filter names in order of application.</summary>
@@ -142,6 +159,7 @@ public sealed class PdfStream : PdfDictionary
         copy._raw = _raw == null ? null : (byte[])_raw.Clone();
         copy._source = _source;
         copy._region = _region;
+        copy._encrypted = _encrypted;
         return copy;
     }
 }

@@ -102,6 +102,10 @@ internal sealed class PdfFileWriter
             IsUnencryptedObject = n => n == encryptNumber || n == xrefStreamNumber,
         };
 
+        // embedded files encrypted apart are told by /Type /EmbeddedFile, which is optional: the streams of file
+        // specifications get it
+        if (_encryptor is { EncryptsEmbeddedFilesApart: true }) MarkEmbeddedFiles(order);
+
         if (_options.CompressUncompressedStreams)
         {
             foreach (var obj in order)
@@ -203,6 +207,30 @@ internal sealed class PdfFileWriter
 
     private static bool IsMetadata(PdfStream s) => s.GetName(PdfName.Type) == PdfName.Metadata;
 
+    /// <summary>Gives the embedded file streams of file specifications (/EF) /Type /EmbeddedFile if they have no /Type.</summary>
+    private static void MarkEmbeddedFiles(List<PdfObject> objects)
+    {
+        var ef = PdfName.Get("EF");
+        var pending = new Stack<PdfObject>(objects);
+        while (pending.Count > 0)
+        {
+            switch (pending.Pop())
+            {
+                case PdfDictionary d:
+                    if (d.GetDictionary(ef) is { } files)
+                        foreach (var (_, file) in files)
+                            if (file.Resolve() is PdfStream s && !s.ContainsKey(PdfName.Type)) s[PdfName.Type] = Security.StandardSecurityHandler.EmbeddedFile;
+                    foreach (var (_, v) in d)
+                        if (v is PdfDictionary or PdfArray) pending.Push(v); // direct objects; indirect ones are in the list
+                    break;
+                case PdfArray a:
+                    foreach (var v in a)
+                        if (v is PdfDictionary or PdfArray) pending.Push(v);
+                    break;
+            }
+        }
+    }
+
     private void CopyTrailerEntries(PdfDictionary source, PdfDictionary target)
     {
         foreach (var key in TrailerKeys)
@@ -296,7 +324,7 @@ internal sealed class PdfFileWriter
         // instead, unchanged ones where the scan found them, and has no /Prev; the original bytes stay as they are.
         bool complete = _store.WasRepaired || _store.LastXrefOffset < 0;
         // without changes there is no update: the file stays as it is, byte for byte
-        bool empty = changed.Count == 0 && !complete && !_store.DeletedObjectNumbers.Any(_store.ExistsInFile);
+        bool empty = changed.Count == 0 && !complete;
 
         PdfOutput output;
         if (updateOnly) output = new PdfOutput(stream, IncrementalPrefixLength(_store));
@@ -312,7 +340,7 @@ internal sealed class PdfFileWriter
         int encryptNumber = _store.Trailer[PdfName.Encrypt] is PdfReference er ? er.ObjectNumber : -1;
         var written = complete ? new HashSet<int>(changed) : null;
         var unchanged = complete
-            ? _store.FileEntries().Where(e => !written!.Contains(e.Number) && !_store.DeletedObjectNumbers.Contains(e.Number)).ToList()
+            ? _store.FileEntries().Where(e => !written!.Contains(e.Number)).ToList()
             : new List<(int Number, XrefEntry Entry)>();
         // objects in object streams can only be listed in a cross-reference stream
         bool compressed = unchanged.Any(e => e.Entry.Type == XrefEntryType.Compressed);
@@ -333,7 +361,7 @@ internal sealed class PdfFileWriter
             IsUnencryptedObject = n => n == encryptNumber || n == xrefNumber,
         };
 
-        // per object number: type (0 free, 1 in use, 2 in an object stream) and the two fields of the entry
+        // per object number: type (1 in use, 2 in an object stream) and the two fields of the entry
         var offsets = new SortedDictionary<int, (int Type, long Field2, int Field3)>();
         foreach (int number in changed)
         {
@@ -343,8 +371,6 @@ internal sealed class PdfFileWriter
             offsets[number] = (1, output.Position, gen);
             serializer.WriteIndirect(output, number, gen, obj);
         }
-        foreach (int number in _store.DeletedObjectNumbers)
-            if (_store.ExistsInFile(number)) offsets[number] = (0, 0, Math.Min(_store.GetGeneration(number) + 1, 65535));
         foreach (var (number, entry) in unchanged)
             offsets[number] = entry.Type == XrefEntryType.Compressed ? (2, entry.StreamNumber, entry.StreamIndex) : (1, entry.Offset, entry.Generation);
 
@@ -376,8 +402,9 @@ internal sealed class PdfFileWriter
                 output.Write($"{all[i].Key} {j - i + 1}\r\n");
                 for (int k = i; k <= j; k++)
                 {
+                    // objects in object streams need a cross-reference stream: all entries here are in use
                     var e = all[k].Value;
-                    output.Write(e.Type == 0 ? $"0000000000 {e.Field3:D5} f\r\n" : $"{e.Field2:D10} {e.Field3:D5} n\r\n");
+                    output.Write($"{e.Field2:D10} {e.Field3:D5} n\r\n");
                 }
                 i = j + 1;
             }
@@ -436,7 +463,7 @@ internal sealed class PdfFileWriter
     }
 
     /// <summary>
-    /// True if an incremental save of the document has objects to write: new, changed or deleted ones. Loading an
+    /// True if an incremental save of the document has objects to write: new or changed ones. Loading an
     /// object is not a change. Unlike the save itself this registers nothing; new objects are looked at first, they
     /// need no comparison with the file.
     /// </summary>
@@ -444,7 +471,6 @@ internal sealed class PdfFileWriter
     {
         var loaded = store.LoadedObjectNumbers.ToList();
         if (loaded.Any(n => store.IsAdded(n) && store.GetObject(n) != null)) return true;
-        if (store.DeletedObjectNumbers.Any(store.ExistsInFile)) return true;
         var plain = ComparisonSerializer();
         return loaded.Any(n => store.GetObject(n) is { } current && IsChanged(store, plain, n, current));
     }
