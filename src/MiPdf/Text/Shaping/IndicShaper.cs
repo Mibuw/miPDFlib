@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Text.RegularExpressions;
 using MiPdf.Fonts.TrueType;
 
 namespace MiPdf.Text.Shaping;
@@ -308,10 +307,11 @@ internal sealed class IndicShaper
         _ => 'x',
     };
 
-    // the syllable grammar of HarfBuzz's Indic shaper (one letter per category, see Letter)
-    private static readonly Regex[] SyllablePatterns = BuildPatterns();
+    // the syllable grammar of HarfBuzz's Indic shaper (one letter per category, see Letter), read in linear time
+    private static readonly PatternAutomaton SyllableGrammar = new(SyllablePatterns());
 
-    private static Regex[] BuildPatterns()
+    /// <summary>The expressions of the syllable kinds, in the order of their numbers (ConsonantSyllable ...).</summary>
+    internal static string[] SyllablePatterns()
     {
         const string n = "(?:w?r)?(?:nn?)?";
         const string cn = "[cR]j?" + n;
@@ -322,7 +322,7 @@ internal sealed class IndicShaper
         const string finalHalantGroup = "(?:" + halantGroup + "|hw)";
         const string halantOrMatraGroup = "(?:" + finalHalantGroup + "|(?:" + matraGroup + ")*)";
         const string complexTail = "(?:" + halantGroup + cn + ")*k?" + halantOrMatraGroup + syllableTail;
-        string[] patterns =
+        return new[]
         {
             "[et]?" + cn + complexTail,                                     // consonant syllable
             reph + "?v" + n + "(?:j|" + complexTail + ")",                  // vowel syllable
@@ -330,7 +330,6 @@ internal sealed class IndicShaper
             "yn?" + syllableTail,                                           // symbol cluster
             reph + "?" + n + complexTail,                                   // broken cluster
         };
-        return patterns.Select(p => new Regex("^(?:" + p + ")$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)).ToArray();
     }
 
     /// <summary>Finds the syllables (longest match, the first pattern on ties) and merges their clusters.</summary>
@@ -342,15 +341,8 @@ internal sealed class IndicShaper
         {
             int limit = i;
             while (limit < letters.Length && letters[limit] != 'x' && limit - i < 48) limit++;
-            int length = 1, type = NonIndicCluster;
-            for (int l = limit - i; l >= 1 && type == NonIndicCluster; l--)
-                for (int p = 0; p < SyllablePatterns.Length; p++)
-                    if (SyllablePatterns[p].IsMatch(letters.AsSpan(i, l)))
-                    {
-                        length = l;
-                        type = p;
-                        break;
-                    }
+            var (length, type) = SyllableGrammar.LongestMatch(letters.AsSpan(i, limit - i));
+            if (length == 0) (length, type) = (1, NonIndicCluster);
             int syllable = (++serial << 4) | type;
             int cluster = int.MaxValue;
             for (int k = i; k < i + length; k++) cluster = Math.Min(cluster, buffer[k].Cluster);

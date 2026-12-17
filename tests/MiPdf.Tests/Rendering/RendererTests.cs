@@ -142,7 +142,7 @@ public class RendererTests
         Assert.Equal(0, Pixel(page, 15, 5).A);
         Assert.Equal(255, Pixel(page, 5, 15).A);
         var png = page.ToPng();
-        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, png[..4]);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, png.AsSpan()[..4].ToArray());
     }
 
     [Fact]

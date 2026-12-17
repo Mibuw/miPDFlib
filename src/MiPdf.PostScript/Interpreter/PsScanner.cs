@@ -341,7 +341,7 @@ internal sealed class PsScanner
             if (long.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long l)) return PsObject.Integer(l);
             // too large for an integer: a real
         }
-        double d2 = double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
+        double d2 = MiPdf.IO.RealNumbers.Parse(s, NumberStyles.Float);
         float f = (float)d2;
         if (float.IsInfinity(f)) throw new PsError("limitcheck");
         return PsObject.RealValue(f);

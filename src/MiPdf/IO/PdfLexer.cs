@@ -208,8 +208,7 @@ internal sealed class PdfLexer
         {
             double d;
             if (exact && fractionDigits < PowersOfTen.Length) d = digits / PowersOfTen[fractionDigits];
-            else if (!double.TryParse(Encoding.ASCII.GetString(_data, digitsStart, i - digitsStart), NumberStyles.AllowDecimalPoint,
-                    CultureInfo.InvariantCulture, out d))
+            else if (!RealNumbers.TryParse(Encoding.ASCII.GetString(_data, digitsStart, i - digitsStart), NumberStyles.AllowDecimalPoint, out d))
                 d = double.MaxValue;
             if (negative) d = -d;
             Kind = TokenKind.Real;

@@ -165,7 +165,7 @@ public class EncryptionTests
         var plain = Encoding.ASCII.GetBytes("Exactly thirty-two bytes of text");
         var encrypted = handler.EncryptString(plain, 9, 0);
         Assert.Equal(16 + 48, encrypted.Length);
-        Assert.Equal(plain, handler.DecryptString(encrypted[..^16], 9, 0));
+        Assert.Equal(plain, handler.DecryptString(encrypted.AsSpan()[..^16].ToArray(), 9, 0));
     }
 
     /// <summary>Removing the encryption of a document without one changes nothing: it is still saved incrementally.</summary>
@@ -270,7 +270,7 @@ public class EncryptionTests
         aes.Key = aes.DecryptCbc(encrypt.GetString("UE")!.Bytes, new byte[16], System.Security.Cryptography.PaddingMode.None);
         var perms = aes.DecryptEcb(encrypt.GetString(PdfName.Perms)!.Bytes, System.Security.Cryptography.PaddingMode.None);
         Assert.Equal(encrypt.GetInt(PdfName.P), BitConverter.ToInt32(perms, 0));
-        Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, perms[4..8]);
+        Assert.Equal(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, perms.AsSpan()[4..8].ToArray());
         Assert.Equal(encryptMetadata ? (byte)'T' : (byte)'F', perms[8]);
         Assert.Equal("adb", Encoding.ASCII.GetString(perms, 9, 3));
     }

@@ -98,7 +98,7 @@ public sealed partial class PdfAcroForm
     public FormDataImportResult ImportXfdf(Stream xfdf)
     {
         ArgumentNullException.ThrowIfNull(xfdf);
-        using var reader = new StreamReader(xfdf, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        using var reader = new StreamReader(xfdf, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
         return ImportXfdf(reader.ReadToEnd());
     }
 

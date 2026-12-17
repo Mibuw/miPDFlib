@@ -1,7 +1,8 @@
 # miPDFlib.PostScript
 
 PostScript and EPS for [miPDFlib](https://www.nuget.org/packages/miPDFlib): convert PostScript files to PDF and place
-EPS graphics in PDF documents. Pure managed code for .NET 8 and .NET 10, without native dependencies (Apache-2.0).
+EPS graphics in PDF documents. Pure managed code for .NET 8, .NET 10 and .NET Framework 4.7.2+, without native
+dependencies (Apache-2.0).
 
 ## Converting PostScript to PDF
 

@@ -8,6 +8,8 @@
     href: ../../docs/howto/replace-itext-dotnet.md
 - name: Guides
   items:
+  - name: Platforms and .NET Framework
+    href: ../../docs/guide/platforms.md
   - name: Creating documents
     href: ../../docs/guide/creating-documents.md
   - name: Opening and manipulating

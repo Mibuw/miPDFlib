@@ -129,7 +129,7 @@ internal sealed partial class PsInterpreter
         if (PageProcedure("EndPage", _defaultEndPage) is not { } proc) return reason != 2;
         var results = CallProcedure(proc, new[] { PsObject.Integer(_pageCount), PsObject.Integer(reason) });
         if (results.Length == 0 || results[^1].Type != PsType.Boolean) throw new PsError("typecheck");
-        PushAll(results[..^1]);
+        PushAll(results.AsSpan(0, results.Length - 1).ToArray());
         return results[^1].Bool;
     }
 

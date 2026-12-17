@@ -362,7 +362,12 @@ public sealed partial class PdfDocument : IDisposable
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         if (!isOpenFile || !OperatingSystem.IsWindows())
         {
+#if NETSTANDARD2_0
+            // no File.Move(overwrite): Replace puts the new file in place of the old one (both in the same directory)
+            if (File.Exists(target)) File.Replace(temp, target, null); else File.Move(temp, target);
+#else
             File.Move(temp, target, overwrite: true);
+#endif
             return;
         }
         var old = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.old");

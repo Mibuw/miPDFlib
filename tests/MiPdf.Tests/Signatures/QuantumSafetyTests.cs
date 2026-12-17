@@ -148,7 +148,7 @@ public sealed class QuantumSafetyTests : IDisposable
         Assert.Equal(0x31, signer.SignedData![0]); // SET OF Attribute
         var cms = new SignedCms();
         cms.Decode(result.Cms);
-        Assert.Equal("2.16.840.1.101.3.4.3.18", cms.SignerInfos[0].SignatureAlgorithm.Value);
+        Assert.Equal("2.16.840.1.101.3.4.3.18", CmsVerifier.ReadFirstSignerInfo(result.Cms).SignatureAlgorithmOid);
         Assert.Equal(CmsBuilder.DigestOid(HashAlgorithmName.SHA512), cms.SignerInfos[0].DigestAlgorithm.Value);
         Assert.Equal(new byte[3309], cms.SignerInfos[0].GetSignature());
 
@@ -162,24 +162,24 @@ public sealed class QuantumSafetyTests : IDisposable
         Assert.Contains("implement SignData", Assert.Throws<NotSupportedException>(() => PdfSigner.Sign(SimplePdf(), new HashOnlySigner(certificate))).Message);
     }
 
-    private sealed class DummyMLDsaSigner(X509Certificate2 certificate, int size) : IExternalSigner
+    private sealed class DummyMLDsaSigner(X509Certificate2 certificate, int size) : ExternalSigner
     {
         public byte[]? SignedData { get; private set; }
-        public X509Certificate2 Certificate => certificate;
-        public IReadOnlyList<X509Certificate2> CertificateChain => [];
-        public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => throw new InvalidOperationException("ML-DSA signs data, not a hash.");
-        public byte[] SignData(byte[] data)
+        public override X509Certificate2 Certificate => certificate;
+        public override IReadOnlyList<X509Certificate2> CertificateChain => [];
+        public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => throw new InvalidOperationException("ML-DSA signs data, not a hash.");
+        public override byte[] SignData(byte[] data)
         {
             SignedData = data;
             return new byte[size];
         }
     }
 
-    private sealed class HashOnlySigner(X509Certificate2 certificate) : IExternalSigner
+    private sealed class HashOnlySigner(X509Certificate2 certificate) : ExternalSigner
     {
-        public X509Certificate2 Certificate => certificate;
-        public IReadOnlyList<X509Certificate2> CertificateChain => [];
-        public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => new byte[64];
+        public override X509Certificate2 Certificate => certificate;
+        public override IReadOnlyList<X509Certificate2> CertificateChain => [];
+        public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm) => new byte[64];
     }
 
     internal static byte[] Fixture(string name) =>

@@ -62,7 +62,7 @@ internal sealed partial class PsInterpreter
         for (int i = n - 1; i >= 0; i--) items[i] = Ops.Peek(n - 1 - i);
         var type = items[^1];
         if (type.Type != PsType.Name) throw new PsError("typecheck");
-        var args = items[..^1];
+        var args = items.AsSpan(0, items.Length - 1).ToArray();
         string kind = type.AsName.Text;
         switch (kind)
         {

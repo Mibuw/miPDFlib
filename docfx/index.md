@@ -4,7 +4,8 @@ _layout: landing
 
 # miPDFlib
 
-Open-source (Apache-2.0) PDF library for .NET 8 and .NET 10 – pure managed code, no native dependencies.
+Open-source (Apache-2.0) PDF library for .NET 8, .NET 10 and .NET Framework 4.7.2+ – pure managed code, no native
+dependencies.
 Create, read, modify, merge, fill forms, extract text, redact, encrypt and digitally sign (PAdES B-B to B-LTA)
 PDF documents, produce PDF/A, PDF/UA and ZUGFeRD / XRechnung e-invoices.
 

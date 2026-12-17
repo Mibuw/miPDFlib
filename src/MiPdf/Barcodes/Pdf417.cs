@@ -137,7 +137,7 @@ public sealed class Pdf417 : MatrixBarcode
                 end++;
             }
             if (end == p) end = p + 1;
-            EncodeBytes(data[p..end], codewords);
+            EncodeBytes(data.AsSpan(p, end - p).ToArray(), codewords);
             textMode = false;
             p = end;
         }

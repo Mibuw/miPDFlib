@@ -115,30 +115,8 @@ public class AuditObjectLimitTests
     /// <summary>A reference to an object that cannot be read resolves to <see cref="PdfNull"/>.</summary>
     private static void AssertNull(PdfObject? obj) => Assert.True(obj is null or PdfNull, $"{obj?.GetType().Name}");
 
-    /// <summary>The most memory held while <paramref name="work"/> runs (see <see cref="AuditGraphicsLimitTests"/>).</summary>
-    private static long PeakHeap(Action work)
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        long baseline = GC.GetGCMemoryInfo().HeapSizeBytes, peak = baseline;
-        using var done = new ManualResetEventSlim();
-        var sampler = new Thread(() =>
-        {
-            while (!done.Wait(1)) peak = Math.Max(peak, GC.GetGCMemoryInfo().HeapSizeBytes);
-        });
-        sampler.Start();
-        try
-        {
-            work();
-        }
-        finally
-        {
-            done.Set();
-            sampler.Join();
-        }
-        return Math.Max(peak, GC.GetGCMemoryInfo().HeapSizeBytes) - baseline;
-    }
+    /// <summary>The most memory held while <paramref name="work"/> runs (null on .NET Framework, see <see cref="AuditGraphicsLimitTests"/>).</summary>
+    private static long? PeakHeap(Action work) => AuditGraphicsLimitTests.PeakHeap(work);
 
     // ------------------------------------------------------------------ elements of one object
 
@@ -212,13 +190,13 @@ public class AuditObjectLimitTests
         var pdf = Build([new Stm([Zeros(10_000_000)])]);
         Assert.True(pdf.Length < 64 * 1024, $"{pdf.Length} bytes");
         PdfObject? read = PdfNull.Instance;
-        long held = PeakHeap(() =>
+        long? held = PeakHeap(() =>
         {
             using var doc = Open(pdf);
             read = Junk(doc).Get(0);
         });
         AssertNull(read);
-        Assert.True(held < 192 * MB, $"held {held / MB} MB");
+        Assert.True(held is null or < 192 * MB, $"held {held / MB} MB");
     }
 
     [Fact]
@@ -279,7 +257,7 @@ public class AuditObjectLimitTests
         Assert.True(pdf.Length < 64 * 1024, $"{pdf.Length} bytes");
         int read = 0;
         PdfException? ex = null;
-        long held = PeakHeap(() =>
+        long? held = PeakHeap(() =>
         {
             using var doc = Open(pdf);
             var junk = Junk(doc);
@@ -290,7 +268,7 @@ public class AuditObjectLimitTests
         });
         Assert.NotNull(ex);
         Assert.Equal(1, read);
-        Assert.True(held < 320 * MB, $"held {held / MB} MB");
+        Assert.True(held is null or < 320 * MB, $"held {held / MB} MB");
     }
 
     [Fact]
@@ -309,13 +287,13 @@ public class AuditObjectLimitTests
         var pdf = Build([new Stm(Enumerable.Range(0, fonts).Select(_ => Zeros(1_000_000)).ToList())], regular: regular,
             page: $"/Resources << /Font << {resources}>> >> /Contents {first + fonts} 0 R");
         Exception? ex = null;
-        long held = PeakHeap(() =>
+        long? held = PeakHeap(() =>
         {
             using var doc = Open(pdf);
             ex = Record.Exception(() => doc.GetPage(1).ExtractText());
         });
         Assert.IsType<PdfException>(ex);
-        Assert.True(held < 320 * MB, $"held {held / MB} MB");
+        Assert.True(held is null or < 320 * MB, $"held {held / MB} MB");
     }
 
     // ------------------------------------------------------------------ decoded object streams

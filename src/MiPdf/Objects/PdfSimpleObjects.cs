@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 
 namespace MiPdf.Objects;
 
@@ -116,8 +117,10 @@ public sealed class PdfNumber : PdfObject
         if (value == Math.Floor(value) && Math.Abs(value) < 1e15)
             return ((long)value).ToString(CultureInfo.InvariantCulture);
         // From 1e15 on, a double has no 6 fractional digits to keep, and "0.######" would keep only 15 significant
-        // digits - rounded up, the largest values would be read back as infinity. All digits of the integer part:
-        if (Math.Abs(value) >= 1e15) return value.ToString("F0", CultureInfo.InvariantCulture);
+        // digits - rounded up, the largest values would be read back as infinity. All digits of the integer part, as
+        // "F0" writes them on .NET (on .NET Framework it too keeps only 15):
+        if (Math.Abs(value) >= 1e15)
+            return new BigInteger(Math.Round(value, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture);
         var s = value.ToString("0.######", CultureInfo.InvariantCulture);
         return s == "-0" ? "0" : s;
     }

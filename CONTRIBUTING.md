@@ -65,10 +65,14 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   Indic shaping rules from permissively licensed projects – are listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE) with their licenses; a new
   one needs prior discussion.
 - **No new dependencies** without prior discussion. The library deliberately depends only on
-  `System.Security.Cryptography.Pkcs`. No native code, no `unsafe`. Every project has a NuGet lock file
+  `System.Security.Cryptography.Pkcs`, and its netstandard2.0 build on the Microsoft packages that bring what .NET has
+  built in (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#netstandard20)). No native code, no `unsafe`. Every project has a NuGet lock file
   (`packages.lock.json`) that pins the dependency tree with content hashes; when you change a package reference, run
   `dotnet restore` and commit the updated lock files – CI restores in locked mode and fails if they do not match.
-- **Targets:** net8.0 and net10.0. Everything must work on Windows, Linux and macOS.
+- **Targets:** net8.0, net10.0 and netstandard2.0. Everything must work on Windows, Linux and macOS, and on .NET
+  Framework, which uses the netstandard2.0 build: run the tests with `-f net48` on Windows too. Write the code for all
+  targets alike; for an API that netstandard2.0 lacks, add an internal polyfill with its name in
+  `src/MiPdf/Polyfills` (`#if NETSTANDARD2_0`) rather than a second version of the code.
 - **Untrusted input:** parsing code must stay within `PdfLimits`, detect cycles and raise `PdfException` for
   malformed input (see [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 - **Style:** follow the style of the surrounding code (nullable reference types enabled, file-scoped namespaces,

@@ -29,7 +29,11 @@ internal sealed class ChunkedBufferStream : Stream
 
     public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
 
+#if NETSTANDARD2_0
+    public void Write(ReadOnlySpan<byte> buffer) // Stream.Write(ReadOnlySpan<byte>) is netstandard2.1+: not an override
+#else
     public override void Write(ReadOnlySpan<byte> buffer)
+#endif
     {
         while (buffer.Length > 0)
         {
@@ -48,7 +52,7 @@ internal sealed class ChunkedBufferStream : Stream
         }
     }
 
-    public override void WriteByte(byte value) => Write(new ReadOnlySpan<byte>(in value));
+    public override void WriteByte(byte value) => Write(stackalloc byte[] { value });
 
     /// <summary>Returns the written data as one array.</summary>
     public byte[] ToArray()

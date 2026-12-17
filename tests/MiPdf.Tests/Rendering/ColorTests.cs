@@ -100,9 +100,9 @@ public class ColorTests
             [PdfName.ColorSpace] = OrangeSeparation(),
         };
         var rgb = ImageDecoder.Decode(separation)!.Value.Rgb;
-        Assert.Equal(new byte[] { 255, 255, 255 }, rgb[..3]);
+        Assert.Equal(new byte[] { 255, 255, 255 }, rgb.AsSpan()[..3].ToArray());
         var full = ColorSpace.CmykToRgb(0, 0.6, 1, 0);
-        Assert.Equal(new[] { full.R, full.G, full.B }, rgb[6..9]);
+        Assert.Equal(new[] { full.R, full.G, full.B }, rgb.AsSpan()[6..9].ToArray());
 
         // Indexed with a Separation base: index 1 -> tint 255
         var indexed = new PdfStream(new byte[] { 0x40 }, compress: false) // 2 bits per index: 01 00 00 00

@@ -161,8 +161,8 @@ public class PropertyTests
         return Verify(Prop.ForAll(Arb.From(reals), text =>
         {
             var parsed = Assert.IsType<PdfNumber>(Parse(Encoding.ASCII.GetBytes(text)));
-            // exactly, not within a tolerance
-            double expected = text.Trim('+', '-') == "." ? 0 : double.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+            // exactly, not within a tolerance (as .NET reads the text: .NET Framework's double.Parse is off for some)
+            double expected = text.Trim('+', '-') == "." ? 0 : RealNumbers.Parse(text, System.Globalization.NumberStyles.Float);
             Assert.True(expected == parsed.Value, $"{text}: {parsed.Value:R}, expected {expected:R}");
         }), maxTest: 500, endSize: 30);
     }

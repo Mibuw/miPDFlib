@@ -201,4 +201,20 @@ public class IndicShapingTests
         using var reopened = PdfDocument.Open(pdf.ToArray());
         Assert.Equal("हिन्दी भाषा\nकार्यक्रम, क्षत्रिय और श्रीमान्।", reopened.GetPage(1).ExtractText());
     }
+
+    /// <summary>
+    /// Consonant, joiner and virama repeated, which a backtracking engine splits between the parts of the syllable
+    /// grammar in exponentially many ways (see PatternAutomatonTests): the line is shaped in linear time.
+    /// </summary>
+    [Fact]
+    public void HostileSyllablesAreShapedQuickly()
+    {
+        if (Font() is not { } font || !Covers(font, "क्")) return;
+        var text = string.Concat(Enumerable.Repeat("क\u200D\u094D", 3000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var glyphs = Glyphs(font, text);
+        Assert.True(watch.Elapsed < TestHelpers.Seconds(5), $"{watch.Elapsed.TotalSeconds:F1} s");
+        // a glyph for each consonant at least (syllables end after 48 letters, so dotted circles are added)
+        Assert.True(glyphs.Count >= 3000, $"{glyphs.Count} glyphs");
+    }
 }

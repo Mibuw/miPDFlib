@@ -114,7 +114,7 @@ public class EncryptionVariantTests
     public void ShortFileKeyEntriesAreReported(string password, string entry)
     {
         var pdf = Changed(Corpus("aes-256"), "Owner-ß", encrypt =>
-            encrypt[PdfName.Get(entry)] = new PdfString(encrypt.GetString(PdfName.Get(entry))!.Bytes[..16], true));
+            encrypt[PdfName.Get(entry)] = new PdfString(encrypt.GetString(PdfName.Get(entry))!.Bytes.AsSpan()[..16].ToArray(), true));
         var error = Assert.ThrowsAny<PdfException>(() => PdfDocument.Open(pdf, password));
         Assert.Contains($"/{entry} has 16 bytes instead of 32", error.Message);
     }

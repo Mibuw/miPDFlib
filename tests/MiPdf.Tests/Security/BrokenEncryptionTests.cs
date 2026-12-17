@@ -84,8 +84,8 @@ public sealed class BrokenEncryptionTests : IDisposable
 
     private static IEnumerable<(string Label, byte[] Bytes)> Damaged(byte[] bytes)
     {
-        yield return ("one byte shorter", bytes[..Math.Max(0, bytes.Length - 1)]);
-        yield return ("half", bytes[..(bytes.Length / 2)]);
+        yield return ("one byte shorter", bytes.AsSpan()[..Math.Max(0, bytes.Length - 1)].ToArray());
+        yield return ("half", bytes.AsSpan()[..(bytes.Length / 2)].ToArray());
         yield return ("one byte longer", [.. bytes, 0x5A]);
         if (bytes.Length == 0) yield break;
         var first = (byte[])bytes.Clone();
@@ -132,7 +132,7 @@ public sealed class BrokenEncryptionTests : IDisposable
             foreach (var (label, value) in Replacements(original))
             {
                 var changed = Clone(encrypt);
-                if (Navigate(changed, path[..^1], create: true) is not PdfDictionary parent) continue;
+                if (Navigate(changed, path.AsSpan()[..^1].ToArray(), create: true) is not PdfDictionary parent) continue;
                 parent[path[^1]] = value;
                 damagedDocuments.Add(($"/{string.Join("/", path.Select(p => p.Value))} = {label}", WithEncryption(pdf, trailer, changed)));
             }

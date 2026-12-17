@@ -191,6 +191,24 @@ public class SignatureVerdictTests : IClassFixture<TestPki>
         AssertVerdict(SignatureVerdict.Failed, SignatureVerdictReason.FormatFailure, Signature(signed));
     }
 
+    /// <summary>
+    /// A signed attribute whose value is not of its type - the message digest as an INTEGER instead of an OCTET STRING -
+    /// is a format failure as well, reported with the rest of the result (the signer certificate).
+    /// </summary>
+    [Fact]
+    public void AMessageDigestOfAnotherTypeFails()
+    {
+        var signed = PdfSigner.Sign(CreatePdf(), _pki.Rsa);
+        // in the hex string of /Contents: the attribute type 1.2.840.113549.1.9.4 and a SET with the SHA-256 OCTET STRING
+        int index = Encoding.Latin1.GetString(signed).IndexOf("06092A864886F70D01090431220420", StringComparison.OrdinalIgnoreCase);
+        Assert.True(index > 0);
+        signed[index + 27] = (byte)'2';   // 04 (OCTET STRING) becomes 02 (INTEGER)
+        var result = Signature(signed);
+        AssertVerdict(SignatureVerdict.Failed, SignatureVerdictReason.FormatFailure, result);
+        Assert.Contains(result.Errors, e => e.Contains("Invalid SignerInfo", StringComparison.Ordinal));
+        Assert.Equal(_pki.Rsa.Thumbprint, result.SignerCertificate?.Thumbprint);
+    }
+
     [Fact]
     public void ChangesTheSignatureDoesNotPermitFail()
     {

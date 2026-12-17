@@ -1,8 +1,8 @@
 ﻿# miPDFlib.Rendering
 
 Renders PDF pages to images (PNG or RGBA pixels) at any resolution – for previews, thumbnails and printing. Pure
-managed code for .NET 8 and .NET 10, without native dependencies, based on [miPDFlib](https://www.nuget.org/packages/miPDFlib)
-(Apache-2.0).
+managed code for .NET 8, .NET 10 and .NET Framework 4.7.2+, without native dependencies, based on
+[miPDFlib](https://www.nuget.org/packages/miPDFlib) (Apache-2.0).
 
 ```csharp
 using MiPdf;

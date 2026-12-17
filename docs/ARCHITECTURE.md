@@ -4,13 +4,41 @@ This document describes the internal structure of miPDFlib for contributors.
 
 ## Packages
 
-miPDFlib is managed code only: no native libraries, no P/Invoke. Every package is built for .NET 8 and .NET 10.
+miPDFlib is managed code only: no native libraries, no P/Invoke. Every package is built for .NET 8, .NET 10 and
+.NET Standard 2.0 (.NET Framework 4.7.2 and later).
 
 | Package | Project | Contents | Depends on |
 |---|---|---|---|
 | miPDFlib | `src/MiPdf` | everything except rendering and PostScript | System.Security.Cryptography.Pkcs |
 | miPDFlib.Rendering | `src/MiPdf.Rendering` | `PdfRenderer`: pages to pixels and PNG, with its own rasterizer | miPDFlib |
 | miPDFlib.PostScript | `src/MiPdf.PostScript` | `PostScriptConverter`: PostScript and EPS to PDF, with its own interpreter | miPDFlib |
+
+### netstandard2.0
+
+The netstandard2.0 build compiles the same code as the others. What netstandard2.0 lacks comes from three places:
+
+- **Microsoft packages**, referenced for netstandard2.0 only: System.Memory, Microsoft.Bcl.Memory,
+  Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography and System.Formats.Asn1.
+- **Polyfills** (`src/MiPdf/Polyfills`, under `#if NETSTANDARD2_0`): internal members with the names of the .NET
+  APIs, so that the code that calls them is the same for every target – C# 14 extension members for the methods that
+  .NET 5 to 8 added, the attributes the compiler needs, and replacements that need code of their own (zlib streams,
+  positional file reads). MiPdf.Rendering and MiPdf.PostScript have a few of their own and see those of MiPdf
+  through InternalsVisibleTo. Interfaces have no default implementations there: `IExternalSigner` declares all its
+  members, and `ExternalSigner` implements the optional ones.
+- **Managed implementations** where .NET Framework lacks a feature or behaves differently: the RFC 3161 time-stamp
+  types (`Polyfills/Rfc3161.cs`, with the names and members of .NET's), the certificate chain with custom trust
+  anchors (`Signatures/ChainBuilder.cs`), zlib and deflate decoding (`Filters/InflateStream.cs`), HTTP/1.1 with
+  checked redirects (`Signatures/SafeHttpHandler.cs`) and decimal numbers as the nearest double (`IO/RealNumbers.cs`;
+  the double.Parse of .NET Framework is off in the last bit for some long numbers). They are compiled for every
+  target – the RFC 3161 types in a namespace of their own – so that the tests compare them with .NET on .NET 8 and
+  .NET 10. The HTTP handler resolves names, sends and reads on the calling thread (the library sends its requests
+  synchronously): the asynchronous versions of .NET Framework wait for the thread pool, and a busy pool would hold
+  requests up until they time out. The automaton of the Indic syllable grammar
+  (`Text/Shaping/PatternAutomaton.cs`) replaces regular expressions on every target, because the backtracking engine
+  of .NET Framework takes exponential time for some texts. It keeps the sets of states that texts reach as the states
+  of a deterministic automaton (up to a limit), so that it reads a character with one table look-up.
+
+The nullable annotations are checked in the net8.0 and net10.0 builds; netstandard2.0's own libraries have none.
 
 ## Layers
 
@@ -147,7 +175,8 @@ does and what is left to the application.
 
 An overview of all tests and checks, with their figures and limits, is in [TESTING.md](TESTING.md).
 
-- Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10. The `coverage` job measures
+- Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10, and on Windows with .NET
+  Framework 4.8 (the netstandard2.0 build). The `coverage` job measures
   their line and branch coverage of the libraries (coverlet) and writes a summary by library, folder and file; it
   reports and does not fail on a threshold.
 - Mutation testing: Stryker.NET (pinned in `dotnet-tools.json`) with `tests/MiPdf.Tests/stryker-config.json` checks

@@ -100,6 +100,9 @@ Console.WriteLine($"{opened.IsCertificateEncrypted}, permissions: {opened.Permis
   are encrypted for the recipients as CMS EnvelopedData with AES-256 and RSA key transport (`/SubFilter
   /adbe.pkcs7.s5`). RSA certificates are supported, also from the Windows certificate store or a smart card when
   the private key is accessible to .NET.
+- Documents that other programs encrypted for EC keys (ECDH key agreement, which miPDFlib does not write) open where
+  the platform's CMS decrypts such entries. Where it does not, `PdfPasswordException` says that the document is
+  encrypted for the certificate but its private key cannot decrypt it here.
 - All recipients get the same `Permissions`; a recipient whose permissions include all permissions has owner
   access (`IsOwnerAccess`). Passwords and recipients cannot be combined.
 - Opening without a certificate, or with a certificate the document is not encrypted for, throws

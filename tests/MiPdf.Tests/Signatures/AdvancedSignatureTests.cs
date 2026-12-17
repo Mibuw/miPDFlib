@@ -178,7 +178,8 @@ public class AdvancedSignatureTests : IClassFixture<TestPki>
         var prepared = PdfSigner.PrepareExternalSignature(CreatePdf(), new PdfSignatureOptions(), _pki.Rsa, 32768);
         // a "foreign" CMS from a signing service
         var cms = new SignedCms(new ContentInfo(prepared.GetSignedData()), detached: true);
-        var signer = new CmsSigner(_pki.Rsa);
+        // only the signer certificate: SignedCms of .NET Framework builds the chain to a trusted root for the other options
+        var signer = new CmsSigner(_pki.Rsa) { IncludeOption = X509IncludeOption.EndCertOnly };
         signer.SignedAttributes.Add(new AsnEncodedData(BiometricOid, OctetString(new byte[] { 1, 2, 3 })));
         cms.ComputeSignature(signer, silent: true);
         var original = cms.Encode();

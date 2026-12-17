@@ -97,7 +97,7 @@ internal static class EmbeddedRevocation
     {
         // all evidence that is validly signed and concerns this certificate: (source, issued at, revocation time)
         var evidence = new List<(string Source, DateTimeOffset IssuedAt, DateTimeOffset? Revoked, DateTimeOffset? NextUpdate)>();
-        var serial = new BigInteger(certificate.SerialNumberBytes.Span, isUnsigned: false, isBigEndian: true);
+        var serial = new BigInteger(certificate.GetSerialNumber()); // little-endian two's complement, as BigInteger(byte[])
         foreach (var ocsp in ocsps)
         {
             var matching = ocsp.Responses.Where(r => r.Serial == serial && r.Status is 0 or 1 && MatchesIssuer(r, certificate, issuer)).ToList();

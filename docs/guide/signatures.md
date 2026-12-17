@@ -59,18 +59,20 @@ Certificates issued with RSASSA-PSS are supported for chain building, LTV and va
 
 ## HSM, smart cards, cloud signing – `IExternalSigner`
 
-When the private key cannot be exported, implement `IExternalSigner`; only the hash is passed to it:
+When the private key cannot be exported, implement `IExternalSigner`; only the hash is passed to it. The base class
+`ExternalSigner` implements the optional members, on every platform – on .NET Framework interfaces have no default
+implementations, so a class that implements `IExternalSigner` directly must implement all its members there:
 
 ```csharp
-public sealed class MyHsmSigner : IExternalSigner
+public sealed class MyHsmSigner : ExternalSigner
 {
-    public X509Certificate2 Certificate { get; }                  // signer certificate (public)
-    public IReadOnlyList<X509Certificate2> CertificateChain { get; } // intermediates to embed
-    public byte[] SignHash(byte[] hash, HashAlgorithmName alg)
+    public override X509Certificate2 Certificate { get; }                  // signer certificate (public)
+    public override IReadOnlyList<X509Certificate2> CertificateChain { get; } // intermediates to embed
+    public override byte[] SignHash(byte[] hash, HashAlgorithmName alg)
         => hsm.Sign(hash, alg);  // RSA: PKCS#1 v1.5 signature; ECDSA: IEEE P1363 (r||s)
 
     // optional, only needed for RsaPadding = RSASignaturePadding.Pss
-    public byte[] SignHash(byte[] hash, HashAlgorithmName alg, RSASignaturePadding padding)
+    public override byte[] SignHash(byte[] hash, HashAlgorithmName alg, RSASignaturePadding padding)
         => hsm.Sign(hash, alg, padding);
 }
 byte[] signed = PdfSigner.Sign(pdf, new MyHsmSigner(...), options);
@@ -357,7 +359,7 @@ the others. The corresponding sub-indication of ETSI EN 319 102-1 is in brackets
 | `IntegrityFailure` | `Failed` | the signed bytes were changed or the signature value is wrong (HASH_FAILURE, SIG_CRYPTO_FAILURE) |
 | `DisallowedChanges` | `Failed` | the document was changed after signing in a way the signature does not permit, see [changes after signing](#changes-after-signing) |
 | `CertificateNotYetValid` | `Failed` | the signature existed before its certificate became valid (NOT_YET_VALID) |
-| `AlgorithmNotSupported` | `Indeterminate` | the algorithm cannot be verified here, for example ML-DSA with the .NET 8 build |
+| `AlgorithmNotSupported` | `Indeterminate` | the algorithm cannot be verified here, for example ML-DSA with the .NET 8 or .NET Framework build |
 | `SignerCertificateNotFound` | `Indeterminate` | the signature does not contain its certificate (NO_SIGNING_CERTIFICATE_FOUND) |
 | `ChainNotChecked` | `Indeterminate` | `CheckCertificateChain` is off, so whoever made the certificate is unknown |
 | `CertificateNotTrusted` | `Indeterminate` | the chain does not lead to the trust store or to `TrustedRoots` (NO_CERTIFICATE_CHAIN_FOUND) |
@@ -375,7 +377,8 @@ otherwise the time of validation (see [time of validation](#time-of-validation))
 `CheckCertificateChain` and a known revocation status of its chain: from validation data in the document (PAdES
 B-LT and B-LTA) that were issued at or after that time or are valid until after it (their `nextUpdate`, the default
 of ETSI EN 319 102-1), with [online revocation checking](#online-revocation-checking), or with
-`X509RevocationMode.Offline` where the operating system has revocation data of the chain cached. A signer certificate that is
+`X509RevocationMode.Offline` where the operating system has revocation data of the chain cached (not with the .NET
+Framework build, see [Platforms](platforms.md#net-framework)). A signer certificate that is
 itself a trust anchor needs no revocation data. With online checking, the answers of the responders come first; where
 none answers – as for archived documents whose CA no longer exists – the validation data in the document count as
 without it.
@@ -444,7 +447,8 @@ foreach (var finding in doc.CheckQuantumSafety())
 Signatures with **ML-DSA** (FIPS 204; ML-DSA-44, -65 and -87 as specified for CMS in RFC 9882) are verified by the
 .NET 10 build of miPDFlib, with their certificate chains, time-stamps, OCSP responses and CRLs, where the operating
 system supports ML-DSA: Windows with post-quantum cryptography in CNG, Linux with OpenSSL 3.5 or later (not macOS).
-Elsewhere, and with the .NET 8 build, `Errors` says that the signature cannot be verified on this platform.
+Elsewhere, and with the .NET 8 and .NET Framework builds, `Errors` says that the signature cannot be verified on
+this platform.
 SLH-DSA (FIPS 205) is recognized and reported as post-quantum, but not verified yet. Signatures made with ML-DSA by
 miPDFlib, by .NET and by OpenSSL 3.5 are checked in the tests.
 
@@ -473,7 +477,7 @@ pilots, or in addition to a signature that recipients can verify today (a docume
 OpenSSL 3.5 and 4.0 verify the signatures miPDFlib makes. In .NET 10, importing ML-DSA keys from PKCS#8 and getting
 them from a certificate (`GetMLDsaPrivateKey`) are experimental themselves (`SYSLIB5006`); both are stable from
 .NET 11. An `IExternalSigner` for an HSM or a signing service implements `SignData`, which receives the signed
-attributes instead of a hash; such signers make ML-DSA signatures with the .NET 8 build too.
+attributes instead of a hash; such signers make ML-DSA signatures with the .NET 8 and .NET Framework builds too.
 
 ### Time of validation
 

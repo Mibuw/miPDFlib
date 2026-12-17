@@ -57,7 +57,7 @@ internal abstract class PdfFunction
                 _ => null,
             };
             if (function == null) return null;
-            function.Domain = Numbers(dict.GetArray(PdfName.Get("Domain"))) is { Length: >= 2 } domain ? domain[..(domain.Length & ~1)] : function.Domain;
+            function.Domain = Numbers(dict.GetArray(PdfName.Get("Domain"))) is { Length: >= 2 } domain ? domain.AsSpan(0, domain.Length & ~1).ToArray() : function.Domain;
             function.Range = Numbers(dict.GetArray(PdfName.Get("Range"))) is { Length: >= 2 } range ? range : null;
             return function.Validate() ? function : null;
         }
@@ -354,7 +354,7 @@ internal abstract class PdfFunction
                         break;
                     default:
                         if (blocks.Count > 0) return null;
-                        if (double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)) list.Add(new Push(number));
+                        if (MiPdf.IO.RealNumbers.TryParse(token, NumberStyles.Float, out double number)) list.Add(new Push(number));
                         else if (token == "true") list.Add(new Push(1));
                         else if (token == "false") list.Add(new Push(0));
                         else list.Add(new Operator(token));

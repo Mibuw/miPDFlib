@@ -79,8 +79,15 @@ public class DigestVerificationTests : IClassFixture<TestPki>
         {
             var prepared = PdfSigner.PrepareExternalSignature(CreatePdf(), new PdfSignatureOptions(), certificate);
             var cms = new SignedCms(new ContentInfo(prepared.GetSignedData()), detached: true);
-            var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate) { DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1") };
-            if (!ec) signer.SignaturePadding = RSASignaturePadding.Pss;
+            // only the signer certificate: SignedCms of .NET Framework builds the chain to a trusted root for the other options
+            var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate)
+            {
+                DigestAlgorithm = new Oid("2.16.840.1.101.3.4.2.1"),
+                IncludeOption = X509IncludeOption.EndCertOnly,
+            };
+#if !NETFRAMEWORK
+            if (!ec) signer.SignaturePadding = RSASignaturePadding.Pss; // SignedCms of .NET Framework signs with PKCS#1 v1.5 only
+#endif
             cms.ComputeSignature(signer, silent: true);
             var signed = PdfSigner.CompleteExternalSignature(prepared, cms.Encode());
 

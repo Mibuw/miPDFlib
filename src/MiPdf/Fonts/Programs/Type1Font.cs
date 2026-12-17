@@ -106,7 +106,7 @@ internal sealed class Type1Font
             if (open >= 0 && close > open)
             {
                 var values = text[(open + 1)..close].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Select(v => double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : double.NaN).ToArray();
+                    .Select(v => MiPdf.IO.RealNumbers.TryParse(v, System.Globalization.NumberStyles.Float, out double d) ? d : double.NaN).ToArray();
                 if (values.Length == 6 && values.All(double.IsFinite)) FontMatrix = new Matrix(values[0], values[1], values[2], values[3], values[4], values[5]);
             }
         }

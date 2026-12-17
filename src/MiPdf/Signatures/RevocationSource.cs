@@ -321,14 +321,19 @@ public static class RevocationInfo
 /// <summary>Verifies the signature of a certificate with the public key of a candidate issuer.</summary>
 internal static class CertificateSignature
 {
-    /// <summary>True/false if the signature could be checked, null for unsupported algorithms.</summary>
-    public static bool? Verify(X509Certificate2 certificate, X509Certificate2 issuer) => VerifySigned(certificate.RawData, issuer);
+    /// <summary>
+    /// True/false if the signature could be checked, null for unsupported algorithms. With <paramref name="anyKeyUsage"/>
+    /// the key of an ECDSA issuer counts whatever its key usage says, as for <see cref="X509Chain"/> (which checks the
+    /// key usage on its own); otherwise a key for key agreement only, or a key usage that cannot be decoded, signs nothing.
+    /// </summary>
+    public static bool? Verify(X509Certificate2 certificate, X509Certificate2 issuer, bool anyKeyUsage = false) =>
+        VerifySigned(certificate.RawData, issuer, anyKeyUsage);
 
     /// <summary>
     /// Verifies a signed X.509 structure – certificate, CRL or BasicOCSPResponse, all SEQUENCE { tbs, algorithm,
     /// signature, ... } – with the public key of <paramref name="signer"/>. Null for unsupported algorithms.
     /// </summary>
-    public static bool? VerifySigned(byte[] der, X509Certificate2 signer)
+    public static bool? VerifySigned(byte[] der, X509Certificate2 signer, bool anyKeyUsage = false)
     {
         var issuer = signer;
         try
@@ -361,13 +366,33 @@ internal static class CertificateSignature
                 using var rsa = issuer.GetRSAPublicKey();
                 return rsa?.VerifyData(tbs.Span, signature, h, RSASignaturePadding.Pkcs1);
             }
-            using var ec = issuer.GetECDsaPublicKey();
+            using var ec = anyKeyUsage ? ECDsaPublicKey(issuer) : issuer.GetECDsaPublicKey();
             return ec?.VerifyData(tbs.Span, signature, h, DSASignatureFormat.Rfc3279DerSequence);
         }
         catch (Exception ex) when (ex is AsnContentException or CryptographicException or OverflowException)
         {
             return false;
         }
+    }
+
+    /// <summary>The ECDSA public key of a certificate without regard to its key usage; null for other keys.</summary>
+    private static ECDsa? ECDsaPublicKey(X509Certificate2 certificate)
+    {
+        if (certificate.PublicKey.Oid.Value != "1.2.840.10045.2.1") return null;
+#if NETSTANDARD2_0
+        // a named curve and an uncompressed point (RFC 5480, 2.1.1 and 2.2)
+        string curve = new AsnReader(certificate.PublicKey.EncodedParameters.RawData, AsnEncodingRules.DER).ReadObjectIdentifier();
+        byte[] point = certificate.PublicKey.EncodedKeyValue.RawData;
+        if (point.Length < 3 || point[0] != 0x04 || point.Length % 2 == 0) return null;
+        int size = (point.Length - 1) / 2;
+        return ECDsa.Create(new ECParameters
+        {
+            Curve = ECCurve.CreateFromValue(curve),
+            Q = new ECPoint { X = point.AsSpan(1, size).ToArray(), Y = point.AsSpan(1 + size, size).ToArray() },
+        });
+#else
+        return certificate.PublicKey.GetECDsaPublicKey();
+#endif
     }
 
     /// <summary>Hash of RSASSA-PSS-params if MGF1 uses the same hash and the salt is as long as the hash (else null).</summary>

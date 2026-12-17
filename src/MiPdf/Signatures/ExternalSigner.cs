@@ -8,6 +8,12 @@ namespace MiPdf.Signatures;
 /// a smart card middleware, a cloud signing service or a remote key vault. Only the hash is sent to the signer (for
 /// ML-DSA keys, which sign the data itself, the signed attributes of the CMS signature).
 /// </summary>
+/// <remarks>
+/// On .NET Framework and Mono (the netstandard2.0 build) interfaces have no default implementations: a class that
+/// implements this interface must implement all its members there. Derive from <see cref="ExternalSigner"/> to
+/// implement only <see cref="Certificate"/>, <see cref="CertificateChain"/> and
+/// <see cref="SignHash(byte[], HashAlgorithmName)"/> on every platform.
+/// </remarks>
 public interface IExternalSigner
 {
     /// <summary>The signer certificate (public part).</summary>
@@ -26,10 +32,12 @@ public interface IExternalSigner
     /// Signs a hash with an RSA key and the given padding (PKCS#1 v1.5 or PSS with a salt as long as the hash).
     /// The default implementation supports PKCS#1 v1.5 only; implement this method to support RSASSA-PSS.
     /// </summary>
+#if NETSTANDARD2_0
+    byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding);
+#else
     byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding) =>
-        padding == RSASignaturePadding.Pkcs1
-            ? SignHash(hash, hashAlgorithm)
-            : throw new NotSupportedException($"{GetType().Name} does not support RSASSA-PSS; implement SignHash(hash, hashAlgorithm, padding).");
+        ExternalSigner.DefaultSignHash(this, hash, hashAlgorithm, padding);
+#endif
 
     /// <summary>
     /// Signs the data itself rather than a hash, as post-quantum signatures do: for a certificate with an ML-DSA key,
@@ -38,8 +46,50 @@ public interface IExternalSigner
     /// <see cref="NotSupportedException"/>; implement this method to sign with ML-DSA, e.g. with an HSM or a signing
     /// service. Signing with ML-DSA is experimental: the PDF specification does not include ML-DSA yet.
     /// </summary>
-    byte[] SignData(byte[] data) =>
-        throw new NotSupportedException($"{GetType().Name} does not sign data, which ML-DSA keys need; implement SignData(data).");
+#if NETSTANDARD2_0
+    byte[] SignData(byte[] data);
+#else
+    byte[] SignData(byte[] data) => throw ExternalSigner.NoDataSigning(this);
+#endif
+}
+
+/// <summary>
+/// A base class for an <see cref="IExternalSigner"/> that implements only <see cref="Certificate"/>,
+/// <see cref="CertificateChain"/> and <see cref="SignHash(byte[], HashAlgorithmName)"/>; the other members behave as
+/// the default implementations of the interface. Use it for signers that are to work on .NET Framework and Mono too,
+/// where interfaces have no default implementations.
+/// </summary>
+public abstract class ExternalSigner : IExternalSigner
+{
+    /// <inheritdoc/>
+    public abstract X509Certificate2 Certificate { get; }
+
+    /// <inheritdoc/>
+    public abstract IReadOnlyList<X509Certificate2> CertificateChain { get; }
+
+    /// <inheritdoc/>
+    public abstract byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm);
+
+    /// <summary>
+    /// Signs a hash with an RSA key and the given padding (PKCS#1 v1.5 or PSS with a salt as long as the hash).
+    /// This implementation supports PKCS#1 v1.5 only; override this method to support RSASSA-PSS.
+    /// </summary>
+    public virtual byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding) =>
+        DefaultSignHash(this, hash, hashAlgorithm, padding);
+
+    /// <summary>
+    /// Signs the data itself rather than a hash, as ML-DSA keys need (see <see cref="IExternalSigner.SignData"/>). This
+    /// implementation throws <see cref="NotSupportedException"/>; override this method to sign with ML-DSA.
+    /// </summary>
+    public virtual byte[] SignData(byte[] data) => throw NoDataSigning(this);
+
+    internal static byte[] DefaultSignHash(IExternalSigner signer, byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding) =>
+        padding == RSASignaturePadding.Pkcs1
+            ? signer.SignHash(hash, hashAlgorithm)
+            : throw new NotSupportedException($"{signer.GetType().Name} does not support RSASSA-PSS; implement SignHash(hash, hashAlgorithm, padding).");
+
+    internal static NotSupportedException NoDataSigning(IExternalSigner signer) =>
+        new($"{signer.GetType().Name} does not sign data, which ML-DSA keys need; implement SignData(data).");
 }
 
 /// <summary>An <see cref="IExternalSigner"/> backed by a local certificate with private key.</summary>
@@ -88,14 +138,17 @@ public sealed class CertificateSigner : IExternalSigner
     /// <summary>Loads a PKCS#12 (.pfx/.p12) file and uses the first certificate with a private key; the other certificates form the chain.</summary>
     public static CertificateSigner FromPfx(string path, string? password)
     {
-#if NET9_0_OR_GREATER
+#if NETSTANDARD2_0
+        // X509CertificateLoader of Microsoft.Bcl.Cryptography; netstandard2.0 lacks EphemeralKeySet (0x20, .NET Framework 4.7.2+)
+        var collection = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, (X509KeyStorageFlags)0x20);
+#elif NET9_0_OR_GREATER
         var collection = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
 #else
         var collection = new X509Certificate2Collection();
         collection.Import(path, password, X509KeyStorageFlags.EphemeralKeySet);
 #endif
-        var signer = collection.FirstOrDefault(c => c.HasPrivateKey) ?? throw new PdfException("The PKCS#12 file contains no private key.");
-        return new CertificateSigner(signer, collection.Where(c => !ReferenceEquals(c, signer)));
+        var signer = collection.Cast<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey) ?? throw new PdfException("The PKCS#12 file contains no private key.");
+        return new CertificateSigner(signer, collection.Cast<X509Certificate2>().Where(c => !ReferenceEquals(c, signer)));
     }
 
     /// <inheritdoc/>

@@ -17,13 +17,14 @@
   <a href="https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml"><img src="https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.bestpractices.dev/projects/17665"><img src="https://www.bestpractices.dev/projects/17665/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://www.bestpractices.dev/projects/17665"><img src="https://www.bestpractices.dev/projects/17665/baseline" alt="OpenSSF Baseline"></a>
-  <img src="https://img.shields.io/badge/.NET-8.0_%7C_10.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 8 | 10">
+  <img src="https://img.shields.io/badge/.NET-8.0_%7C_10.0_%7C_Framework_4.7.2%2B-512BD4?logo=dotnet&logoColor=white" alt=".NET 8 | 10 | Framework 4.7.2+">
 </p>
 
 **On NuGet:** `dotnet add package miPDFlib` – optional packages: `miPDFlib.Rendering` (pages to images) and
 `miPDFlib.PostScript` (PostScript and EPS to PDF)
 
-An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 – pure managed code, no native dependencies.
+An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 and .NET Framework 4.7.2+ – pure managed code, no
+native dependencies.
 Create, read, modify, merge, fill forms, extract text, encrypt and digitally sign (PAdES) PDF documents.
 
 **Why miPDFlib?**
@@ -32,10 +33,12 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **eIDAS-ready signatures:** PAdES B-B to B-LTA, HSM/cloud signers and two-step signing, built on .NET cryptography
   without BouncyCastle.
 - **Archiving, print and e-invoices:** PDF/A, PDF/UA, PDF/X and ZUGFeRD / Factur-X / XRechnung hybrid invoices.
+- **.NET Framework too:** the same features on .NET Framework 4.7.2 and later, tested on .NET Framework 4.8 – see
+  [Platforms](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/platforms.md).
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (1697 unit tests, real-world
+> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (2075 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.10
@@ -197,8 +200,8 @@ Notes:
 
 ## How it is tested
 
-Every push runs 1697 unit tests on Linux and Windows with .NET 8 and .NET 10, and the results are checked with tools
-that do not depend on miPDFlib:
+Every push runs 2075 unit tests on Linux and Windows with .NET 8 and .NET 10, and on Windows with .NET Framework 4.8,
+and the results are checked with tools that do not depend on miPDFlib:
 
 - a **regression corpus** of 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and
   whose rendering is compared with Ghostscript's;

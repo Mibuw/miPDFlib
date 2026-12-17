@@ -1,5 +1,43 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **.NET Framework:** All three packages are also built for .NET Standard 2.0 and run on .NET Framework 4.7.2 and
+  later with the features of the .NET 8 build: creating, reading and changing documents, forms, text extraction,
+  redaction, PDF/A, PDF/UA and e-invoices, rendering, PostScript, signatures with time-stamps, validation and LTV,
+  and encryption with passwords and certificates. CI runs the unit tests on .NET Framework 4.8 as well. See
+  [Platforms](docs/guide/platforms.md) for what to know: C# 9 or later, `ExternalSigner` for signers, ML-DSA with
+  .NET 10 only, and `X509RevocationMode.Offline`.
+  - Where .NET Framework lacks a feature, the build has a managed implementation, and the tests compare it with the
+    one of .NET: the RFC 3161 time-stamp types (also with hundreds of damaged tokens on every run), the certificate
+    chain with custom trust anchors (the same flags as X509Chain on Windows), zlib and deflate decoding that reports
+    damaged data as .NET does, HTTP requests whose redirects are checked as on .NET, and decimal numbers read as the
+    nearest double (.NET Framework's `double.Parse` is off in the last bit for some numbers of 17 and more digits).
+  - Requests for time-stamps, OCSP responses and CRLs wait for no thread of the thread pool, which may be busy on
+    .NET Framework: they resolve names, send and read on the calling thread.
+  - The build depends on Microsoft packages for what .NET has built in: System.Memory, Microsoft.Bcl.Memory,
+    Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography and System.Formats.Asn1.
+- **`ExternalSigner`:** a base class for `IExternalSigner` that implements the optional members – `SignHash` with an
+  RSA padding and `SignData` – as the default implementations of the interface do. On .NET Framework interfaces have
+  no default implementations, so a signer derives from it there.
+
+### Changed
+
+- **Indic scripts:** the syllables are found by an automaton of the syllable grammar instead of regular expressions,
+  with the same results, in time linear in the length of the text on every platform.
+
+### Fixed
+
+- **Certificate encryption:** opening a document that another program encrypted for an EC key (ECDH key agreement)
+  with that certificate threw `ArgumentException` with the .NET 8 build when the certificate came from a PKCS #12
+  file. Such documents open where the platform's CMS decrypts the entry; otherwise `PdfPasswordException` says that
+  the document is encrypted for the certificate but its private key cannot decrypt it here.
+- **Signatures:** a signed attribute of the wrong type, such as a message digest that is no OCTET STRING, is still a
+  format failure, but the result now has the signer certificate and the other details; before, the validation of
+  the signature stopped there.
+
 ## 1.10.0
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.10.0. It reads and writes

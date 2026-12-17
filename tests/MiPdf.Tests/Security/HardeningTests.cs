@@ -231,7 +231,7 @@ public class HardeningTests
                     for (int k = 0; k < 1 + rnd.Next(20); k++) data[rnd.Next(data.Length)] = (byte)rnd.Next(256);
                     break;
                 case 1:
-                    data = data[..rnd.Next(1, data.Length)];
+                    data = data.AsSpan()[..rnd.Next(1, data.Length)].ToArray();
                     break;
                 case 2:
                     for (int k = 0; k < 1 + rnd.Next(10); k++)
@@ -242,7 +242,7 @@ public class HardeningTests
                     break;
                 default:
                     int a = rnd.Next(data.Length), len = Math.Min(rnd.Next(1, 500), data.Length - a);
-                    data = [.. data[..a], .. data[(a + len)..]];
+                    data = [.. data.AsSpan()[..a], .. data.AsSpan()[(a + len)..]];
                     break;
             }
             Exercise(data);

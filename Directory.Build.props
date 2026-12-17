@@ -18,4 +18,12 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
   </PropertyGroup>
+  <!-- netstandard2.0: its libraries carry no nullable annotations (string.IsNullOrEmpty does not say that the
+       string is not null afterwards), so the compiler would warn about values the code has checked. The null
+       analysis runs on the same code in the net8.0 and net10.0 builds, and so do the checks of the XML comments
+       (a cref to an API that netstandard2.0 lacks). The annotations stay in the assemblies for their users. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+    <Nullable>annotations</Nullable>
+    <NoWarn>$(NoWarn);CS1574</NoWarn>
+  </PropertyGroup>
 </Project>

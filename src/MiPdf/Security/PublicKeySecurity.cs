@@ -66,11 +66,15 @@ internal static class PublicKeySecurity
         if (entries.Count == 0) throw new PdfException("Encryption dictionary without /Recipients.");
 
         byte[]? content = null;
+        bool addressed = false;
         foreach (var entry in entries)
         {
-            content = TryDecrypt(entry, certificate);
+            content = TryDecrypt(entry, certificate, ref addressed);
             if (content != null) break;
         }
+        if (content == null && addressed)
+            throw new PdfPasswordException("The document is encrypted for this certificate, but its private key cannot decrypt it here "
+                + "(RSA key transport is supported; ECDH key agreement only where the platform decrypts it).");
         if (content == null || content.Length < 24)
             throw new PdfPasswordException("The document is not encrypted for this certificate.");
 
@@ -117,27 +121,72 @@ internal static class PublicKeySecurity
         return kinds;
     }
 
-    /// <summary>Decrypts one /Recipients entry with the certificate's private key, or returns null if it is not addressed to it.</summary>
-    private static byte[]? TryDecrypt(byte[] entry, X509Certificate2 certificate)
+    /// <summary>
+    /// Decrypts one /Recipients entry with the certificate's private key, or returns null if it is not addressed to it
+    /// or its key cannot decrypt it (<paramref name="addressed"/> then says that a recipient was the certificate).
+    /// </summary>
+    private static byte[]? TryDecrypt(byte[] entry, X509Certificate2 certificate, ref bool addressed)
     {
+        var cms = new EnvelopedCms();
         try
         {
-            var cms = new EnvelopedCms();
             cms.Decode(entry);
-            foreach (var recipient in cms.RecipientInfos)
-            {
-                if (!Matches(recipient.RecipientIdentifier, certificate)) continue;
-                using AsymmetricAlgorithm? key = certificate.GetRSAPrivateKey() ?? (AsymmetricAlgorithm?)certificate.GetECDiffieHellmanPrivateKey();
-                if (key == null) return null;
-                cms.Decrypt(recipient, key);
-                return cms.ContentInfo.Content;
-            }
         }
         catch (CryptographicException)
         {
-            // not readable or not for this certificate
+            return null; // not readable
+        }
+        foreach (var recipient in cms.RecipientInfos)
+        {
+            if (!Matches(recipient.RecipientIdentifier, certificate)) continue;
+            addressed = true;
+            try
+            {
+                Decrypt(cms, recipient, certificate);
+                return cms.ContentInfo.Content;
+            }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException or PlatformNotSupportedException or NotSupportedException)
+            {
+                // the key is missing or cannot decrypt this recipient
+            }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Decrypts for the recipient: RSA key transport with the RSA key of the certificate; ECDH key agreement with its
+    /// ECDH key where .NET decrypts with it (its managed CMS, not that of Windows), otherwise by the platform with the
+    /// certificate. netstandard2.0 has neither that overload nor ECDiffieHellman: the platform decrypts with the
+    /// certificate.
+    /// </summary>
+    private static void Decrypt(EnvelopedCms cms, RecipientInfo recipient, X509Certificate2 certificate)
+    {
+#if !NETSTANDARD2_0
+        if (recipient.Type == RecipientInfoType.KeyTransport)
+        {
+            using var rsa = certificate.GetRSAPrivateKey() ?? throw new CryptographicException("The certificate has no RSA private key.");
+            cms.Decrypt(recipient, rsa);
+            return;
+        }
+        if (recipient.Type == RecipientInfoType.KeyAgreement)
+        {
+            try
+            {
+                // ArgumentException on .NET 8 for an EC key Windows keeps as ECDSA key (from a PKCS #12 file)
+                using var ecdh = certificate.GetECDiffieHellmanPrivateKey();
+                if (ecdh != null)
+                {
+                    cms.Decrypt(recipient, ecdh);
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
+            {
+                // the platform may still decrypt it with the certificate
+            }
+        }
+#endif
+        cms.Decrypt(recipient, new X509Certificate2Collection(certificate));
     }
 
     private static bool Matches(SubjectIdentifier identifier, X509Certificate2 certificate) =>

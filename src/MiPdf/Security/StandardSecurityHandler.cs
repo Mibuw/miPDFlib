@@ -190,7 +190,7 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
     /// after them are ignored, as after /O and /U.
     /// </summary>
     private static byte[] FileKeyEntry(byte[] value, string name) => value.Length >= 32
-        ? value[..32]
+        ? value.AsSpan(0, 32).ToArray()
         : throw new PdfException($"Damaged encryption dictionary: /{name} has {value.Length} bytes instead of 32.");
 
     internal static Cipher CipherFromFilter(PdfDictionary encrypt, string name)
@@ -322,7 +322,7 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
     private static byte[] Utf8Password(string password)
     {
         var bytes = Encoding.UTF8.GetBytes(password.Normalize(NormalizationForm.FormKC));
-        return bytes.Length > 127 ? bytes[..127] : bytes;
+        return bytes.Length > 127 ? bytes.AsSpan(0, 127).ToArray() : bytes;
     }
 
     /// <summary>Algorithm 2: file encryption key for revisions 2–4.</summary>

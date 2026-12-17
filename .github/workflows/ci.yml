@@ -25,7 +25,13 @@ jobs:
             10.0.x
       - run: dotnet restore --locked-mode
       - run: dotnet build --no-restore -c Release
-      - run: dotnet test --no-build -c Release --verbosity normal
+      # .NET 8 and .NET 10 everywhere; .NET Framework 4.8 (the netstandard2.0 build) on Windows
+      - if: runner.os == 'Windows'
+        run: dotnet test --no-build -c Release --verbosity normal
+      - if: runner.os != 'Windows'
+        run: |
+          dotnet test tests/MiPdf.Tests --no-build -c Release --verbosity normal -f net8.0
+          dotnet test tests/MiPdf.Tests --no-build -c Release --verbosity normal -f net10.0
 
   # Line and branch coverage of the libraries on .NET 10 (coverlet, tests/coverage.runsettings): tests/coverage-summary.py
   # writes the libraries, their folders and the files with the most branches not covered into the job summary, and the

@@ -44,7 +44,7 @@ public class StructureImportTests
         foreach (var page in doc.Pages)
         {
             var content = Encoding.Latin1.GetString(page.GetContentBytes());
-            var mcids = Regex.Matches(content, @"/MCID (\d+)").Select(m => int.Parse(m.Groups[1].Value)).ToList();
+            var mcids = Regex.Matches(content, @"/MCID (\d+)").Cast<Match>().Select(m => int.Parse(m.Groups[1].Value)).ToList();
             if (mcids.Count == 0) continue;
             var owners = (PdfArray)parentTree[page.Dictionary.GetInt(PdfName.Get("StructParents"))].Resolve()!;
             foreach (int mcid in mcids)

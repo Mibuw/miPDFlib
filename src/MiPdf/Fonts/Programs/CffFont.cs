@@ -182,7 +182,7 @@ internal sealed class CffFont
                     case 0xC: text.Append("E-"); break;
                     case 0xE: text.Append('-'); break;
                     case 0xF:
-                        return double.TryParse(text.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : 0;
+                        return MiPdf.IO.RealNumbers.TryParse(text.ToString(), System.Globalization.NumberStyles.Float, out double v) ? v : 0;
                 }
             }
         }

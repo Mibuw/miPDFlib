@@ -1,1 +1,8 @@
 #nullable enable
+MiPdf.Signatures.ExternalSigner
+MiPdf.Signatures.ExternalSigner.ExternalSigner() -> void
+abstract MiPdf.Signatures.ExternalSigner.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
+abstract MiPdf.Signatures.ExternalSigner.CertificateChain.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
+abstract MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> byte[]!
+virtual MiPdf.Signatures.ExternalSigner.SignData(byte[]! data) -> byte[]!
+virtual MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Security.Cryptography.RSASignaturePadding! padding) -> byte[]!

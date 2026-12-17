@@ -27,10 +27,17 @@ public class AuditGraphicsLimitTests
 
     /// <summary>
     /// The most memory held while <paramref name="work"/> runs: the largest heap after a garbage collection, less the
-    /// heap before. What is allocated and dropped again (most of the work) does not count.
+    /// heap before. What is allocated and dropped again (most of the work) does not count. Null on .NET Framework, where
+    /// the work only runs: it has no size of the heap after a collection, and its count of the bytes allocated also
+    /// counts what older generations have not freed yet (twice the memory held and more, depending on the collections
+    /// before). .NET 8 and .NET 10 measure the same code.
     /// </summary>
-    private static long PeakHeap(Action work)
+    internal static long? PeakHeap(Action work)
     {
+#if NETFRAMEWORK
+        work();
+        return null;
+#else
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -51,6 +58,7 @@ public class AuditGraphicsLimitTests
             sampler.Join();
         }
         return Math.Max(peak, GC.GetGCMemoryInfo().HeapSizeBytes) - baseline;
+#endif
     }
 
     private const string Visible = "BT /F1 12 Tf 72 700 Td (Visible) Tj ET\n";
@@ -133,12 +141,12 @@ public class AuditGraphicsLimitTests
         var clock = Stopwatch.StartNew();
         PdfException? ex = null;
 
-        long held = PeakHeap(() => ex = Assert.Throws<PdfException>(() => PdfGraphicsExtractor.ExtractPaths(doc.GetPage(1))));
+        long? held = PeakHeap(() => ex = Assert.Throws<PdfException>(() => PdfGraphicsExtractor.ExtractPaths(doc.GetPage(1))));
 
         Assert.Equal("Page 1 has more than 5,000,000 path segments (PathExtractionOptions.MaxSegments).", ex!.Message);
         Assert.True(clock.Elapsed < TestHelpers.Seconds(20), $"{clock.Elapsed.TotalSeconds:F1} s");
         // the paths kept until the limit: some 50 bytes for each segment counted
-        Assert.True(held < 512 * MB, $"{held / MB} MB held");
+        Assert.True(held is null or < 512 * MB, $"{held / MB} MB held");
     }
 
     [Theory]
@@ -449,9 +457,9 @@ public class AuditGraphicsLimitTests
         var page = doc.GetPage(1);
         page.GetContentBytes();
 
-        long held = PeakHeap(() => Run(page, operation));
+        long? held = PeakHeap(() => Run(page, operation));
 
-        Assert.True(held < 64 * MB, $"{held / MB} MB held");
+        Assert.True(held is null or < 64 * MB, $"{held / MB} MB held");
     }
 
     // ------------------------------------------------------------------ operands (F-25)
@@ -509,10 +517,10 @@ public class AuditGraphicsLimitTests
         var clock = Stopwatch.StartNew();
 
         // the default time limit of rendering, scaled as the test's own for the instrumented coverage run
-        long held = PeakHeap(() => PdfRenderer.Render(page, new PdfRenderOptions { Dpi = 72, Timeout = TestHelpers.Seconds(60) }));
+        long? held = PeakHeap(() => PdfRenderer.Render(page, new PdfRenderOptions { Dpi = 72, Timeout = TestHelpers.Seconds(60) }));
 
         Assert.True(clock.Elapsed < TestHelpers.Seconds(30), $"{clock.Elapsed.TotalSeconds:F1} s");
-        Assert.True(held < 512 * MB, $"{held / MB} MB held");
+        Assert.True(held is null or < 512 * MB, $"{held / MB} MB held");
         Assert.Contains(reported, d => d.Code == PdfDiagnosticCode.MemoryLimit && d.Message.StartsWith("A path or text is too large to paint at once", StringComparison.Ordinal));
     }
 

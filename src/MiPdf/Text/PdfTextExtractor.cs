@@ -340,7 +340,7 @@ public static class PdfTextExtractor
 
     /// <summary>The matches of a pattern in the text of a line (empty matches left out).</summary>
     internal static Func<string, List<(int Index, int Length)>> Matcher(System.Text.RegularExpressions.Regex pattern) =>
-        s => pattern.Matches(s).Where(m => m.Length > 0).Select(m => (m.Index, m.Length)).ToList();
+        s => pattern.Matches(s).Cast<System.Text.RegularExpressions.Match>().Where(m => m.Length > 0).Select(m => (m.Index, m.Length)).ToList();
 
     private static IReadOnlyList<PdfRectangle> Search(PdfPage page, Func<string, List<(int Index, int Length)>> matcher)
     {

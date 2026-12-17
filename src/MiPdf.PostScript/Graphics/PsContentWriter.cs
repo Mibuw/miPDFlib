@@ -330,7 +330,7 @@ internal sealed class PsContentWriter
             if (!pattern.Colored)
             {
                 int n = c.Family switch { PsColorFamily.DeviceGray => 1, PsColorFamily.DeviceRGB => 3, _ => 4 };
-                Numbers(4, new[] { c.C0, c.C1, c.C2, c.C3 }[..n]);
+                Numbers(4, new[] { c.C0, c.C1, c.C2, c.C3 }.AsSpan(0, n).ToArray());
             }
             _sb.Append('/').Append(name.Value).Append(stroke ? " SCN\n" : " scn\n");
             return;

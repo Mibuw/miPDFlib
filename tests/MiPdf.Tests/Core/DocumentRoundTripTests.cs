@@ -141,7 +141,7 @@ public class DocumentRoundTripTests
             "wrong-startxref" => Encoding.Latin1.GetBytes(text[..startxref] + "startxref\n17\n%%EOF\n"),
             // the last cross-reference section (table or stream object) and everything after it is gone
             "no-xref" => Encoding.Latin1.GetBytes(text[..XrefStart(text, startxref)] + "%%EOF\n"),
-            "truncated" => pdf[..(startxref - 5)],
+            "truncated" => pdf.AsSpan()[..(startxref - 5)].ToArray(),
             _ => throw new ArgumentException(damage),
         };
 

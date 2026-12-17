@@ -296,7 +296,7 @@ public class StressFindingsTests
         // a window: nothing outside of it is computed or reported
         var window = Rows(general: false, left: 20, top: 8, right: 40, bottom: 12);
         Assert.Equal(Enumerable.Range(8, 5), window.Keys.Order());
-        Assert.All(window.Values, row => Assert.Equal(Enumerable.Repeat(1f, 21), row[20..41]));
+        Assert.All(window.Values, row => Assert.Equal(Enumerable.Repeat(1f, 21), row.AsSpan()[20..41].ToArray()));
         Assert.All(window.Values, row => Assert.Equal(0f, row[19] + row[42]));
     }
 

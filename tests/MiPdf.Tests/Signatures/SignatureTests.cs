@@ -59,13 +59,13 @@ public sealed class TestPki : IDisposable
 }
 
 /// <summary>An "HSM" that only exposes hash signing.</summary>
-internal sealed class FakeHsm(X509Certificate2 certificate, Func<byte[], HashAlgorithmName, byte[]> sign) : IExternalSigner
+internal sealed class FakeHsm(X509Certificate2 certificate, Func<byte[], HashAlgorithmName, byte[]> sign) : ExternalSigner
 {
     public int Calls { get; private set; }
-    public X509Certificate2 Certificate => certificate;
-    public IReadOnlyList<X509Certificate2> CertificateChain => Array.Empty<X509Certificate2>();
+    public override X509Certificate2 Certificate => certificate;
+    public override IReadOnlyList<X509Certificate2> CertificateChain => Array.Empty<X509Certificate2>();
 
-    public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm)
+    public override byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm)
     {
         Calls++;
         return sign(hash, hashAlgorithm);
@@ -175,7 +175,8 @@ public class SignatureTests : IClassFixture<TestPki>
 
         // the service creates a detached CMS container
         var cms = new SignedCms(new ContentInfo(dataToSign), detached: true);
-        cms.ComputeSignature(new CmsSigner(_pki.Rsa), silent: true);
+        // only the signer certificate: SignedCms of .NET Framework builds the chain to a trusted root for the other options
+        cms.ComputeSignature(new CmsSigner(_pki.Rsa) { IncludeOption = X509IncludeOption.EndCertOnly }, silent: true);
         var container = cms.Encode();
 
         // step 2: embed (here via the stored bytes and the field name)

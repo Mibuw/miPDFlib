@@ -21,10 +21,10 @@ public class FilterTests
     {
         var data = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(0, 2000).Select(i => i.ToString())));
         var encoded = FlateFilter.Encode(data);
-        var truncated = encoded[..(encoded.Length / 2)];
+        var truncated = encoded.AsSpan()[..(encoded.Length / 2)].ToArray();
         var decoded = FlateFilter.Decode(truncated);
         Assert.True(decoded.Length > 0);
-        Assert.Equal(data[..decoded.Length], decoded);
+        Assert.Equal(data.AsSpan()[..decoded.Length].ToArray(), decoded);
     }
 
     private static byte[] Deflate(byte[] data)

@@ -36,69 +36,128 @@ internal static class CmsVerifier
     /// <exception cref="CryptographicException">The signature does not match the data or cannot be verified.</exception>
     public static void Verify(SignedCms cms, byte[] encoded, Func<HashAlgorithmName, byte[]> digest)
     {
-        var signerInfo = cms.SignerInfos[0];
-        var digestAlgorithm = DigestName(signerInfo.DigestAlgorithm.Value)
-            ?? throw new SignatureCheckException(SignatureFailure.Unsupported, $"Unsupported digest algorithm {signerInfo.DigestAlgorithm.Value}.");
-        var certificate = signerInfo.Certificate
+        var signerInfo = ReadFirstSignerInfo(encoded);
+        if (DigestName(signerInfo.DigestAlgorithm) == null)
+            throw new SignatureCheckException(SignatureFailure.Unsupported, $"Unsupported digest algorithm {signerInfo.DigestAlgorithm}.");
+        var certificate = cms.SignerInfos[0].Certificate
             ?? throw new SignatureCheckException(SignatureFailure.NoSignerCertificate, "The signer certificate is not included.");
+        Verify(signerInfo, cms.ContentInfo.ContentType.Value, certificate, digest);
+    }
+
+    /// <summary>
+    /// Verifies <paramref name="signerInfo"/> with the certificate of its signer: the message digest attribute against
+    /// the digest of the content (<paramref name="digest"/> returns it for an algorithm), the content type attribute
+    /// against <paramref name="contentType"/>, and the signature value.
+    /// </summary>
+    /// <exception cref="CryptographicException">The signature does not match the data or cannot be verified.</exception>
+    internal static void Verify(SignerInfoFields signerInfo, string? contentType, X509Certificate2 certificate, Func<HashAlgorithmName, byte[]> digest)
+    {
+        try
+        {
+            VerifyCore(signerInfo, contentType, certificate, digest);
+        }
+        catch (Exception ex) when (ex is AsnContentException or OverflowException)
+        {
+            // values that are not what they must be (a message digest that is no OCTET STRING, a salt length beyond int):
+            // a format failure, as when the signature cannot be read at all
+            throw new SignatureCheckException(SignatureFailure.Format, "Invalid SignerInfo: " + ex.Message);
+        }
+    }
+
+    private static void VerifyCore(SignerInfoFields signerInfo, string? contentType, X509Certificate2 certificate, Func<HashAlgorithmName, byte[]> digest)
+    {
+        var digestAlgorithm = DigestName(signerInfo.DigestAlgorithm)
+            ?? throw new SignatureCheckException(SignatureFailure.Unsupported, $"Unsupported digest algorithm {signerInfo.DigestAlgorithm}.");
         var documentDigest = digest(digestAlgorithm);
 
-        var (signedAttributes, signatureAlgorithm, signature) = ReadSignerInfo(encoded);
         byte[] signedHash;
-        if (signedAttributes == null)
+        byte[]? signedAttributes = null;
+        if (signerInfo.SignedAttributes == null)
         {
             // no signed attributes: the signature is over the digest of the content itself
-            if (SignatureAlgorithms.IsPostQuantum(SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithm.Value).Name))
+            if (SignatureAlgorithms.IsPostQuantum(SignatureAlgorithms.SignatureName(signerInfo.SignatureAlgorithmOid).Name))
                 throw new SignatureCheckException(SignatureFailure.Unsupported, "Post-quantum signatures without signed attributes are not supported.");
             signedHash = documentDigest;
         }
         else
         {
-            var messageDigest = SingleAttribute(signerInfo, OidMessageDigest)
+            var messageDigest = SingleAttribute(signerInfo.SignedAttributes, OidMessageDigest)
                 ?? throw new SignatureCheckException(SignatureFailure.Format, "The message digest attribute is missing.");
             var expected = new AsnReader(messageDigest, AsnEncodingRules.BER).ReadOctetString();
             if (!CryptographicOperations.FixedTimeEquals(expected, documentDigest))
                 throw new CryptographicException("The message digest does not match the signed data.");
-            if (SingleAttribute(signerInfo, OidContentType) is { } contentType &&
-                new AsnReader(contentType, AsnEncodingRules.BER).ReadObjectIdentifier() != cms.ContentInfo.ContentType.Value)
+            if (SingleAttribute(signerInfo.SignedAttributes, OidContentType) is { } type &&
+                new AsnReader(type, AsnEncodingRules.BER).ReadObjectIdentifier() != contentType)
                 throw new CryptographicException("The content type attribute does not match the content.");
             // the signature covers the DER encoding of the attributes with the SET OF tag instead of [0]
+            signedAttributes = (byte[])signerInfo.SignedAttributes.Clone();
             signedAttributes[0] = 0x31;
             signedHash = CmsBuilder.Hash(digestAlgorithm, signedAttributes);
         }
 
-        if (!VerifySignatureValue(certificate, signatureAlgorithm, digestAlgorithm, signedHash, signedAttributes, signature))
+        if (!VerifySignatureValue(certificate, signerInfo.SignatureAlgorithm, digestAlgorithm, signedHash, signedAttributes, signerInfo.Signature))
             throw new CryptographicException("The signature value is invalid.");
     }
 
-    private static byte[]? SingleAttribute(SignerInfo signerInfo, string oid)
+    /// <summary>The value of a signed attribute (DER of its only value), or null if there is none.</summary>
+    /// <exception cref="SignatureCheckException">The attribute occurs more than once or has not exactly one value.</exception>
+    private static byte[]? SingleAttribute(byte[] signedAttributes, string oid)
     {
         byte[]? value = null;
-        foreach (var attribute in signerInfo.SignedAttributes)
+        try
         {
-            if (attribute.Oid.Value != oid) continue;
-            if (value != null || attribute.Values.Count != 1) throw new SignatureCheckException(SignatureFailure.Format, $"The attribute {oid} must occur exactly once.");
-            value = attribute.Values[0].RawData;
+            var attributes = new AsnReader(signedAttributes, AsnEncodingRules.BER).ReadSetOf(skipSortOrderValidation: true, expectedTag: Context0);
+            while (attributes.HasData)
+            {
+                var attribute = attributes.ReadSequence();
+                if (attribute.ReadObjectIdentifier() != oid) continue;
+                var values = attribute.ReadSetOf(skipSortOrderValidation: true);
+                byte[]? first = values.HasData ? values.ReadEncodedValue().ToArray() : null;
+                if (value != null || first == null || values.HasData)
+                    throw new SignatureCheckException(SignatureFailure.Format, $"The attribute {oid} must occur exactly once.");
+                value = first;
+            }
+        }
+        catch (AsnContentException ex)
+        {
+            throw new CryptographicException("Invalid signed attributes: " + ex.Message, ex);
         }
         return value;
     }
 
-    /// <summary>Reads the raw signed attributes ([0]), the signature algorithm and the signature value of the first SignerInfo.</summary>
-    private static (byte[]? SignedAttributes, ReadOnlyMemory<byte> SignatureAlgorithm, byte[] Signature) ReadSignerInfo(byte[] encoded)
+    /// <summary>The fields of the first SignerInfo of a CMS SignedData (zero padding after it is ignored).</summary>
+    /// <exception cref="CryptographicException">The CMS or the SignerInfo is malformed.</exception>
+    internal static SignerInfoFields ReadFirstSignerInfo(byte[] encoded)
     {
         try
         {
-            var signerInfo = new AsnReader(CmsUtil.ReadFirstSignerInfo(encoded, out _, out _), AsnEncodingRules.BER).ReadSequence();
+            return ReadSignerInfo(CmsUtil.ReadFirstSignerInfo(encoded, out _, out _));
+        }
+        catch (PdfException ex)
+        {
+            throw new CryptographicException("Invalid SignerInfo: " + ex.Message, ex);
+        }
+    }
+
+    /// <summary>The fields of a SignerInfo (RFC 5652, 5.3) from its encoding.</summary>
+    /// <exception cref="CryptographicException">The SignerInfo is malformed.</exception>
+    internal static SignerInfoFields ReadSignerInfo(ReadOnlyMemory<byte> encoded)
+    {
+        try
+        {
+            var signerInfo = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
             signerInfo.ReadEncodedValue(); // version
-            signerInfo.ReadEncodedValue(); // sid
-            signerInfo.ReadEncodedValue(); // digestAlgorithm
+            var sid = signerInfo.ReadEncodedValue();
+            var digestAlgorithm = signerInfo.ReadSequence().ReadObjectIdentifier();
             byte[]? attributes = null;
             if (signerInfo.PeekTag().HasSameClassAndValue(Context0)) attributes = signerInfo.ReadEncodedValue().ToArray();
             var algorithm = signerInfo.ReadEncodedValue();
+            var algorithmOid = new AsnReader(algorithm, AsnEncodingRules.BER).ReadSequence().ReadObjectIdentifier();
             var signature = signerInfo.ReadOctetString();
-            return (attributes, algorithm, signature);
+            ReadOnlyMemory<byte>? unsignedAttributes = signerInfo.HasData ? signerInfo.ReadEncodedValue() : null;
+            return new SignerInfoFields(sid, digestAlgorithm, attributes, algorithm, algorithmOid, signature, unsignedAttributes);
         }
-        catch (Exception ex) when (ex is AsnContentException or PdfException)
+        catch (AsnContentException ex)
         {
             throw new CryptographicException("Invalid SignerInfo: " + ex.Message, ex);
         }
@@ -191,3 +250,14 @@ internal static class CmsVerifier
             throw new CryptographicException("Unsupported RSASSA-PSS parameters.");
     }
 }
+
+/// <summary>The fields of a SignerInfo (RFC 5652, 5.3), read from its encoding.</summary>
+/// <param name="SignerIdentifier">The sid: an IssuerAndSerialNumber or a [0] SubjectKeyIdentifier (encoded).</param>
+/// <param name="DigestAlgorithm">The OID of the digest algorithm.</param>
+/// <param name="SignedAttributes">The signed attributes as encoded ([0] SET OF Attribute), or null.</param>
+/// <param name="SignatureAlgorithm">The signature algorithm (encoded AlgorithmIdentifier).</param>
+/// <param name="SignatureAlgorithmOid">The OID of the signature algorithm.</param>
+/// <param name="Signature">The signature value.</param>
+/// <param name="UnsignedAttributes">The unsigned attributes as encoded ([1] SET OF Attribute), or null.</param>
+internal sealed record SignerInfoFields(ReadOnlyMemory<byte> SignerIdentifier, string DigestAlgorithm, byte[]? SignedAttributes,
+    ReadOnlyMemory<byte> SignatureAlgorithm, string SignatureAlgorithmOid, byte[] Signature, ReadOnlyMemory<byte>? UnsignedAttributes);

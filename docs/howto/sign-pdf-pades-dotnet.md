@@ -88,14 +88,15 @@ File.WriteAllBytes("contract-lta.pdf", lta.Pdf);                  // lta.Level =
 
 ## 5. Keys in an HSM, smart card or cloud signing service
 
-If the private key cannot be exported, implement `IExternalSigner`. Only the hash is passed to it:
+If the private key cannot be exported, implement `IExternalSigner`, most simply by deriving from `ExternalSigner`,
+which works on .NET Framework as well. Only the hash is passed to it:
 
 ```csharp
-public sealed class HsmSigner : IExternalSigner
+public sealed class HsmSigner(X509Certificate2 certificate, IReadOnlyList<X509Certificate2> chain) : ExternalSigner
 {
-    public X509Certificate2 Certificate { get; init; } = null!;                       // signer certificate
-    public IReadOnlyList<X509Certificate2> CertificateChain { get; init; } = [];       // intermediates to embed
-    public byte[] SignHash(byte[] hash, HashAlgorithmName algorithm) => hsm.Sign(hash, algorithm);
+    public override X509Certificate2 Certificate => certificate;                    // signer certificate
+    public override IReadOnlyList<X509Certificate2> CertificateChain => chain;      // intermediates to embed
+    public override byte[] SignHash(byte[] hash, HashAlgorithmName algorithm) => hsm.Sign(hash, algorithm);
 }
 ```
 

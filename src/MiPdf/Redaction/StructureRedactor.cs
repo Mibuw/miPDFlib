@@ -1,3 +1,8 @@
+#if NETSTANDARD2_0
+using IReadOnlySetOfInt = System.Collections.Generic.ISet<int>; // IReadOnlySet<T> is .NET 5+
+#else
+using IReadOnlySetOfInt = System.Collections.Generic.IReadOnlySet<int>;
+#endif
 using MiPdf.Objects;
 
 namespace MiPdf.Redaction;
@@ -21,7 +26,7 @@ internal static class StructureRedactor
     /// <paramref name="removed"/>; and, if <paramref name="matches"/> is given, every text of an element that matches.
     /// </summary>
     public static void Redact(PdfDocument document, IReadOnlyCollection<(int Key, int Mcid)> content, IReadOnlyCollection<int> objects,
-        IReadOnlySet<int> removed, Func<string, bool>? matches, RedactionResult result)
+        IReadOnlySetOfInt removed, Func<string, bool>? matches, RedactionResult result)
     {
         if (content.Count == 0 && objects.Count == 0 && removed.Count == 0 && matches == null) return;
         if (document.Catalog.GetDictionary(PdfName.Get("StructTreeRoot")) is not { } root) return;
@@ -117,7 +122,7 @@ internal static class StructureRedactor
     }
 
     /// <summary>An object reference (<c>/Type /OBJR</c>) to a removed annotation or image.</summary>
-    private static bool RefersToRemoved(PdfObject item, IReadOnlySet<int> removed) =>
+    private static bool RefersToRemoved(PdfObject item, IReadOnlySetOfInt removed) =>
         removed.Count > 0 && item.Resolve() is PdfDictionary d && d.GetName(PdfName.Type)?.Value == "OBJR"
         && d[PdfName.Get("Obj")] is PdfReference r && removed.Contains(r.ObjectNumber);
 

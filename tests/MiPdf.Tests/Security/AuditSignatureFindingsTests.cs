@@ -68,6 +68,11 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         return doc.ToArray(new PdfSaveOptions { Incremental = true });
     }
 
+    private sealed class OnDispose(Action action) : IDisposable
+    {
+        public void Dispose() => action();
+    }
+
     /// <summary>A time-stamp authority that stamps any hash with a fixed time.</summary>
     private sealed class Tsa(X509Certificate2 certificate, DateTimeOffset time) : ITimestampClient
     {
@@ -147,7 +152,8 @@ public sealed class AuditSignatureFindingsTests : IDisposable
     public void TheValidatorMakesNoRequestsToUrlsFromTheDocument()
     {
         // a listener on the loopback address stands for an internal service
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        var listener = new TcpListener(IPAddress.Loopback, 0); // not IDisposable on .NET Framework
+        using var stopListener = new OnDispose(listener.Stop);
         listener.Start();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         int connections = 0;

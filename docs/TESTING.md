@@ -7,7 +7,7 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 
 | Method | What it checks | When |
 |---|---|---|
-| [Unit tests](#unit-tests) | 1697 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10 |
+| [Unit tests](#unit-tests) | 2075 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, and on Windows with .NET Framework 4.8 |
 | [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
 | [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
 | [Attack files](#attack-files) | crafted files for the published attacks on PDF processing and signatures | every test run |
@@ -25,10 +25,25 @@ The figures are those of December 2026 (version 1.10.0).
 
 ## Unit tests
 
-[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 1697 tests (xUnit). They run
-on Linux and Windows, with .NET 8 and with .NET 10, as the libraries are built for both; 10 of them need .NET 10 (the
-ML-DSA post-quantum signatures). The build treats every compiler warning as an error, including those of NuGet's
-audit of packages with known vulnerabilities.
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2075 tests (xUnit). They run on
+Linux and Windows, with .NET 8 and with .NET 10, and on Windows with .NET Framework 4.8, which uses the netstandard2.0
+build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 222 need .NET, most of them
+because they compare the managed implementations of the netstandard2.0 build with those of .NET:
+
+- the RFC 3161 time-stamp types: tokens, TSTInfos, requests and responses of 125 kinds, and on every run 300 damaged
+  tokens and 600 damaged TSTInfos, which must be read or refused as .NET reads or refuses them;
+- the certificate chain with custom trust anchors: 58 chains – validity, signatures, path lengths, key usages, name
+  constraints, damaged extensions, offline revocation, loops – with the same flags as X509Chain on Windows and the
+  same decision elsewhere;
+- zlib and deflate decoding: the same bytes in each read and the same errors as ZLibStream and DeflateStream for
+  whole, truncated and damaged data;
+- decimal numbers: 200,000 random numbers – signs, exponents, numbers beyond the range of doubles and with 1,000
+  digits – read to the same double as double.Parse.
+
+The decisions of the chain, HTTP with checked redirects, the doubles of decimal numbers (midpoints between doubles go
+to the even one) and the automaton of the Indic syllable grammar (compared with Regex) are tested on .NET Framework as
+well. The build treats every compiler warning as an error, including those of NuGet's audit of packages with known
+vulnerabilities.
 
 ## Property-based tests
 

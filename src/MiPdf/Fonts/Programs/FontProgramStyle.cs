@@ -37,7 +37,7 @@ internal static class FontProgramStyle
                 string text = Encoding.Latin1.GetString(data, 0, clear > 0 && clear <= data.Length ? clear : Math.Min(data.Length, 4096));
                 var weight = Regex.Match(text, @"/Weight\s*\(([^)]*)\)");
                 var angle = Regex.Match(text, @"/ItalicAngle\s+(-?[\d.]+)");
-                bool italic = angle.Success && double.TryParse(angle.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var a) && Math.Abs(a) > 0.5;
+                bool italic = angle.Success && MiPdf.IO.RealNumbers.TryParse(angle.Groups[1].Value, System.Globalization.NumberStyles.Float, out var a) && Math.Abs(a) > 0.5;
                 return weight.Success || angle.Success ? (IsBoldWeight(weight.Groups[1].Value), italic) : null;
             });
         return null;

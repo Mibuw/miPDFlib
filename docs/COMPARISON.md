@@ -57,7 +57,7 @@ OfficeIMO are widely used in .NET. Each has a different focus, and in several ar
 
 | | Apache PDFBox 3.0 | PdfPig 0.1 | PDFsharp 6.5 / MigraDoc | QuestPDF 2026.9 | OfficeIMO.Pdf 3.6 | miPDFlib |
 |---|---|---|---|---|---|---|
-| Platform, licence | Java, Apache-2.0 | .NET, Apache-2.0 | .NET, AGPL-3.0 or commercial (since 6.5; MIT up to 6.2) | .NET, Community License (free below USD 1M revenue, with exclusions) or commercial | .NET, also .NET Framework 4.7.2 and .NET Standard 2.0; MIT | .NET, Apache-2.0 |
+| Platform, licence | Java, Apache-2.0 | .NET, Apache-2.0 | .NET, AGPL-3.0 or commercial (since 6.5; MIT up to 6.2) | .NET, Community License (free below USD 1M revenue, with exclusions) or commercial | .NET, also .NET Framework 4.7.2 and .NET Standard 2.0; MIT | .NET, also .NET Framework 4.7.2 and .NET Standard 2.0; Apache-2.0 |
 | Native dependencies | none | none | none | Skia, qpdf, HarfBuzz (bundled) | none (HarfBuzz optional) | none |
 | Create PDFs | low-level content | low-level, simple text | low-level (PDFsharp), layout engine (MigraDoc) | layout engine | layout API; conversion from Word, Excel, PowerPoint, HTML, Markdown and other formats with further OfficeIMO packages | low-level canvas and layout engine |
 | Modify, merge, split | yes, incremental saving | merge; incremental updates only in prerelease builds (objects added or replaced by hand; not for encrypted or repaired files) | yes | merge, overlay via qpdf | yes, incremental saving | yes; incremental saving with automatic change detection, also of encrypted and repaired files |

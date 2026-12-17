@@ -28,9 +28,13 @@ internal static class FlateFilter
             var result = Inflate(new ZLibStream(new MemoryStream(data), CompressionMode.Decompress), out bool ok);
             if (ok || result.Length > 0) return result;
         }
-        var raw = Inflate(new DeflateStream(new MemoryStream(data, hasZlibHeader ? 2 : 0, data.Length - (hasZlibHeader ? 2 : 0)),
-            CompressionMode.Decompress), out _);
-        return raw;
+        var deflateData = new MemoryStream(data, hasZlibHeader ? 2 : 0, data.Length - (hasZlibHeader ? 2 : 0));
+#if NETSTANDARD2_0
+        // the DeflateStream of .NET Framework and Mono does not report all damaged data
+        return Inflate(new InflateStream(deflateData, zlib: false), out _);
+#else
+        return Inflate(new DeflateStream(deflateData, CompressionMode.Decompress), out _);
+#endif
     }
 
     private static byte[] Inflate(Stream z, out bool ok)

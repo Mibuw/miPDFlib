@@ -163,7 +163,11 @@ internal static class SignatureAlgorithms
         {
             using (var rsa = certificate.GetRSAPublicKey()) if (rsa != null) return ("RSA", rsa.KeySize);
             using (var ec = certificate.GetECDsaPublicKey()) if (ec != null) return ("EC", ec.KeySize);
+#if NETSTANDARD2_0
+            if (certificate.PublicKey.Oid.Value == "1.2.840.10040.4.1") return ("DSA", certificate.PublicKey.Key.KeySize);
+#else
             using (var dsa = certificate.GetDSAPublicKey()) if (dsa != null) return ("DSA", dsa.KeySize);
+#endif
         }
         catch (CryptographicException) { }
         catch (PlatformNotSupportedException) { }
@@ -186,6 +190,6 @@ internal static class SignatureAlgorithms
     }
 
     /// <summary>The digests a signer info uses: its digest algorithm and the one its signature algorithm names.</summary>
-    public static IEnumerable<string?> Digests(SignerInfo signerInfo) =>
-        [DigestName(signerInfo.DigestAlgorithm.Value), SignatureName(signerInfo.SignatureAlgorithm.Value).Digest];
+    public static IEnumerable<string?> Digests(SignerInfoFields signerInfo) =>
+        [DigestName(signerInfo.DigestAlgorithm), SignatureName(signerInfo.SignatureAlgorithmOid).Digest];
 }

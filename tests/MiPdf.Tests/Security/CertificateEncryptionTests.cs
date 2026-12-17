@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.Pkcs;
 using System.Security.Cryptography.X509Certificates;
@@ -228,7 +229,7 @@ public sealed class CertificateEncryptionTests : IDisposable
         hash.AppendData(seed);
         foreach (var entry in entries) hash.AppendData(entry);
         if (!encryptMetadata) hash.AppendData(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
-        var key = hash.GetHashAndReset()[..keyBytes];
+        var key = hash.GetHashAndReset().AsSpan()[..keyBytes].ToArray();
 
         var recipients = new PdfArray(entries.Select(entry => (PdfObject)new PdfString(entry, hex: true)).ToArray());
         var encrypt = new PdfDictionary { [PdfName.Filter] = PdfName.Get("Adobe.PubSec"), [PdfName.V] = new PdfNumber(v) };
@@ -267,13 +268,190 @@ public sealed class CertificateEncryptionTests : IDisposable
             // the low 3 bytes of the object number and 2 of the generation, for AES with "sAlT"
             byte[] input = [.. fileKey, (byte)number, (byte)(number >> 8), (byte)(number >> 16), (byte)generation, (byte)(generation >> 8)];
             if (cfm == "AESV2") input = [.. input, .. "sAlT"u8];
-            key = MD5.HashData(input)[..Math.Min(fileKey.Length + 5, 16)];
+            key = MD5.HashData(input).AsSpan()[..Math.Min(fileKey.Length + 5, 16)].ToArray();
         }
         if (cfm == "V2") return Rc4.Apply(key, data);
         using var aes = Aes.Create();
         aes.Key = key;
         var iv = RandomNumberGenerator.GetBytes(16);
         return [.. iv, .. aes.EncryptCbc(data, iv, PaddingMode.PKCS7)];
+    }
+
+    /// <summary>A certificate for an EC key that may be used for key agreement, with its key, as from a PKCS #12 file.</summary>
+    private static X509Certificate2 CreateEcCertificate(string subject, out ECParameters publicKey)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyAgreement, true));
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+        publicKey = key.ExportParameters(false);
+        return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pkcs12, "secret"), "secret");
+    }
+
+    /// <summary>
+    /// An enveloped-data (RFC 5652, 6.1) of the content for an EC key by key agreement as RFC 5753 describes it, which
+    /// .NET does not write: an ephemeral key of the originator, ECDH with the key of the recipient, the KDF of ANSI X9.63
+    /// with SHA-256 and the content-encryption key wrapped with AES-256 (RFC 3394); the content in AES-256-CBC.
+    /// </summary>
+    private static byte[] KeyAgreementEntry(byte[] content, X509Certificate2 recipient, ECParameters recipientKey)
+    {
+        const string KeyWrap = "2.16.840.1.101.3.4.1.45";
+        var cek = RandomNumberGenerator.GetBytes(32);
+        var iv = RandomNumberGenerator.GetBytes(16);
+        byte[] encryptedContent;
+        using (var aes = Aes.Create())
+        {
+            aes.Key = cek;
+            encryptedContent = aes.EncryptCbc(content, iv, PaddingMode.PKCS7);
+        }
+
+        // ECC-CMS-SharedInfo: the key-wrap algorithm and the length of its key in bits
+        var sharedInfo = new AsnWriter(AsnEncodingRules.DER);
+        using (sharedInfo.PushSequence())
+        {
+            using (sharedInfo.PushSequence()) sharedInfo.WriteObjectIdentifier(KeyWrap);
+            using (sharedInfo.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 2, true))) sharedInfo.WriteOctetString(new byte[] { 0, 0, 1, 0 });
+        }
+        using var ephemeral = ECDiffieHellman.Create(recipientKey.Curve);
+        using var recipientPublic = ECDiffieHellman.Create(recipientKey);
+        var kek = ephemeral.DeriveKeyFromHash(recipientPublic.PublicKey, HashAlgorithmName.SHA256, null, [0, 0, 0, 1, .. sharedInfo.Encode()]);
+        var point = ephemeral.ExportParameters(false).Q;
+
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        {
+            writer.WriteObjectIdentifier("1.2.840.113549.1.7.3");
+            using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true)))
+            using (writer.PushSequence())
+            {
+                writer.WriteInteger(2);
+                using (writer.PushSetOf())
+                using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, true)))
+                {
+                    writer.WriteInteger(3);
+                    // originator [0]: the originatorKey [1], the ephemeral public key
+                    using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true)))
+                    using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 1, true)))
+                    {
+                        using (writer.PushSequence()) writer.WriteObjectIdentifier("1.2.840.10045.2.1");
+                        writer.WriteBitString([0x04, .. point.X!, .. point.Y!]);
+                    }
+                    // dhSinglePass-stdDH-sha256kdf-scheme with AES-256 key wrap
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier("1.3.132.1.11.1");
+                        using (writer.PushSequence()) writer.WriteObjectIdentifier(KeyWrap);
+                    }
+                    using (writer.PushSequence())
+                    using (writer.PushSequence())
+                    {
+                        using (writer.PushSequence())
+                        {
+                            writer.WriteEncodedValue(recipient.IssuerName.RawData);
+                            writer.WriteInteger(Convert.FromHexString(recipient.SerialNumber));
+                        }
+                        writer.WriteOctetString(AesKeyWrap(kek, cek));
+                    }
+                }
+                using (writer.PushSequence())
+                {
+                    writer.WriteObjectIdentifier("1.2.840.113549.1.7.1");
+                    using (writer.PushSequence())
+                    {
+                        writer.WriteObjectIdentifier("2.16.840.1.101.3.4.1.42");
+                        writer.WriteOctetString(iv);
+                    }
+                    writer.WriteOctetString(encryptedContent, new Asn1Tag(TagClass.ContextSpecific, 0));
+                }
+            }
+        }
+        return writer.Encode();
+    }
+
+    /// <summary>The AES key wrap of RFC 3394.</summary>
+    private static byte[] AesKeyWrap(byte[] kek, byte[] key)
+    {
+        int n = key.Length / 8;
+        var a = new byte[] { 0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6, 0xA6 };
+        var r = Enumerable.Range(0, n).Select(i => key.AsSpan(8 * i, 8).ToArray()).ToArray();
+        using var aes = Aes.Create();
+        aes.Key = kek;
+        aes.Mode = CipherMode.ECB;
+        aes.Padding = PaddingMode.None;
+        using var encryptor = aes.CreateEncryptor();
+        for (int j = 0; j < 6; j++)
+            for (int i = 0; i < n; i++)
+            {
+                var b = encryptor.TransformFinalBlock([.. a, .. r[i]], 0, 16);
+                long t = (long)n * j + i + 1;
+                for (int k = 0; k < 8; k++) a[k] = (byte)(b[k] ^ (byte)(t >> (8 * (7 - k))));
+                r[i] = b.AsSpan(8, 8).ToArray();
+            }
+        return [.. a, .. r.SelectMany(x => x)];
+    }
+
+    /// <summary>
+    /// Other writers encrypt for EC keys by ECDH key agreement (RFC 5753), which miPDFlib does not write. The kinds of
+    /// keys are read without a private key, and Alice's RSA key opens the document. Whether an EC key decrypts its
+    /// entry depends on the platform: .NET decrypts it with the ECDH key of the certificate in its managed CMS, the CMS
+    /// of Windows did not for these keys. The document then opens with the right file key, or PdfPasswordException
+    /// says that the key cannot decrypt it - no other exception (.NET 8 threw ArgumentException for an EC key from a
+    /// PKCS #12 file, which Windows keeps as ECDSA key). On .NET, Dave's ECDH key may be used for key agreement only.
+    /// </summary>
+    [Fact]
+    public void EcKeysOpenTheDocumentWhereThePlatformDecryptsTheirEntries()
+    {
+        var seed = RandomNumberGenerator.GetBytes(20);
+        var content = new byte[24];
+        seed.CopyTo(content, 0);
+        BinaryPrimitives.WriteInt32BigEndian(content.AsSpan(20), unchecked((int)0xFFFFF0C0) | (int)PdfPermissions.All);
+        using var carol = CreateEcCertificate("CN=Carol", out var carolKey);
+        var ecRecipients = new List<(X509Certificate2 Certificate, ECParameters Key)> { (carol, carolKey) };
+#if NET
+        using var daveKey = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        using var issuerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(new X500DistinguishedName("CN=Dave"), new PublicKey(daveKey), HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyAgreement, true));
+        using var davePublic = request.Create(new X500DistinguishedName("CN=Dave's CA"), X509SignatureGenerator.CreateForECDsa(issuerKey),
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1), new byte[] { 7 });
+        using var dave = davePublic.CopyWithPrivateKey(daveKey);
+        ecRecipients.Add((dave, daveKey.ExportParameters(false)));
+#endif
+        var forAlice = new EnvelopedCms(new ContentInfo(content));
+        forAlice.Encrypt(new CmsRecipient(X509CertificateLoader.LoadCertificate(_alice.RawData)));
+        var entries = new[] { forAlice.Encode() }.Concat(ecRecipients.Select(r => KeyAgreementEntry(content, r.Certificate, r.Key))).ToArray();
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+        hash.AppendData(seed);
+        foreach (var entry in entries) hash.AppendData(entry);
+        var key = hash.GetHashAndReset().AsSpan()[..16].ToArray();
+        var encrypt = new PdfDictionary
+        {
+            [PdfName.Filter] = PdfName.Get("Adobe.PubSec"),
+            [PdfName.V] = new PdfNumber(2),
+            [PdfName.SubFilter] = PdfName.Get("adbe.pkcs7.s4"),
+            [PdfName.Length] = new PdfNumber(128),
+            [PdfName.Get("Recipients")] = new PdfArray(entries.Select(entry => (PdfObject)new PdfString(entry, hex: true)).ToArray()),
+        };
+        Assert.Equal(new[] { "RSA", "ECDH" }, PublicKeySecurity.RecipientKeyKinds(encrypt));
+
+        var text = Encoding.ASCII.GetBytes("Secret string");
+        var encrypted = EncryptedWith(key, "V2", text, 7, 0);
+        Assert.Equal(text, PublicKeySecurity.Open(encrypt, _alice).DecryptString(encrypted, 7, 0));
+        foreach (var (certificate, _) in ecRecipients)
+        {
+            StandardSecurityHandler handler;
+            try
+            {
+                handler = PublicKeySecurity.Open(encrypt, certificate);
+            }
+            catch (PdfPasswordException ex)
+            {
+                Assert.Contains("encrypted for this certificate, but its private key cannot decrypt it here", ex.Message);
+                continue;
+            }
+            Assert.Equal(text, handler.DecryptString(encrypted, 7, 0));
+        }
     }
 
     [Fact]

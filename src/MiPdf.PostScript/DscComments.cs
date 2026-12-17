@@ -122,7 +122,7 @@ internal sealed class DscComments
         var n = new double[4];
         for (int i = 0; i < 4; i++)
         {
-            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out n[i]) || !double.IsFinite(n[i])
+            if (!MiPdf.IO.RealNumbers.TryParse(parts[i], NumberStyles.Float, out n[i]) || !double.IsFinite(n[i])
                 || Math.Abs(n[i]) > 1e6) return null;
         }
         if (n[2] <= n[0] || n[3] <= n[1]) return null;

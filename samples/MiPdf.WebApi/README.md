@@ -94,7 +94,7 @@ ML-DSA: Linux with OpenSSL 3.5 or later (check `openssl version` in the image) o
 
 Keep the password and the API key in a secret store in production. miPDFlib's resource limits (`PdfLimits`) protect
 against decompression bombs and similar crafted files. For keys in an HSM or a cloud signing
-service, replace `CertificateSigner` with your own `IExternalSigner`
+service, replace `CertificateSigner` with your own `IExternalSigner`, most simply derived from `ExternalSigner`
 (see [How to sign a PDF with PAdES in .NET](../../docs/howto/sign-pdf-pades-dotnet.md)).
 
 ## Limits
