@@ -168,6 +168,23 @@ public class EncryptionTests
         Assert.Equal(plain, handler.DecryptString(encrypted.AsSpan()[..^16].ToArray(), 9, 0));
     }
 
+    /// <summary>
+    /// AES data of an initialization vector and less than one block: nothing (.NET 8 throws IndexOutOfRangeException,
+    /// not CryptographicException, when it is asked to remove the padding of no data).
+    /// </summary>
+    [Theory]
+    [InlineData(PdfEncryptionAlgorithm.Aes128)]
+    [InlineData(PdfEncryptionAlgorithm.Aes256)]
+    public void AesDataOfLessThanOneBlockIsEmpty(PdfEncryptionAlgorithm algorithm)
+    {
+        using var doc = PdfDocument.Open(CreateEncrypted(algorithm), "user");
+        var handler = StandardSecurityHandler.Open(doc.Trailer.GetDictionary(PdfName.Encrypt)!, doc.Trailer.GetArray(PdfName.ID), "user");
+        foreach (int length in new[] { 1, 15, 16, 17, 31 })
+            Assert.Empty(handler.DecryptString(new byte[length], 9, 0));
+        Assert.Equal(16, handler.DecryptString(new byte[32], 9, 0).Length); // no valid padding: kept
+        Assert.Empty(handler.DecryptString(handler.EncryptString([], 9, 0), 9, 0));
+    }
+
     /// <summary>Removing the encryption of a document without one changes nothing: it is still saved incrementally.</summary>
     [Fact]
     public void RemovingNoEncryptionChangesNothing()

@@ -1,6 +1,110 @@
 {
   "version": 1,
   "dependencies": {
+    ".NETFramework,Version=v4.8": {
+      "Microsoft.NETFramework.ReferenceAssemblies.net48": {
+        "type": "Direct",
+        "requested": "[1.0.3, )",
+        "resolved": "1.0.3",
+        "contentHash": "zMk4D+9zyiEWByyQ7oPImPN/Jhpj166Ky0Nlla4eXlNL8hI/BtSJsgR8Inldd4NNpIAH3oh8yym0W2DrhXdSLQ=="
+      },
+      "Microsoft.Bcl.Cryptography": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA==",
+        "dependencies": {
+          "System.Formats.Asn1": "10.0.16",
+          "System.Memory": "4.6.3",
+          "System.Runtime.CompilerServices.Unsafe": "6.1.2"
+        }
+      },
+      "Microsoft.Bcl.HashCode": {
+        "type": "Transitive",
+        "resolved": "1.1.1",
+        "contentHash": "MalY0Y/uM/LjXtHfX/26l2VtN4LDNZ2OE3aumNOHDLsT4fNYy2hiHXI4CXCqKpNUNm7iJ2brrc4J89UdaL56FA=="
+      },
+      "Microsoft.Bcl.Memory": {
+        "type": "Transitive",
+        "resolved": "9.0.14",
+        "contentHash": "laQCcjTM2FnbyznkAu9hwBuQh3z2/OtJKwjGkJOUevylFpFXZIUVq/+MU2jM0HQm1n5wsjjwtLIDOiWJ6Nai3A==",
+        "dependencies": {
+          "System.Memory": "4.5.5",
+          "System.Runtime.CompilerServices.Unsafe": "6.0.0",
+          "System.ValueTuple": "4.5.0"
+        }
+      },
+      "System.Buffers": {
+        "type": "Transitive",
+        "resolved": "4.6.1",
+        "contentHash": "N8GXpmiLMtljq7gwvyS+1QvKT/W2J8sNAvx+HVg4NGmsG/H+2k/y9QI23auLJRterrzCiDH+IWAw4V/GPwsMlw=="
+      },
+      "System.Formats.Asn1": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "FZ6x92fgHOP4GqR057MnW0iIJUUwPhgCnjZ098JMeZHkQKRTEJlsVTjcLzYpbI8AYbQuJjrb6OT9nNnwGvLKCQ==",
+        "dependencies": {
+          "System.Memory": "4.6.3",
+          "System.ValueTuple": "4.6.2"
+        }
+      },
+      "System.Memory": {
+        "type": "Transitive",
+        "resolved": "4.6.3",
+        "contentHash": "qdcDOgnFZY40+Q9876JUHnlHu7bosOHX8XISRoH94fwk6hgaeQGSgfZd8srWRZNt5bV9ZW2TljcegDNxsf+96A==",
+        "dependencies": {
+          "System.Buffers": "4.6.1",
+          "System.Numerics.Vectors": "4.6.1",
+          "System.Runtime.CompilerServices.Unsafe": "6.1.2"
+        }
+      },
+      "System.Numerics.Vectors": {
+        "type": "Transitive",
+        "resolved": "4.6.1",
+        "contentHash": "sQxefTnhagrhoq2ReR0D/6K0zJcr9Hrd6kikeXsA1I8kOCboTavcUC4r7TSfpKFeE163uMuxZcyfO1mGO3EN8Q=="
+      },
+      "System.Runtime.CompilerServices.Unsafe": {
+        "type": "Transitive",
+        "resolved": "6.1.2",
+        "contentHash": "2hBr6zdbIBTDE3EhK7NSVNdX58uTK6iHW/P/Axmm9sl1xoGSLqDvMtpecn226TNwHByFokYwJmt/aQQNlO5CRw=="
+      },
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "10.0.16"
+        }
+      },
+      "System.ValueTuple": {
+        "type": "Transitive",
+        "resolved": "4.6.2",
+        "contentHash": "yQgmjfFximrNm9LIV3mL6T5MzjeC+epeE5rl4hXxAlYmxby7RM1dPSkIKXk9HNkl6G54h2JHOmLD46+Pey+IRg=="
+      },
+      "miPDFlib": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
+          "Microsoft.Bcl.HashCode": "[1.1.1, )",
+          "Microsoft.Bcl.Memory": "[9.0.14, )",
+          "System.Formats.Asn1": "[10.0.16, )",
+          "System.Memory": "[4.6.3, )",
+          "System.Security.Cryptography.Pkcs": "[10.0.16, )"
+        }
+      },
+      "miPDFlib.PostScript": {
+        "type": "Project",
+        "dependencies": {
+          "miPDFlib": "[1.10.0, )"
+        }
+      },
+      "miPDFlib.Rendering": {
+        "type": "Project",
+        "dependencies": {
+          "miPDFlib": "[1.10.0, )"
+        }
+      }
+    },
+    ".NETFramework,Version=v4.8/win-x86": {},
     "net8.0": {
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
@@ -33,13 +137,24 @@
       "miPDFlib.PostScript": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.3, )"
+          "miPDFlib": "[1.10.0, )"
         }
       },
       "miPDFlib.Rendering": {
         "type": "Project",
         "dependencies": {
-          "miPDFlib": "[1.8.3, )"
+          "miPDFlib": "[1.10.0, )"
+        }
+      }
+    },
+    "net8.0/win-x86": {
+      "System.Security.Cryptography.Pkcs": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
+        "dependencies": {
+          "Microsoft.Bcl.Cryptography": "10.0.16",
+          "System.Formats.Asn1": "10.0.16"
         }
       }
     }

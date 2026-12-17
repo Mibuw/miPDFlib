@@ -442,7 +442,9 @@ internal sealed class StandardSecurityHandler : IObjectDecryptor, IObjectEncrypt
         if (_key == null) return null;
         var key = ObjectKey(number, generation, cipher, ownFilter);
         if (cipher == Cipher.Rc4) return Rc4.Apply(key, data);
-        if (data.Length < 16) return Array.Empty<byte>();
+        // no whole block after the initialization vector: nothing (.NET 8 throws IndexOutOfRangeException when it is to
+        // remove the padding of no data)
+        if (data.Length < 32) return Array.Empty<byte>();
         using var aes = Aes.Create();
         aes.Key = key;
         var iv = data.AsSpan(0, 16);

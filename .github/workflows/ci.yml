@@ -92,16 +92,90 @@ jobs:
           path: ${{ runner.temp }}/coverage/**/coverage.cobertura.xml
           retention-days: 14
 
+  # The same for the netstandard2.0 build on .NET Framework 4.8 (Windows): its polyfills (src/*/Polyfills) and the code
+  # only that build has run only there.
+  coverage-netfx:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet restore tests/MiPdf.Tests --locked-mode
+      - run: dotnet build tests/MiPdf.Tests --no-restore -c Release -f net48
+      - name: Tests with coverage
+        shell: bash
+        env:
+          MIPDF_TEST_TIME_SCALE: '10'
+        run: >-
+          dotnet test tests/MiPdf.Tests --no-build -c Release -f net48 --settings tests/coverage.runsettings
+          --results-directory "$RUNNER_TEMP/coverage"
+      - name: Summary
+        shell: bash
+        run: python -I tests/coverage-summary.py "$RUNNER_TEMP/coverage" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-netfx
+          path: ${{ runner.temp }}/coverage/**/coverage.cobertura.xml
+          retention-days: 14
+
+  # The NuGet packages as users get them: packed with a version of this run and used by a .NET Framework 4.8
+  # application (tests/MiPdf.PackageTest), which runs their netstandard2.0 build with the dependencies from nuget.org
+  # and the binding redirects the build generates - on Windows, and on Linux with Mono.
+  package:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: 0.0.0-ci.${{ github.run_id }}.${{ github.run_attempt }}
+      MONO_IMAGE: mono:6.12@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Pack
+        shell: bash
+        run: |
+          for project in MiPdf MiPdf.Rendering MiPdf.PostScript; do
+            dotnet pack "src/$project" -c Release -p:Version="$VERSION" -o artifacts
+          done
+      - name: Build the package test
+        shell: bash
+        run: dotnet build tests/MiPdf.PackageTest -c Release -p:MiPdfVersion="$VERSION"
+      - if: runner.os == 'Windows'
+        name: Package test on .NET Framework 4.8
+        shell: bash
+        run: ./tests/MiPdf.PackageTest/bin/Release/net48/MiPdf.PackageTest.exe
+      - if: runner.os != 'Windows'
+        name: Package test on Mono
+        run: |
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || (sudo apt-get update && sudo apt-get install -y fonts-dejavu-core)
+          docker pull --quiet "$MONO_IMAGE"
+          docker run --rm -v "$PWD/tests/MiPdf.PackageTest/bin/Release/net48:/app:ro" -v /usr/share/fonts:/usr/share/fonts:ro \
+            "$MONO_IMAGE" mono /app/MiPdf.PackageTest.exe < /dev/null
+
   # ZUGFeRD sample (samples/MiPdf.Samples, 08-zugferd-invoice.pdf) validated with Mustang (PDF/A-3 + EN 16931) and the
   # KoSIT validator (EN 16931 CII). Mustang also validates the e-invoice the web API sample creates, which its own check
   # (/einvoices/check) must find consistent. The invoices of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X and
   # XRechnung, Apache-2.0) are read, saved again and signed by tests/MiPdf.EInvoice, which compares the results with
   # tests/MiPdf.EInvoice/expected.txt and creates an invoice of every profile; Mustang validates those, signed ones and
-  # signed ZUGFeRD 1.0, 2.0 and Factur-X invoices of the corpus. Downloads are pinned by version and SHA-256, the corpus
-  # by its commit.
+  # signed ZUGFeRD 1.0, 2.0 and Factur-X invoices of the corpus. tests/MiPdf.EInvoice runs twice: on .NET 8, and as
+  # net48 build (the netstandard2.0 build of miPDFlib) on Mono, whose invoices Mustang validates too. Downloads are
+  # pinned by version and SHA-256, the corpus by its commit, the Mono image by its digest.
   einvoice:
     runs-on: ubuntu-latest
     env:
+      MONO_IMAGE: mono:6.12@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5
       MUSTANG_URL: https://github.com/ZUGFeRD/mustangproject/releases/download/core-2.26.0/Mustang-CLI-2.26.0.jar
       MUSTANG_SHA256: 42d7868cb68264874a7b8cab4c3587b03b23ccc7cd72373da917f66758bb9736
       KOSIT_URL: https://github.com/itplr-kosit/validator/releases/download/v1.6.3/validator-1.6.3-standalone.jar
@@ -145,7 +219,15 @@ jobs:
           git -c advice.detachedHead=false checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$CORPUS_COMMIT"
       - name: Invoices of every ZUGFeRD version and profile
-        run: dotnet run --project tests/MiPdf.EInvoice -c Release -- "$RUNNER_TEMP/corpus" einvoice-output
+        run: dotnet run --project tests/MiPdf.EInvoice -c Release -f net8.0 -- "$RUNNER_TEMP/corpus" einvoice-output
+      - name: The same with the netstandard2.0 build on Mono
+        run: |
+          dotnet build tests/MiPdf.EInvoice -c Release -f net48
+          mkdir -p einvoice-output-mono
+          docker pull --quiet "$MONO_IMAGE"
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/corpus:/corpus:ro" -v "$PWD/einvoice-output-mono:/out" \
+            -v /usr/share/fonts:/usr/share/fonts:ro -w /repo "$MONO_IMAGE" \
+            mono tests/MiPdf.EInvoice/bin/Release/net48/MiPdf.EInvoice.exe /corpus /out < /dev/null
       - name: E-invoice of the web API sample
         run: |
           mkdir -p webapi-output
@@ -167,7 +249,8 @@ jobs:
       - name: Mustang (PDF/A-3 and the rules of the profile)
         run: |
           status=0
-          for file in samples-output/08-zugferd-invoice.pdf webapi-output/e-invoice.pdf $(sed 's|^|einvoice-output/|' einvoice-output/manifest.txt); do
+          for file in samples-output/08-zugferd-invoice.pdf webapi-output/e-invoice.pdf $(sed 's|^|einvoice-output/|' einvoice-output/manifest.txt) \
+                      $(sed 's|^|einvoice-output-mono/|' einvoice-output-mono/manifest.txt); do
             echo "$file"
             java -jar "$RUNNER_TEMP/validators/mustang.jar" --action validate --source "$file" --no-notices > mustang.xml
             if grep -q 'status="invalid"' mustang.xml || ! grep -q 'status="valid"' mustang.xml; then cat mustang.xml; status=1; fi
@@ -182,10 +265,12 @@ jobs:
   # A document for every PDF/A and PDF/UA level miPDFlib creates (tests/MiPdf.Conformance: PDF/A-1a to 4f, PDF/UA-1
   # and -2, alone, combined and signed) validated with veraPDF; the image is pinned by its digest. The signatures of the
   # signed ones are verified with OpenSSL, from the signed bytes and the container a script independent of miPDFlib
-  # takes from the file.
+  # takes from the file. The documents are created twice: on .NET 8, and by the net48 build of tests/MiPdf.Conformance
+  # (the netstandard2.0 build of miPDFlib) on Mono, where the seal is an RSA key (Mono has no ECDSA).
   conformance:
     runs-on: ubuntu-latest
     env:
+      MONO_IMAGE: mono:6.12@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5
       VERAPDF_IMAGE: verapdf/cli:v1.30.4@sha256:33c75662a7e35b4984b1debb67b6be92aaa7831137d3b78f555f67662f8e2733
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -200,30 +285,40 @@ jobs:
         run: test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || (sudo apt-get update && sudo apt-get install -y fonts-dejavu-core)
       - name: Create the documents
         run: |
-          dotnet run --project tests/MiPdf.Conformance -c Release -- conformance-output
+          dotnet run --project tests/MiPdf.Conformance -c Release -f net8.0 -- conformance-output
           test -s conformance-output/manifest.txt
+      - name: Create the documents with the netstandard2.0 build on Mono
+        run: |
+          dotnet build tests/MiPdf.Conformance -c Release -f net48
+          mkdir -p conformance-output-mono
+          docker pull --quiet "$MONO_IMAGE"
+          docker run --rm -v "$PWD/tests/MiPdf.Conformance/bin/Release/net48:/tool:ro" -v "$PWD/conformance-output-mono:/out" \
+            -v /usr/share/fonts:/usr/share/fonts:ro "$MONO_IMAGE" mono /tool/MiPdf.Conformance.exe /out < /dev/null
+          test -s conformance-output-mono/manifest.txt
       - name: veraPDF (PDF/A and PDF/UA)
         run: |
           docker pull --quiet "$VERAPDF_IMAGE"
           status=0
-          while read -r file flavours; do
-            for flavour in $flavours; do
-              docker run --rm -v "$PWD/conformance-output:/data:ro" "$VERAPDF_IMAGE" \
-                --flavour "$flavour" --format text --verbose "/data/$file" < /dev/null || status=1
-            done
-          done < conformance-output/manifest.txt
+          for output in conformance-output conformance-output-mono; do
+            while read -r file flavours; do
+              for flavour in $flavours; do
+                docker run --rm -v "$PWD/$output:/data:ro" "$VERAPDF_IMAGE" \
+                  --flavour "$flavour" --format text --verbose "/data/$file" < /dev/null || status=1
+              done
+            done < "$output/manifest.txt"
+          done
           exit $status
       - name: OpenSSL (signatures)
         run: |
           openssl version
           status=0
           count=0
-          for file in conformance-output/*-signed.pdf; do
+          for file in conformance-output/*-signed.pdf conformance-output-mono/*-signed.pdf; do
             echo "$file"
             python3 -I tests/MiPdf.Conformance/signature-parts.py "$file" "$RUNNER_TEMP/content.bin" "$RUNNER_TEMP/signature.der"
             openssl cms -verify -binary -inform DER -in "$RUNNER_TEMP/signature.der" -content "$RUNNER_TEMP/content.bin" \
-              -CAfile conformance-output/signer.pem -purpose any -out /dev/null || status=1
+              -CAfile "$(dirname "$file")/signer.pem" -purpose any -out /dev/null || status=1
             count=$((count + 1))
           done
-          [ "$count" -gt 0 ] || { echo "no signed documents"; exit 1; }
+          [ "$count" -ge 10 ] || { echo "only $count signed documents"; exit 1; }
           exit $status

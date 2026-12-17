@@ -66,15 +66,15 @@ internal static class Shaper
     /// <param name="paragraphLevel">0 left to right, 1 right to left, null to detect from the text.</param>
     public static ShapedLine ShapeLine(TrueTypeFont font, string text, bool ligatures, bool kerning, int? paragraphLevel = null)
     {
-        // code points with their UTF-16 positions
+        // code points with their UTF-16 positions (an unpaired surrogate is U+FFFD and one position)
         var cps = new List<int>(text.Length);
         var positions = new List<int>(text.Length);
-        for (int i = 0; i < text.Length;)
+        int position = 0;
+        foreach (var rune in text.EnumerateRunes())
         {
-            var rune = System.Text.Rune.GetRuneAt(text, i);
             cps.Add(rune.Value);
-            positions.Add(i);
-            i += rune.Utf16SequenceLength;
+            positions.Add(position);
+            position += rune.Utf16SequenceLength;
         }
         var cpArray = cps.ToArray();
         var levels = Bidi.Levels(cpArray, paragraphLevel);
@@ -164,7 +164,7 @@ internal static class Shaper
     {
         if (gdef is { HasGlyphClasses: true } && (harfBuzzClasses || gdef.ClassOf(gid) != GlyphClass.Unknown)) return gdef.ClassOf(gid);
         bool mark = harfBuzzClasses
-            ? cp <= 0x10FFFF && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(cp) == System.Globalization.UnicodeCategory.NonSpacingMark
+            ? UnicodeTables.CategoryOf(cp) == System.Globalization.UnicodeCategory.NonSpacingMark
             : UnicodeTables.IsMark(cp);
         return mark ? GlyphClass.Mark : GlyphClass.Base;
     }

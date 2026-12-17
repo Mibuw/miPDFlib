@@ -39,7 +39,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (2168 unit tests, real-world
+> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (2210 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
 
 ### New in 1.10
@@ -201,7 +201,7 @@ Notes:
 
 ## How it is tested
 
-Every push runs 2168 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
+Every push runs 2210 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
 Linux with Mono 6.12, and the results are checked with tools that do not depend on miPDFlib:
 
 - a **regression corpus** of 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and
@@ -209,10 +209,12 @@ Linux with Mono 6.12, and the results are checked with tools that do not depend 
 - **property-based tests** (FsCheck) with new generated documents and content on every run;
 - **veraPDF** validates a document of every PDF/A and PDF/UA level, **OpenSSL** verifies its signatures, and
   **Mustang** and the **KoSIT validator** validate the e-invoices; the 125 invoices of the ZUGFeRD corpus are read,
-  saved again and signed;
-- **fuzzing** with 40,000 new mutated documents every night, and **mutation testing** with Stryker.NET every week:
+  saved again and signed – with .NET 8 and with the netstandard2.0 build on Mono;
+- the **NuGet packages** are tested in a .NET Framework application on Windows and on Mono;
+- **fuzzing** with 40,000 new mutated documents every night (20,000 of them on Mono too), and **mutation testing** with Stryker.NET every week:
   the tests detect 92.5 % to 93.3 % of the changes it makes to the code that reads files and to the encryption code;
-- line coverage of 89.8 % and branch coverage of 74.4 %, CodeQL on every change, and a
+- line coverage of 89.9 % and branch coverage of 74.9 % (91.2 % and 76.4 % on .NET Framework), CodeQL on every
+  change, and a
   [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md) against OWASP ASVS 5.0 whose
   findings are all fixed.
 

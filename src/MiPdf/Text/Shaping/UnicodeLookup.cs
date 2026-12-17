@@ -43,6 +43,22 @@ internal static partial class UnicodeTables
 
     public static UnicodeScript ScriptOf(int cp) => cp is < 0 or > 0x10FFFF ? UnicodeScript.Common : (UnicodeScript)Find(ScriptStarts, cp);
 
+    /// <summary>
+    /// The general category in Unicode 16.0, the version of the other tables, on every target framework (the runtime's
+    /// data is Unicode 8.0 on .NET Framework, 15.0 on .NET 8).
+    /// </summary>
+    public static UnicodeCategory CategoryOf(int cp) =>
+        cp is < 0 or > 0x10FFFF ? UnicodeCategory.OtherNotAssigned : (UnicodeCategory)Find(CategoryStarts, cp);
+
+    /// <summary>As char.IsLetter (Lu, Ll, Lt, Lm, Lo), in Unicode 16.0.</summary>
+    public static bool IsLetter(char c) => CategoryOf(c) <= UnicodeCategory.OtherLetter;
+
+    /// <summary>As char.IsLetterOrDigit (a letter or Nd), in Unicode 16.0.</summary>
+    public static bool IsLetterOrDigit(char c) => CategoryOf(c) is <= UnicodeCategory.OtherLetter or UnicodeCategory.DecimalDigitNumber;
+
+    /// <summary>As char.IsLower (Ll), in Unicode 16.0.</summary>
+    public static bool IsLower(char c) => CategoryOf(c) == UnicodeCategory.LowercaseLetter;
+
     public static JoiningType JoiningTypeOf(int cp)
     {
         int lo = 0, hi = JoiningEntries.Length - 1;
@@ -54,8 +70,7 @@ internal static partial class UnicodeTables
             else hi = mid - 1;
         }
         // not listed: marks and format characters are transparent, everything else does not join
-        var category = cp <= 0x10FFFF ? CharUnicodeInfo.GetUnicodeCategory(cp) : UnicodeCategory.OtherNotAssigned;
-        return category is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format
+        return CategoryOf(cp) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format
             ? JoiningType.Transparent
             : JoiningType.None;
     }
@@ -138,7 +153,7 @@ internal static partial class UnicodeTables
         return 0;
     }
 
-    /// <summary>True for nonspacing and enclosing marks (general category Mn, Me).</summary>
+    /// <summary>True for marks (general category Mn, Mc, Me).</summary>
     public static bool IsMark(int cp) =>
-        cp <= 0x10FFFF && CharUnicodeInfo.GetUnicodeCategory(cp) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.SpacingCombiningMark;
+        CategoryOf(cp) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.SpacingCombiningMark;
 }

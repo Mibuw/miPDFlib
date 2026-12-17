@@ -12,8 +12,9 @@
 // validates with Mustang (PDF/A-3, the XMP metadata and the rules of the profile).
 //
 // Usage, from the repository root:
-//   dotnet run --project tests/MiPdf.EInvoice -c Release -- <corpus directory> <output directory> [--update]
+//   dotnet run --project tests/MiPdf.EInvoice -c Release -f net8.0 -- <corpus directory> <output directory> [--update]
 // --update writes the reading results to tests/MiPdf.EInvoice/expected.txt instead of comparing them.
+// The net48 build (the netstandard2.0 build of miPDFlib) runs on Mono in CI, with the same expected results.
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -23,10 +24,11 @@ using MiPdf.Invoicing;
 using MiPdf.Layout;
 using MiPdf.PdfA;
 using MiPdf.Signatures;
+using MiPdf.Tests;
 
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("Usage: dotnet run --project tests/MiPdf.EInvoice -- <corpus directory> <output directory> [--update]");
+    Console.Error.WriteLine("Usage: dotnet run --project tests/MiPdf.EInvoice -f net8.0 -- <corpus directory> <output directory> [--update]");
     return 2;
 }
 string corpus = args[0], output = args[1];
@@ -37,15 +39,13 @@ string fontFile = new[] { @"C:\Windows\Fonts\arial.ttf", "/usr/share/fonts/truet
     ?? throw new InvalidOperationException("No font to embed: install arial.ttf or DejaVuSans.ttf (fonts-dejavu-core).");
 
 var failures = new List<string>();
-using var key = RSA.Create(2048);
-var request = new CertificateRequest("CN=miPDFlib e-invoice test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+using var certificate = Tools.SelfSigned("CN=miPDFlib e-invoice test");
 byte[] Sign(byte[] pdf) => PdfSigner.Sign(pdf, new CertificateSigner(certificate), new PdfSignatureOptions { Reason = "E-invoice test" });
 
 // Reading
 var files = new[] { "ZUGFeRDv1/correct", "ZUGFeRDv2/correct", "XML-Rechnung/FX" }
     .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(corpus, folder), "*.pdf", SearchOption.AllDirectories))
-    .Select(file => Path.GetRelativePath(corpus, file).Replace('\\', '/'))
+    .Select(file => file.Substring(corpus.Length).TrimStart('/', '\\').Replace('\\', '/'))
     .OrderBy(file => file, StringComparer.Ordinal).ToList();
 if (files.Count == 0) throw new InvalidOperationException($"No invoices in {corpus}.");
 var results = new List<string>();
@@ -75,12 +75,12 @@ const string Header = """
     """;
 if (update)
 {
-    File.WriteAllText(expectedFile, Header.ReplaceLineEndings("\n") + "\n" + string.Join("\n", results) + "\n");
+    File.WriteAllText(expectedFile, Header.Replace("\r\n", "\n") + "\n" + string.Join("\n", results) + "\n");
     Console.WriteLine($"Wrote {expectedFile}.");
 }
 else
 {
-    var expected = File.ReadAllLines(expectedFile).Where(line => line.Length > 0 && !line.StartsWith('#')).ToList();
+    var expected = File.ReadAllLines(expectedFile).Where(line => line.Length > 0 && !line.StartsWith("#", StringComparison.Ordinal)).ToList();
     foreach (var line in expected.Except(results)) failures.Add("expected: " + line);
     foreach (var line in results.Except(expected)) failures.Add("found:    " + line);
 }
@@ -133,8 +133,8 @@ static string Describe(byte[] pdf)
         .Select(doc.GetAttachment).FirstOrDefault(a => a != null)?.FileName ?? "-";
     if (FacturX.GetInvoiceXml(doc) is not { } xml) return "-\t-\t-\t-";
     var findings = FacturX.CheckConsistency(doc).Select(f => f.BusinessTerm).ToList();
-    return string.Join('\t', attachment, Name(FacturX.GetProfile(doc)), Name(FacturX.DetectProfile(xml)),
-        findings.Count > 0 ? string.Join(' ', findings) : "-");
+    return string.Join("\t", attachment, Name(FacturX.GetProfile(doc)), Name(FacturX.DetectProfile(xml)),
+        findings.Count > 0 ? string.Join(" ", findings) : "-");
 }
 
 static string Name(FacturXProfile? profile) => profile?.ToString() ?? "-";
@@ -149,10 +149,14 @@ static byte[] Create(FacturXProfile profile, byte[] xml, string text, string fon
     using (var layout = new LayoutDocument(doc))
         foreach (var line in text.Split('\n'))
         {
-            // characters the font has, the others as "?"
+            // characters the font has, the others as "?" (an unpaired surrogate too)
             var visible = new StringBuilder();
-            foreach (var rune in line.Replace('\t', ' ').EnumerateRunes())
-                if (!Rune.IsControl(rune)) visible.Append(font.CanDisplay(rune.Value) ? rune.ToString() : "?");
+            string tabs = line.Replace('\t', ' ');
+            for (int i = 0; i < tabs.Length; i += char.IsSurrogatePair(tabs, i) ? 2 : 1)
+            {
+                int c = char.IsSurrogatePair(tabs, i) ? char.ConvertToUtf32(tabs, i) : char.IsSurrogate(tabs[i]) ? 0xFFFD : tabs[i];
+                if (c >= 0x10000 || !char.IsControl((char)c)) visible.Append(font.CanDisplay(c) ? char.ConvertFromUtf32(c) : "?");
+            }
             if (visible.ToString().Trim().Length > 0) layout.Add(new Paragraph(visible.ToString().TrimEnd(), font, 8));
         }
     FacturX.Attach(doc, xml, profile);

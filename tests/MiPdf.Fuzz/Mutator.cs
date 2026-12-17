@@ -82,29 +82,27 @@ internal static class Mutator
                 {
                     var token = Encoding.ASCII.GetBytes(" " + tokens[random.Next(tokens.Length)] + " ");
                     int at = random.Next(data.Length + 1);
-                    data = [.. data[..at], .. token, .. data[at..]];
+                    data = Splice(data, at, 0, token);
                     break;
                 }
                 case 2: // delete a range
                 {
                     int at = random.Next(data.Length), length = Math.Min(data.Length - at, random.Next(1, 200));
-                    data = [.. data[..at], .. data[(at + length)..]];
+                    data = Splice(data, at, length, []);
                     break;
                 }
                 case 3: // repeat a range
                 {
                     int at = random.Next(data.Length), length = Math.Min(data.Length - at, random.Next(1, 400));
                     int times = random.Next(2, random.Next(2) == 0 ? 6 : 400);
-                    var piece = data[at..(at + length)];
-                    var list = new List<byte>(data.Length + length * times);
-                    list.AddRange(data[..at]);
-                    for (int i = 0; i < times; i++) list.AddRange(piece);
-                    list.AddRange(data[at..]);
-                    data = list.ToArray();
+                    var piece = data.AsSpan(at, length).ToArray();
+                    var repeated = new byte[length * times];
+                    for (int i = 0; i < times; i++) piece.CopyTo(repeated, i * length);
+                    data = Splice(data, at, 0, repeated);
                     break;
                 }
                 case 4: // truncate
-                    data = data[..random.Next(data.Length)];
+                    data = data.AsSpan(0, random.Next(data.Length)).ToArray();
                     break;
                 case 5: // replace a number
                 {
@@ -122,7 +120,7 @@ internal static class Mutator
                         "0", "-1", "1", "2", "255", "256", "65535", "65536", "2147483647", "2147483648", "-2147483648",
                         "4294967296", "99999999999999999999", "1e308", "0.00000001", "-0.5", "16777216",
                     };
-                    data = [.. data[..at], .. Encoding.ASCII.GetBytes(values[random.Next(values.Length)]), .. data[end..]];
+                    data = Splice(data, at, end - at, Encoding.ASCII.GetBytes(values[random.Next(values.Length)]));
                     break;
                 }
                 case 6: // swap two ranges
@@ -145,6 +143,16 @@ internal static class Mutator
                 }
             }
         }
+    }
+
+    /// <summary>The data with <paramref name="remove"/> bytes at <paramref name="at"/> replaced by <paramref name="insert"/>.</summary>
+    private static byte[] Splice(byte[] data, int at, int remove, byte[] insert)
+    {
+        var result = new byte[data.Length - remove + insert.Length];
+        Array.Copy(data, 0, result, 0, at);
+        insert.CopyTo(result, at);
+        Array.Copy(data, at + remove, result, at + insert.Length, data.Length - at - remove);
+        return result;
     }
 
     private static byte[] Raw(byte[] seed, Random random, string[] tokens, out string how)

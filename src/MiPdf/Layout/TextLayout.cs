@@ -1,5 +1,6 @@
 using MiPdf.Fonts;
 using MiPdf.Graphics;
+using MiPdf.Text.Shaping;
 
 namespace MiPdf.Layout;
 
@@ -156,14 +157,14 @@ public static class TextLayout
         var candidates = new SortedDictionary<int, bool>(); // position -> insert a hyphen
         foreach (int pos in piece.SoftHyphens ?? new List<int>()) candidates[pos] = true;
         for (int i = 1; i < text.Length - 1; i++)
-            if (text[i] == '-' && char.IsLetter(text[i - 1])) candidates[i + 1] = false;
+            if (text[i] == '-' && UnicodeTables.IsLetter(text[i - 1])) candidates[i + 1] = false;
         if ((p.Hyphenator ?? DefaultHyphenator) is { } hyphenator)
         {
             // hyphenate the letters only (leading/trailing punctuation stays attached)
             int start = 0, end = text.Length;
-            while (start < end && !char.IsLetter(text[start])) start++;
-            while (end > start && !char.IsLetter(text[end - 1])) end--;
-            if (end - start >= 4 && text[start..end].All(char.IsLetter))
+            while (start < end && !UnicodeTables.IsLetter(text[start])) start++;
+            while (end > start && !UnicodeTables.IsLetter(text[end - 1])) end--;
+            if (end - start >= 4 && text[start..end].All(UnicodeTables.IsLetter))
                 foreach (int pos in hyphenator.GetBreakPoints(text[start..end])) candidates.TryAdd(start + pos, true);
         }
         foreach (var (pos, hyphen) in candidates.Reverse())

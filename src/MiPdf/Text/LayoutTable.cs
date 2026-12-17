@@ -1,4 +1,5 @@
 using MiPdf.Content;
+using MiPdf.Text.Shaping;
 
 namespace MiPdf.Text;
 
@@ -413,8 +414,8 @@ internal static class TableDetector
             reach = Math.Max(reach, word.Bounds.Right);
         }
         static bool Separates(TextLineInfo row, (double Left, double Right) stripe) =>
-            row.Words.Where(w => w.Bounds.Right <= stripe.Left + Tolerance).MaxBy(w => w.Bounds.Right) is { } before && before.Text.Any(char.IsLetterOrDigit)
-            && row.Words.Where(w => w.Bounds.Left >= stripe.Right - Tolerance).MinBy(w => w.Bounds.Left) is { } after && after.Text.Any(char.IsLetterOrDigit);
+            row.Words.Where(w => w.Bounds.Right <= stripe.Left + Tolerance).MaxBy(w => w.Bounds.Right) is { } before && before.Text.Any(UnicodeTables.IsLetterOrDigit)
+            && row.Words.Where(w => w.Bounds.Left >= stripe.Right - Tolerance).MinBy(w => w.Bounds.Left) is { } after && after.Text.Any(UnicodeTables.IsLetterOrDigit);
         return stripes.Where(s => rows.Count(r => Separates(r, s)) >= 3).ToList();
     }
 

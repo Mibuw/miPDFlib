@@ -176,7 +176,11 @@ public class TextExtractionTests
     [InlineData("u1F600", "😀")]
     [InlineData("a.sc", "a")]
     [InlineData("quotedblright", "”")]
-    public void GlyphNamesToUnicode(string name, string expected) => Assert.Equal(expected, GlyphNames.ToUnicode(name));
+    [InlineData("uni00410042", "AB")]
+    [InlineData("uniD800", null)] // surrogates are not allowed in uni names (Adobe Glyph List specification)
+    [InlineData("uniD83DDE00", null)]
+    [InlineData("uD800", null)]
+    public void GlyphNamesToUnicode(string name, string? expected) => Assert.Equal(expected, GlyphNames.ToUnicode(name));
 
     [Fact]
     public void ParsesInlineImages()

@@ -51,15 +51,14 @@ internal static class Runner
 
         void Start(Process w)
         {
-            var info = new ProcessStartInfo(Environment.ProcessPath!)
-            {
-                RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
-            };
-            if (Path.GetFileNameWithoutExtension(Environment.ProcessPath!) == "dotnet") info.ArgumentList.Add(typeof(Runner).Assembly.Location);
-            foreach (var a in new[] { "work", "--first", first.ToString(), "--count", count.ToString(), "--stride", workers.ToString(), "--offset", w.Offset.ToString(), "--resume", w.Next.ToString() })
-                info.ArgumentList.Add(a);
-            info.Environment["DOTNET_GCHeapHardLimit"] = "0x80000000"; // 2 GB: running out of memory is an exception, not a dead machine
+            var info = WorkerProcess("work", "--first", first.ToString(), "--count", count.ToString(), "--stride", workers.ToString(),
+                "--offset", w.Offset.ToString(), "--resume", w.Next.ToString());
+            info.RedirectStandardOutput = info.RedirectStandardError = true;
+            info.UseShellExecute = false;
+            // 2 GB: running out of memory is an exception, not a dead machine
+            info.Environment["DOTNET_GCHeapHardLimit"] = "0x80000000";
             info.Environment["DOTNET_gcServer"] = "0";
+            info.Environment["MONO_GC_PARAMS"] = "max-heap-size=2g";
             var p = System.Diagnostics.Process.Start(info)!;
             w.Handle = p;
             w.Last = DateTime.UtcNow;
@@ -76,10 +75,10 @@ internal static class Runner
                 else if (line.StartsWith("! ", StringComparison.Ordinal))
                 {
                     // ! id KIND key | detail
-                    var parts = line.Split(' ', 4);
+                    var parts = line.Split(new[] { ' ' }, 4);
                     string rest = parts.Length > 3 ? parts[3] : "";
                     int bar = rest.IndexOf(" | ", StringComparison.Ordinal);
-                    Note(parts[2] + " " + (bar >= 0 ? rest[..bar] : rest), long.Parse(parts[1]), bar >= 0 ? rest[(bar + 3)..] : "");
+                    Note(parts[2] + " " + (bar >= 0 ? rest.Substring(0, bar) : rest), long.Parse(parts[1]), bar >= 0 ? rest.Substring(bar + 3) : "");
                 }
                 else if (line.StartsWith("# stats ", StringComparison.Ordinal))
                 {
@@ -90,7 +89,7 @@ internal static class Runner
             };
             p.ErrorDataReceived += (_, e) =>
             {
-                if (e.Data is { Length: > 0 } l && l.Contains("overflow", StringComparison.OrdinalIgnoreCase)) w.LastLine += " [stack overflow]";
+                if (e.Data is { Length: > 0 } l && l.IndexOf("overflow", StringComparison.OrdinalIgnoreCase) >= 0) w.LastLine += " [stack overflow]";
             };
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
@@ -125,7 +124,7 @@ internal static class Runner
                 }
                 else if ((DateTime.UtcNow - w.Last).TotalSeconds > HangSeconds)
                 {
-                    try { p.Kill(true); p.WaitForExit(); } catch (InvalidOperationException) { }
+                    try { p.Kill(); p.WaitForExit(); } catch (InvalidOperationException) { } // a worker starts no processes
                     Restart(w, "HANG");
                 }
             }
@@ -142,7 +141,7 @@ internal static class Runner
             // the log of a public CI run names no mutant and no place in the code: the documents that crash the library
             // would be ready-made attacks until the fix is released
             if (failing > 0)
-                Console.WriteLine($"Reproduce with the same commit: dotnet run --project tests/MiPdf.Fuzz -c Release -- run --first {first} --count {count}");
+                Console.WriteLine($"Reproduce with the same commit: {ThisProgram} run --first {first} --count {count}");
         }
         else
         {
@@ -152,6 +151,32 @@ internal static class Runner
         }
         return failing > 0 ? 1 : 0;
     }
+
+    /// <summary>
+    /// This program again with the arguments: the executable (.NET Framework), or the runtime with this assembly
+    /// (dotnet, Mono).
+    /// </summary>
+    private static ProcessStartInfo WorkerProcess(params string[] arguments)
+    {
+        string assembly = typeof(Runner).Assembly.Location;
+#if NETFRAMEWORK
+        string host = System.Diagnostics.Process.GetCurrentProcess().MainModule!.FileName;
+        bool viaHost = Type.GetType("Mono.Runtime") != null;
+#else
+        string host = Environment.ProcessPath!;
+        bool viaHost = Path.GetFileNameWithoutExtension(host) == "dotnet";
+#endif
+        var all = viaHost ? new[] { assembly }.Concat(arguments) : arguments;
+        // the arguments are numbers and words, the path of the assembly may have spaces
+        return new ProcessStartInfo(viaHost ? host : assembly, string.Join(" ", all.Select(a => a.IndexOf(' ') >= 0 ? $"\"{a}\"" : a)));
+    }
+
+#if NETFRAMEWORK
+    private const string ThisProgram = "dotnet build tests/MiPdf.Fuzz -c Release -f net48, then " +
+        "[mono] tests/MiPdf.Fuzz/bin/Release/net48/MiPdf.Fuzz.exe";
+#else
+    private const string ThisProgram = "dotnet run --project tests/MiPdf.Fuzz -c Release -f net8.0 --";
+#endif
 
     private static string Operation(string line)
     {

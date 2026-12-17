@@ -1,10 +1,11 @@
 name: Fuzz
 
 # Every night another range of mutants of the seed documents in tests/MiPdf.Fuzz/seeds runs through about 40
-# operations, from opening to rendering, signature validation, saving and redacting. A crash, a hang or an exception
-# other than PdfException fails the run. The log of this public repository names only the number of findings and the
-# range of mutants, not the documents: they would be ready-made attacks until the fix is released. Run the range
-# locally with the same commit to get them (tests/MiPdf.Fuzz/README.md).
+# operations, from opening to rendering, signature validation, saving and redacting: on .NET 8, and with the
+# netstandard2.0 build on Mono (the net48 build of the fuzzer, in the Mono image pinned by its digest). A crash, a hang
+# or an exception other than PdfException fails the run. The log of this public repository names only the number of
+# findings and the range of mutants, not the documents: they would be ready-made attacks until the fix is released.
+# Run the range locally with the same commit to get them (tests/MiPdf.Fuzz/README.md).
 on:
   schedule:
     - cron: '17 2 * * *'
@@ -17,6 +18,10 @@ on:
         description: Number of mutants
         required: false
         default: '40000'
+      mono-count:
+        description: Number of mutants on Mono
+        required: false
+        default: '20000'
 
 permissions:
   contents: read
@@ -34,7 +39,7 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
-      - run: dotnet build tests/MiPdf.Fuzz -c Release
+      - run: dotnet build tests/MiPdf.Fuzz -c Release -f net8.0
       - name: Fuzz
         env:
           FIRST: ${{ inputs.first }}
@@ -44,3 +49,31 @@ jobs:
           # the range of the day: days since 1970 times the count
           [ -n "$FIRST" ] || FIRST=$(( $(date -u +%s) / 86400 * COUNT ))
           dotnet tests/MiPdf.Fuzz/bin/Release/net8.0/MiPdf.Fuzz.dll run --first "$FIRST" --count "$COUNT" --summary-only
+
+  # Mono runs the mutants slower: fewer of them, from the same first number as the job above
+  fuzz-mono:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MONO_IMAGE: mono:6.12@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet build tests/MiPdf.Fuzz -c Release -f net48
+      - name: Fuzz on Mono
+        env:
+          FIRST: ${{ inputs.first }}
+          COUNT: ${{ inputs.count || '40000' }}
+          MONO_COUNT: ${{ inputs.mono-count || '20000' }}
+        run: |
+          case "$FIRST$COUNT$MONO_COUNT" in *[!0-9]*) echo "first and the counts must be numbers"; exit 2 ;; esac
+          [ -n "$FIRST" ] || FIRST=$(( $(date -u +%s) / 86400 * COUNT ))
+          docker pull --quiet "$MONO_IMAGE"
+          docker run --rm -v "$PWD/tests/MiPdf.Fuzz/bin/Release/net48:/fuzz:ro" -w /tmp "$MONO_IMAGE" \
+            mono /fuzz/MiPdf.Fuzz.exe run --first "$FIRST" --count "$MONO_COUNT" --summary-only < /dev/null

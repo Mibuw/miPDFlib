@@ -70,7 +70,7 @@ namespace MiPdf.Fuzz
             while (e.MoveNext())
             {
                 if (!e.Current.StartsWith("--", StringComparison.Ordinal)) { result.Positional.Add(e.Current); continue; }
-                string name = e.Current[2..];
+                string name = e.Current.Substring(2);
                 result._named[name] = name == "summary-only" ? null : e.MoveNext() ? e.Current : throw new ArgumentException($"--{name} needs a value.");
             }
             return result;

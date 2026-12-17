@@ -2,6 +2,7 @@ using MiPdf.Content;
 using MiPdf.Graphics;
 using MiPdf.Objects;
 using System.Text.RegularExpressions;
+using MiPdf.Text.Shaping;
 
 namespace MiPdf.Text;
 
@@ -408,7 +409,7 @@ public static class PdfLayoutAnalyzer
         if (lines.Count > 3 || chars > 200 || body <= 0 || lines.Any(l => l.Rotated)) return false;
         string last = lines[^1].Text.TrimEnd();
         if (last.EndsWith('.') && !Regex.IsMatch(last, @"^\d+(\.\d+)*\.$") || last.EndsWith(',') || last.EndsWith(';')) return false;
-        if (!lines[0].Text.Any(char.IsLetter)) return false;
+        if (!lines[0].Text.Any(UnicodeTables.IsLetter)) return false;
         if (size >= 1.15 * body) return true;
         if (bold && size >= 0.95 * body && lines.Count <= 2)
             return !lines.Any(l => l.Cells >= 3) && !Amount.IsMatch(last);

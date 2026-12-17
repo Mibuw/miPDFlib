@@ -181,9 +181,13 @@ An overview of all tests and checks, with their figures and limits, is in [TESTI
 
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10, and on Windows with .NET
   Framework 4.8 (the netstandard2.0 build). The `mono` job runs them on Mono 6.12 (a Docker image pinned by its
-  digest), without those that sign with ECDSA or RSASSA-PSS. The `coverage` job measures
-  their line and branch coverage of the libraries (coverlet) and writes a summary by library, folder and file; it
-  reports and does not fail on a threshold.
+  digest), without those that sign with ECDSA or RSASSA-PSS. The `coverage` job measures their line and branch
+  coverage of the libraries (coverlet) with .NET 10 and writes a summary by library, folder and file, and `coverage-netfx` does the same for the netstandard2.0 build on .NET Framework 4.8; they report and do not
+  fail on a threshold. `tests/MiPdf.Tests/Core/BclParityTests.cs` holds the polyfills of the netstandard2.0 build to
+  the expectations that .NET itself meets.
+- Packages: the `package` job packs the three libraries and builds `tests/MiPdf.PackageTest`, a .NET Framework 4.8
+  application that uses them as users do, and runs it on Windows and on Mono; the release workflow runs it on Mono
+  with the packages it publishes, after the unit tests on .NET 8, .NET 10 and Mono.
 - Mutation testing: Stryker.NET (pinned in `dotnet-tools.json`) with `tests/MiPdf.Tests/stryker-config.json` checks
   that the unit tests detect changes to the code that reads files, to the stream filters, to the standard security
   handler, to certificate encryption and to the encryption settings of documents. `.github/workflows/mutation.yml`
@@ -192,12 +196,13 @@ An overview of all tests and checks, with their figures and limits, is in [TESTI
   from the run without mutants (`additional-timeout`) before it counts a timeout, so the slower CI runners give the
   same scores as local runs.
 - External validators in CI: `tests/MiPdf.Conformance` creates a document for every PDF/A and PDF/UA level (alone,
-  combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL verifies the signatures of the signed ones;
-  the ZUGFeRD sample is validated with Mustang and the KoSIT validator. `tests/MiPdf.EInvoice` reads, saves again
-  and signs every invoice of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 / Factur-X, XRechnung) and compares the
-  results with `expected.txt`; it creates an invoice of every profile, which Mustang validates, also signed.
+  combined, signed, and redacted without hidden information), which veraPDF validates on every push, and OpenSSL
+  verifies the signatures of the signed ones; the ZUGFeRD sample is validated with Mustang and the KoSIT validator.
+  `tests/MiPdf.EInvoice` reads, saves again and signs every invoice of the ZUGFeRD corpus (ZUGFeRD 1.0, 2.0, 2.1 /
+  Factur-X, XRechnung) and compares the results with `expected.txt`; it creates an invoice of every profile, which Mustang validates, also signed. Both
+  tools also run as net48 builds on Mono, and the validators check their documents too.
 - Fuzzing: `tests/MiPdf.Fuzz` mutates seed documents and runs about 40 operations on each result; the fuzz workflow
-  runs it every night.
+  runs it every night with .NET 8 and with the net48 build on Mono.
 - Real-world corpus: during development, a corpus of third-party PDFs is opened, every stream is
   decoded and the file is re-written in all three modes (full, object streams, incremental); the
   results are re-opened and checked with Ghostscript. The corpus is not part of the repository.

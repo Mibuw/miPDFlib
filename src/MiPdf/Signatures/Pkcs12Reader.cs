@@ -286,6 +286,9 @@ internal static class Pkcs12Reader
     {
         using (cipher)
         {
+            // padded data is one block at least (no data is "decrypted" to nothing by some transforms, not by others)
+            if (data.Length == 0 || data.Length % (cipher.BlockSize / 8) != 0)
+                throw new CryptographicException("The encrypted data of the PKCS#12 file is no whole number of blocks.");
             cipher.Mode = CipherMode.CBC;
             cipher.Padding = PaddingMode.PKCS7;
             cipher.Key = key;

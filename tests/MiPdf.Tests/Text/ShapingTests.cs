@@ -1,3 +1,4 @@
+using System.Globalization;
 using MiPdf.Fonts;
 using MiPdf.Graphics;
 using MiPdf.Fonts.TrueType;
@@ -49,6 +50,44 @@ public class ShapingTests
     }
 
     [Fact]
+    public void GeneralCategoriesAreThoseOfUnicode16OnEveryTargetFramework()
+    {
+        // characters that not every runtime knows: ARABIC PEPET (Unicode 16, not in .NET 8), ARABIC POUND MARK ABOVE
+        // (Unicode 14), NKO DANTAYALAN and GEORGIAN MTAVRULI CAPITAL LETTER AN (Unicode 11, both not in .NET Framework)
+        Assert.Equal(UnicodeCategory.NonSpacingMark, UnicodeTables.CategoryOf(0x0897));
+        Assert.True(UnicodeTables.IsMark(0x0897));
+        Assert.Equal(JoiningType.Transparent, UnicodeTables.JoiningTypeOf(0x0897));
+        Assert.Equal(UnicodeCategory.Format, UnicodeTables.CategoryOf(0x0890));
+        Assert.Equal(JoiningType.None, UnicodeTables.JoiningTypeOf(0x0890)); // listed in ArabicShaping.txt as U
+        Assert.Equal(UnicodeCategory.NonSpacingMark, UnicodeTables.CategoryOf(0x07FD));
+        Assert.Equal(UnicodeCategory.UppercaseLetter, UnicodeTables.CategoryOf(0x1C90));
+        Assert.True(UnicodeTables.IsLetter('\u1C90'));
+        Assert.False(UnicodeTables.IsLower('\u1C90'));
+        Assert.True(UnicodeTables.IsLower('ß'));
+        Assert.False(UnicodeTables.IsLetter('7'));
+        Assert.True(UnicodeTables.IsLetterOrDigit('7'));
+        Assert.Equal(UnicodeCategory.Surrogate, UnicodeTables.CategoryOf(0xDC00));
+        Assert.Equal(UnicodeCategory.PrivateUse, UnicodeTables.CategoryOf(0x10FFFD));
+        Assert.Equal(UnicodeCategory.OtherNotAssigned, UnicodeTables.CategoryOf(0x10FFFF));
+        Assert.Equal(UnicodeCategory.OtherNotAssigned, UnicodeTables.CategoryOf(0x110000));
+        Assert.Equal(UnicodeCategory.OtherNotAssigned, UnicodeTables.CategoryOf(-1));
+
+        // the version of the other tables: every character that Scripts.txt of Unicode 16.0 gives a script is assigned
+        var unassigned = Enumerable.Range(0, 0x110000)
+            .Where(cp => UnicodeTables.ScriptOf(cp) is not (UnicodeScript.Common or UnicodeScript.Inherited)
+                && UnicodeTables.CategoryOf(cp) == UnicodeCategory.OtherNotAssigned)
+            .Take(10).Select(cp => $"U+{cp:X4}").ToList();
+        Assert.Empty(unassigned);
+#if NET10_0
+        // .NET 10 has Unicode 16.0: the table is its data, for every code point
+        var differences = Enumerable.Range(0, 0x110000)
+            .Where(cp => UnicodeTables.CategoryOf(cp) != CharUnicodeInfo.GetUnicodeCategory(cp))
+            .Take(10).Select(cp => $"U+{cp:X4}: {UnicodeTables.CategoryOf(cp)}, .NET 10 {CharUnicodeInfo.GetUnicodeCategory(cp)}").ToList();
+        Assert.Empty(differences);
+#endif
+    }
+
+    [Fact]
     public void ArabicLettersTakeTheirJoiningForms()
     {
         if (Font() is not { } font) return;
@@ -66,6 +105,18 @@ public class ShapingTests
         var lamAlef = Shaper.ShapeLine(font, Lam + Alef, false, false);
         var ligature = Assert.Single(lamAlef.Runs[0].Glyphs);
         Assert.Equal(Lam + Alef, ligature.Text);
+    }
+
+    [Fact]
+    public void MarksOfNewerUnicodeVersionsDoNotBreakTheJoining()
+    {
+        // ARABIC PEPET (Unicode 16) is a mark, transparent for the joining also where the runtime does not know it
+        if (Font() is not { } font) return;
+        var plain = Glyphs(Shaper.ShapeLine(font, Beh + Teh, false, false));
+        var withMark = Glyphs(Shaper.ShapeLine(font, Beh + "\u0897" + Teh, false, false));
+        Assert.Equal(3, withMark.Count);
+        Assert.Equal(plain.Single(g => g.Text == Beh).Gid, withMark.Single(g => g.Text == Beh).Gid); // initial beh
+        Assert.Equal(plain.Single(g => g.Text == Teh).Gid, withMark.Single(g => g.Text == Teh).Gid); // final teh
     }
 
     [Fact]
@@ -96,6 +147,27 @@ public class ShapingTests
         Assert.Equal(font.GetGlyphId('('), shown[0].Gid); // the logical ")" mirrored, at the left
         Assert.Equal(font.GetGlyphId(')'), shown[2].Gid);
         Assert.Equal(")", shown[0].Text);
+    }
+
+    [Fact]
+    public void LoneSurrogatesAreShapedAsReplacementCharacters()
+    {
+        if (Font() is not { } font) return;
+        // as string.EnumerateRunes: an unpaired surrogate is U+FFFD (Rune.GetRuneAt would throw)
+        foreach (var lone in new[] { "\uD800", "\uDC00" })
+        {
+            var line = Shaper.ShapeLine(font, Beh + lone + Teh, false, false);
+            var glyphs = Glyphs(line);
+            Assert.Equal(3, glyphs.Count);
+            Assert.Contains(glyphs, g => g.Gid == font.GetGlyphId(0xFFFD));
+        }
+        var text = Extract((doc, page) =>
+        {
+            using var canvas = page.GetCanvas();
+            var path = TestHelpers.FindSystemFont()!;
+            canvas.BeginText().SetFont(PdfTrueTypeFont.FromFile(path), 14).SetTextPosition(20, 160).ShowText(Beh + "\uD800" + Teh).EndText();
+        });
+        Assert.Contains(Beh, text);
     }
 
     private static string Extract(Action<PdfDocument, PdfPage> draw)

@@ -7,15 +7,20 @@ using System.Runtime.CompilerServices;
 
 namespace System
 {
-    /// <summary>MathF is netstandard2.1+. Single precision through double: results can differ in the last bit.</summary>
+    /// <summary>
+    /// MathF is netstandard2.1+. Through double, exactly (a float is a double, and a whole float a float again). A
+    /// negative number that rounds up to zero gives -0 as in .NET: Math.Ceiling of .NET Framework gives 0 for -0.5.
+    /// </summary>
     internal static class MathF
     {
-        public static float Ceiling(float x) => (float)Math.Ceiling(x);
+        public static float Ceiling(float x)
+        {
+            float r = (float)Math.Ceiling(x);
+            return r == 0 && x < 0 ? -Math.Abs(r) : r;
+        }
+
         public static float Floor(float x) => (float)Math.Floor(x);
-        public static float Truncate(float x) => (float)Math.Truncate(x);
-        public static float Round(float x) => (float)Math.Round(x);
-        public static float Sqrt(float x) => (float)Math.Sqrt(x);
-        public static float Abs(float x) => Math.Abs(x);
+        public static float Truncate(float x) => x < 0 ? Ceiling(x) : Floor(x);
     }
 }
 

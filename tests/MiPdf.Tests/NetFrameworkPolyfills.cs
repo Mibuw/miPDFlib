@@ -1,6 +1,9 @@
 // APIs of .NET that the tests use and .NET Framework 4.8 lacks. The tests run on .NET Framework with the
 // netstandard2.0 build of the libraries; the polyfills of the libraries (src/MiPdf/Polyfills) are visible here too.
 #if NETFRAMEWORK
+// imported here, not declared in MiPdf.Tests: so the extensions are looked up after those of MiPdf, and a test calls
+// the polyfill of the library wherever one fits (BclParityTests)
+global using NetFrameworkTestPolyfills;
 using MiPdf;
 using System.Formats.Asn1;
 using System.Numerics;
@@ -134,8 +137,46 @@ namespace System.Security.Cryptography.X509Certificates
 
 namespace MiPdf.Tests
 {
+    // one class per algorithm: static extension members of the same signature cannot share a class
+    internal static class Md5TestPolyfill
+    {
+        extension(MD5)
+        {
+            public static int HashData(ReadOnlySpan<byte> data, Span<byte> destination) => NetFrameworkPolyfills.CopyHash(MD5.HashData(data), destination);
+        }
+    }
+
+    internal static class Sha384TestPolyfill
+    {
+        extension(SHA384)
+        {
+            public static int HashData(ReadOnlySpan<byte> data, Span<byte> destination) => NetFrameworkPolyfills.CopyHash(SHA384.HashData(data), destination);
+        }
+    }
+
     internal static class NetFrameworkPolyfills
     {
+        internal static int CopyHash(byte[] hash, Span<byte> destination)
+        {
+            hash.CopyTo(destination);
+            return hash.Length;
+        }
+
+        extension(Math)
+        {
+            public static double Cbrt(double value) => value < 0 ? -Math.Pow(-value, 1.0 / 3) : Math.Pow(value, 1.0 / 3);
+        }
+
+        public static IOrderedEnumerable<T> Order<T>(this IEnumerable<T> source) => source.OrderBy(x => x);
+
+        public static IOrderedEnumerable<T> Order<T>(this IEnumerable<T> source, IComparer<T>? comparer) => source.OrderBy(x => x, comparer);
+
+        public static string[] Split(this string s, string? separator, StringSplitOptions options = StringSplitOptions.None) =>
+            s.Split(new[] { separator ?? "" }, options);
+
+        public static byte[] DecryptCbc(this Aes aes, byte[] ciphertext, byte[] iv, PaddingMode paddingMode = PaddingMode.PKCS7) =>
+            aes.DecryptCbc(ciphertext.AsSpan(), iv.AsSpan(), paddingMode);
+
         extension(System.IO.Compression.CompressionLevel)
         {
             public static System.IO.Compression.CompressionLevel SmallestSize => System.IO.Compression.CompressionLevel.Optimal;
@@ -169,6 +210,17 @@ namespace MiPdf.Tests
 
         public static byte[] SignHash(this ECDsa key, byte[] hash, DSASignatureFormat format) =>
             format == DSASignatureFormat.Rfc3279DerSequence ? CertificateRevocationListBuilder.P1363ToDer(key.SignHash(hash)) : key.SignHash(hash);
+    }
+}
+
+namespace NetFrameworkTestPolyfills
+{
+    internal static class OuterPolyfills
+    {
+        extension(string)
+        {
+            public static string Join<T>(char separator, IEnumerable<T> values) => string.Join(separator.ToString(), values);
+        }
     }
 }
 #endif

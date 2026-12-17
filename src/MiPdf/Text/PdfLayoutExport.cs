@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
+using MiPdf.Text.Shaping;
 
 namespace MiPdf.Text;
 
@@ -99,7 +100,7 @@ public static class PdfLayoutExport
                         string text = Format(block.Lines, emphasis: true);
                         // a paragraph broken by the end of a page or column goes on in the next one
                         if (options.JoinBrokenParagraphs && parts.Count > 0 && parts[^1].Kind == LayoutBlockKind.Paragraph
-                            && !Regex.IsMatch(parts[^1].Text, @"[.!?:;)""”»]$") && text.Length > 0 && char.IsLower(text[0]))
+                            && !Regex.IsMatch(parts[^1].Text, @"[.!?:;)""”»]$") && text.Length > 0 && UnicodeTables.IsLower(text[0]))
                         {
                             parts[^1] = (LayoutBlockKind.Paragraph, JoinLine(parts[^1].Text, text, options, vocabulary));
                             continue;
@@ -148,14 +149,14 @@ public static class PdfLayoutExport
     /// </summary>
     private static string JoinLine(string text, string next, MarkdownExportOptions options, HashSet<string> vocabulary)
     {
-        if (!options.JoinHyphenatedWords || text.Length < 2 || next.Length == 0 || !char.IsLetterOrDigit(text[^2])) return text + " " + next;
+        if (!options.JoinHyphenatedWords || text.Length < 2 || next.Length == 0 || !UnicodeTables.IsLetterOrDigit(text[^2])) return text + " " + next;
         if (text[^1] == '­') return text[..^1] + next;
         if (text[^1] != '-') return text + " " + next;
         string before = text[(text.LastIndexOf(' ') + 1)..^1];
         string after = next.Split(' ', 2)[0];
         if (vocabulary.Contains(WordKey(before + "-" + after))) return text + next;
         if (vocabulary.Contains(WordKey(before + after))) return text[..^1] + next;
-        return char.IsLower(text[^2]) && char.IsLower(next[0]) ? text[..^1] + next : text + next;
+        return UnicodeTables.IsLower(text[^2]) && UnicodeTables.IsLower(next[0]) ? text[..^1] + next : text + next;
     }
 
     private static readonly Regex Bullet = new(@"^[•·▪◦‣∙●○■□–—\-\*]\s*", RegexOptions.CultureInvariant);
@@ -230,7 +231,7 @@ public static class PdfLayoutExport
             var segment = tokens.GetRange(i, end - i);
             string? link = tokens[i].Link;
             // a link over an icon or a mark has no text to show; punctuation at its end goes after it
-            if (link != null && !segment.Any(t => t.Text.Any(char.IsLetterOrDigit))) link = null;
+            if (link != null && !segment.Any(t => t.Text.Any(UnicodeTables.IsLetterOrDigit))) link = null;
             string trail = "";
             if (link != null)
             {
@@ -248,8 +249,8 @@ public static class PdfLayoutExport
                 while (k < segment.Count && (segment[k].Bold, segment[k].Italic, segment[k].Strike) == (segment[j].Bold, segment[j].Italic, segment[j].Strike)) k++;
                 var part = segment.GetRange(j, k - j);
                 // a single symbol (a variable in a formula) is not emphasised, nor is a mark struck out
-                int letters = part.Sum(t => t.Text.Count(char.IsLetter));
-                bool strike = segment[j].Strike && part.Any(t => t.Text.Any(char.IsLetterOrDigit));
+                int letters = part.Sum(t => t.Text.Count(UnicodeTables.IsLetter));
+                bool strike = segment[j].Strike && part.Any(t => t.Text.Any(UnicodeTables.IsLetterOrDigit));
                 string marks = letters < 2 ? "" : segment[j].Bold && segment[j].Italic ? "***" : segment[j].Bold ? "**" : segment[j].Italic ? "*" : "";
                 // punctuation at the end of a marked run goes after the marks ("*emphasised*,")
                 string after = "";

@@ -75,7 +75,7 @@ internal static class Worker
     {
         Console.WriteLine($"@ {_id} {operation}");
         var clock = Stopwatch.StartNew();
-        long allocated = GC.GetTotalAllocatedBytes();
+        long allocated = Allocated();
         bool ok = false;
         try
         {
@@ -97,7 +97,7 @@ internal static class Worker
             Report("EXCEPTION", $"{operation} {ex.GetType().Name} {where}", Clean(ex.Message));
             if (_verbose) Console.WriteLine(ex);
         }
-        long ms = clock.ElapsedMilliseconds, bytes = GC.GetTotalAllocatedBytes() - allocated;
+        long ms = clock.ElapsedMilliseconds, bytes = Allocated() - allocated;
         if (ms > SlowMilliseconds) Report("SLOW", operation, $"{ms} ms");
         if (bytes > ManyBytes) Report("MEMORY", operation, $"{bytes >> 20} MB allocated");
         if (_verbose) Console.WriteLine($"   {operation}: {(ok ? "ok" : "PdfException")}, {ms} ms, {bytes >> 20} MB");
@@ -106,8 +106,20 @@ internal static class Worker
         static string Clean(string s)
         {
             s = new string(s.Select(c => char.IsControl(c) ? ' ' : c).ToArray());
-            return s.Length > 120 ? s[..120] : s;
+            return s.Length > 120 ? s.Substring(0, 120) : s;
         }
+    }
+
+    /// <summary>The bytes allocated so far; 0 on Mono, which does not count them (MEMORY is then not reported).</summary>
+    private static long Allocated()
+    {
+#if NETFRAMEWORK
+        if (Type.GetType("Mono.Runtime") != null) return 0;
+        AppDomain.MonitoringIsEnabled = true;
+        return AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
+#else
+        return GC.GetTotalAllocatedBytes();
+#endif
     }
 
     private static void Report(string kind, string key, string detail)

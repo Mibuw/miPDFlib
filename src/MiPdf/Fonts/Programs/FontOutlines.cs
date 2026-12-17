@@ -282,7 +282,7 @@ internal sealed class FontOutlines
                 text = GlyphNames.ToUnicode(name);
             if (gid <= 0 && !string.IsNullOrEmpty(text))
             {
-                int codePoint = char.ConvertToUtf32(text, 0);
+                int codePoint = char.IsSurrogatePair(text, 0) ? char.ConvertToUtf32(text, 0) : text[0];
                 gid = substitute.MapCode(3, 10, codePoint);
                 if (gid <= 0) gid = substitute.MapCode(3, 1, codePoint);
                 if (gid <= 0) gid = substitute.MapCode(0, 3, codePoint);

@@ -262,6 +262,38 @@ public class TextRenderingTests
     }
 
     [Fact]
+    public void SurrogatesInToUnicodeAndGlyphNamesDoNotStopTheText()
+    {
+        // a font that is not embedded is drawn with a system font by its ToUnicode text, which here is an unpaired
+        // surrogate (one code) and a valid letter (another)
+        if (SystemFonts.Find("Helvetica", null) == null) return;
+        var cmap = new PdfStream(Encoding.ASCII.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /T def 1 begincodespacerange <0000> <FFFF> endcodespacerange " +
+            "2 beginbfchar <0001> <D800> <0002> <0048> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end"), compress: false);
+        var descendant = new PdfDictionary(PdfName.Get("Font"));
+        descendant[PdfName.Subtype] = PdfName.Get("CIDFontType2");
+        descendant[PdfName.BaseFont] = PdfName.Get("Helvetica");
+        var font = new PdfDictionary(PdfName.Get("Font"));
+        font[PdfName.Subtype] = PdfName.Get("Type0");
+        font[PdfName.BaseFont] = PdfName.Get("Helvetica");
+        font[PdfName.Get("Encoding")] = PdfName.Get("Identity-H");
+        font[PdfName.DescendantFonts] = new PdfArray(descendant);
+        font[PdfName.Get("ToUnicode")] = cmap;
+        var page = RenderText(font, "BT /F1 40 Tf 10 30 Td <00010002> Tj ET");
+        Assert.Contains(page.Rgba, b => b < 64); // the H
+
+        // the same from glyph names: uniD800 names an unpaired surrogate
+        var simple = new PdfDictionary(PdfName.Get("Font"));
+        simple[PdfName.Subtype] = PdfName.Get("TrueType");
+        simple[PdfName.BaseFont] = PdfName.Get("Helvetica");
+        var encoding = new PdfDictionary(PdfName.Get("Encoding"));
+        encoding[PdfName.Get("Differences")] = new PdfArray(new PdfNumber(65), PdfName.Get("uniD800"), PdfName.Get("uniDC00D800"), PdfName.Get("H"));
+        simple[PdfName.Get("Encoding")] = encoding;
+        page = RenderText(simple, "BT /F1 40 Tf 10 30 Td (ABC) Tj ET");
+        Assert.Contains(page.Rgba, b => b < 64);
+    }
+
+    [Fact]
     public void ZapfDingbatsCodesMapToUnicode()
     {
         Assert.Equal(0x2714, FontDecoder.ZapfDingbatsUnicode(0x34)); // heavy check mark

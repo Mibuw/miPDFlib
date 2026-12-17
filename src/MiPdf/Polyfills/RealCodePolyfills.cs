@@ -21,6 +21,7 @@ namespace System.IO.Compression
         private readonly bool _compress;
         private readonly bool _leaveOpen;
         private uint _a = 1, _b;
+        private bool _disposed;
 
         public ZLibStream(Stream stream, CompressionLevel level, bool leaveOpen = false)
         {
@@ -46,33 +47,56 @@ namespace System.IO.Compression
             else _inner = new MiPdf.Filters.InflateStream(stream, zlib: true, leaveOpen: true);
         }
 
-        public override bool CanRead => !_compress;
+        // as the ZLibStream of .NET: false once disposed, and InvalidOperationException for the other direction
+        public override bool CanRead => !_disposed && !_compress;
         public override bool CanSeek => false;
-        public override bool CanWrite => _compress;
+        public override bool CanWrite => !_disposed && _compress;
         public override long Length => throw new NotSupportedException();
         public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => _inner.Flush();
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
 
-        public override int Read(byte[] buffer, int offset, int count) =>
-            _compress ? throw new NotSupportedException() : _inner.Read(buffer, offset, count);
+        public override void Flush()
+        {
+            ThrowIfDisposed();
+            _inner.Flush();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ThrowIfDisposed();
+            if (_compress) throw new InvalidOperationException("Reading from the compression stream is not supported.");
+            return _inner.Read(buffer, offset, count);
+        }
 
         public override void Write(byte[] buffer, int offset, int count)
         {
-            if (!_compress) throw new NotSupportedException();
-            for (int i = offset; i < offset + count; i++)
-            {
-                _a = (_a + buffer[i]) % 65521;
-                _b = (_b + _a) % 65521;
-            }
+            ThrowIfDisposed();
+            if (!_compress) throw new InvalidOperationException("Writing to the compression stream is not supported.");
             _inner.Write(buffer, offset, count);
+            // Adler-32 (RFC 1950): 5552 bytes are the most before the sums can overflow 32 bits (as in zlib)
+            for (int i = offset, end = offset + count; i < end;)
+            {
+                for (int stop = Math.Min(end, i + 5552); i < stop; i++)
+                {
+                    _a += buffer[i];
+                    _b += _a;
+                }
+                _a %= 65521;
+                _b %= 65521;
+            }
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_disposed) throw new ObjectDisposedException(nameof(ZLibStream));
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            if (disposing && !_disposed)
             {
+                _disposed = true;
                 _inner.Dispose();
                 if (_compress)
                 {
@@ -152,9 +176,6 @@ namespace MiPdf
     {
         public static bool VerifyHash(this ECDsa ecdsa, byte[] hash, byte[] signature, DSASignatureFormat format) =>
             ecdsa.VerifyHash(hash, format == DSASignatureFormat.Rfc3279DerSequence ? DerToP1363(signature, ecdsa.KeySize) : signature);
-
-        public static bool VerifyData(this ECDsa ecdsa, ReadOnlySpan<byte> data, byte[] signature, HashAlgorithmName hashAlgorithm, DSASignatureFormat format) =>
-            ecdsa.VerifyData(data.ToArray(), format == DSASignatureFormat.Rfc3279DerSequence ? DerToP1363(signature, ecdsa.KeySize) : signature, hashAlgorithm);
 
         private static byte[] DerToP1363(byte[] der, int keySize) => MiPdf.Signatures.ManagedSignatures.DerToP1363(der, (keySize + 7) / 8);
     }

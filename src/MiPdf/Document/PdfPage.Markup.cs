@@ -1,6 +1,7 @@
 using MiPdf.Fonts;
 using MiPdf.Graphics;
 using MiPdf.Objects;
+using MiPdf.Text.Shaping;
 
 namespace MiPdf;
 
@@ -126,7 +127,7 @@ public sealed partial class PdfPage
     {
         var c = color ?? PdfColor.Rgb(0.8, 0.1, 0.1);
         var dict = NewMarkup("Stamp", rect, c, options, contents: options?.Contents ?? text);
-        dict[PdfName.Name] = PdfName.Get(new string(text.Where(char.IsLetterOrDigit).ToArray()) is { Length: > 0 } n ? n : "Stamp");
+        dict[PdfName.Name] = PdfName.Get(new string(text.Where(UnicodeTables.IsLetterOrDigit).ToArray()) is { Length: > 0 } n ? n : "Stamp");
         font ??= PdfStandardFont.HelveticaBold;
         SetAppearance(dict, rect, canvas =>
         {

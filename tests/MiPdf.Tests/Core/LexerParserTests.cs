@@ -94,6 +94,23 @@ y)"));
     }
 
     [Fact]
+    public void NamesWithUnpairedSurrogatesAreTheNamesTheFileHas()
+    {
+        // UTF-8 writes an unpaired surrogate as U+FFFD: two keys that differ only there are one key in the file
+        Assert.Equal("A\uFFFDB", PdfName.Get("A\uD800B").Value);
+        Assert.Equal("\uFFFD\uFFFD", PdfName.Get("/\uDC00\uD800").Value);
+        Assert.Equal("/\uFFFD", PdfName.Get("//\uD800").Value); // only one leading slash is removed
+        Assert.Same(PdfName.Get("x\uFFFD"), PdfName.Get("x\uDFFF"));
+        Assert.Equal("\U0001F600", PdfName.Get("\U0001F600").Value); // a pair stays
+        var dict = new PdfDictionary { [PdfName.Get("\uD800")] = new PdfNumber(1), [PdfName.Get("\uDC00")] = new PdfNumber(2) };
+        var key = Assert.Single(dict.Keys);
+        using var ms = new MemoryStream();
+        new PdfObjectSerializer().Write(dict, new PdfOutput(ms));
+        var parsed = Assert.IsType<PdfDictionary>(Parse(Encoding.Latin1.GetString(ms.ToArray())));
+        Assert.Equal(2, parsed.GetInt(key));
+    }
+
+    [Fact]
     public void NameEscapeDoesNotReadPastTheWindow()
     {
         // the lexer of an object stream or content stream sees a window of the data only

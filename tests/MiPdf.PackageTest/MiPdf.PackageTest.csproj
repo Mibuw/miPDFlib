@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The packages as users get them: miPDFlib, miPDFlib.Rendering and miPDFlib.PostScript of version $(MiPdfVersion)
+       from the folder $(MiPdfPackages) (dotnet pack -o), in a .NET Framework 4.8 application, which runs the
+       netstandard2.0 build of the packages with their dependencies and binding redirects from nuget.org. Not part of
+       MiPdf.sln: CI builds it after packing (ci.yml, job package; release.yml). See README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <MiPdfPackages Condition="'$(MiPdfPackages)' == ''">$(MSBuildThisFileDirectory)..\..\artifacts</MiPdfPackages>
+    <RestoreAdditionalProjectSources>$(MiPdfPackages)</RestoreAdditionalProjectSources>
+    <!-- the version is a new one on every pack, so there is no lock file to keep -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="miPDFlib" Version="[$(MiPdfVersion)]" />
+    <PackageReference Include="miPDFlib.Rendering" Version="[$(MiPdfVersion)]" />
+    <PackageReference Include="miPDFlib.PostScript" Version="[$(MiPdfVersion)]" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\Tools.cs" Link="Tools.cs" />
+    <Compile Include="..\MiPdf.Tests\TestCertificateRequest.cs" Link="TestCertificateRequest.cs" />
+    <None Include="..\..\samples\MiPdf.Samples\factur-x.xml" Link="factur-x.xml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

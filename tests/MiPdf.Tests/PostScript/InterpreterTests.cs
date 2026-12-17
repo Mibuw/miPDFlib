@@ -35,6 +35,7 @@ public class InterpreterTests
     [InlineData("[1 /n (s) {x} 2.5] ==", "[1 /n (s) {x} 2.5]\n")]
     [InlineData("/f { dup 1 le { pop 1 } { dup 1 sub f mul } ifelse } def 10 f =", "3628800\n")]
     [InlineData("0 1 1 10 { add } for = [ 0 0.5 1.5 { } for ] ==", "55\n[0.0 0.5 1.0 1.5]\n")]
+    [InlineData("[ -0.5 truncate -0.5 ceiling -0.4 round 0.5 truncate -1.5 floor -2.5 truncate ] ==", "[0.0 0.0 0.0 0.0 -2.0 -2.0]\n")]
     public void EvaluatesPrograms(string program, string output)
     {
         var result = Run(program);

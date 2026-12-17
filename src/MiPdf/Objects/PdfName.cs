@@ -28,15 +28,34 @@ public sealed partial class PdfName : PdfObject, IEquatable<PdfName>
     /// <inheritdoc/>
     public override PdfObjectType ObjectType => PdfObjectType.Name;
 
-    /// <summary>Returns the interned name for <paramref name="value"/>; a leading slash is removed.</summary>
+    /// <summary>
+    /// Returns the interned name for <paramref name="value"/>; a leading slash is removed. A name is written in UTF-8:
+    /// an unpaired surrogate becomes U+FFFD already here, so that the name is the one the file will have.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     public static PdfName Get(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (value.Length > 0 && value[0] == '/') value = value[1..];
         if (Cache.TryGetValue(value, out var shared)) return shared;
+        if (HasUnpairedSurrogate(value))
+        {
+            value = System.Text.Encoding.UTF8.GetString(System.Text.Encoding.UTF8.GetBytes(value));
+            if (Cache.TryGetValue(value, out shared)) return shared;
+        }
         // a bound for names made from data (a form value, a structure type): the table cannot grow without limit
         return Cache.Count < MaxShared ? Cache.GetOrAdd(value, static v => new PdfName(v)) : new PdfName(value);
+    }
+
+    private static bool HasUnpairedSurrogate(string value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (!char.IsSurrogate(value[i])) continue;
+            if (!char.IsSurrogatePair(value, i)) return true;
+            i++;
+        }
+        return false;
     }
 
     /// <summary>A name read from a document: the shared instance if there is one, otherwise a new one that is not kept.</summary>

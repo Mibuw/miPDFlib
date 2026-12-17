@@ -15,6 +15,11 @@
     chain with custom trust anchors (the same flags as X509Chain on Windows), zlib and deflate decoding that reports
     damaged data as .NET does, HTTP requests whose redirects are checked as on .NET, and decimal numbers read as the
     nearest double (.NET Framework's `double.Parse` is off in the last bit for some numbers of 17 and more digits).
+  - The smaller members of .NET that .NET Standard 2.0 lacks are replaced by code of the build, and the tests hold it
+    to the same expectations as .NET itself, on .NET 8 and 10 against .NET and on .NET Framework and Mono against the
+    replacement: results, exceptions and edge cases such as the best-fit characters of Latin-1 and negative zero.
+  - CI also measures the coverage of the build on .NET Framework, and tests the NuGet packages in a .NET Framework
+    application on Windows and on Mono, before every release as well.
   - Requests for time-stamps, OCSP responses and CRLs wait for no thread of the thread pool, which may be busy on
     .NET Framework: they resolve names, send and read on the calling thread.
   - The build depends on Microsoft packages for what .NET has built in: System.Memory, Microsoft.Bcl.Memory,
@@ -23,18 +28,34 @@
   no RSASSA-PSS: miPDFlib verifies such signatures with code of its own there, and signing with them throws
   `PlatformNotSupportedException` – sign through an `ExternalSigner` instead. `CertificateSigner.FromPfx` reads PKCS #12
   files itself on Mono, which cannot read the PBES2 files of OpenSSL 3 and current Windows. See
-  [Platforms](docs/guide/platforms.md#mono).
+  [Platforms](docs/guide/platforms.md#mono). The documents of the PDF/A, PDF/UA and e-invoice tests are also created
+  on Mono and validated with veraPDF, OpenSSL and Mustang, and the fuzzer runs on Mono every night.
 - **`ExternalSigner`:** a base class for `IExternalSigner` that implements the optional members – `SignHash` with an
   RSA padding and `SignData` – as the default implementations of the interface do. On .NET Framework interfaces have
   no default implementations, so a signer derives from it there.
 
 ### Changed
 
+- **Unicode 16.0 everywhere:** text shaping, line breaking and the analysis of text use the general categories of
+  Unicode 16.0, the version of miPDFlib's other Unicode tables, on every target framework instead of those of the
+  runtime (Unicode 15.0 on .NET 8, 8.0 on .NET Framework).
 - **Indic scripts:** the syllables are found by an automaton of the syllable grammar instead of regular expressions,
   with the same results, in time linear in the length of the text on every platform.
 
 ### Fixed
 
+- **Encryption:** with the .NET 8 build, an AES-encrypted string or stream of 16 to 31 bytes (an initialization
+  vector and no whole block) threw `IndexOutOfRangeException`. It is read as empty, as with .NET 10.
+- **Unpaired surrogates:** text with an unpaired surrogate threw `ArgumentException` when it was shaped for a
+  TrueType font (right-to-left or Indic text, combining marks, ligatures); the surrogate is shaped as U+FFFD now, as
+  UTF-8 writes it. `PdfName.Get` turns an unpaired surrogate
+  into U+FFFD as well: two names that differed only there were two keys of a dictionary but one key in the saved
+  file.
+- **Rendering:** text in a font that is not embedded was not drawn, with a warning of damaged content, when a code
+  of it had an unpaired surrogate as `ToUnicode` entry or glyph name. Glyph names `uniD800` to `uniDFFF` name no character, as the Adobe Glyph List specification
+  says, also for text extraction.
+- **Arabic and other joining scripts:** with the .NET 8 build, a mark that is new in Unicode 16.0, such as U+0897
+  ARABIC PEPET, broke the joining of the letters around it.
 - **Certificate encryption:** opening a document that another program encrypted for an EC key (ECDH key agreement)
   with that certificate threw `ArgumentException` with the .NET 8 build when the certificate came from a PKCS #12
   file. Such documents open where the platform's CMS decrypts the entry; otherwise `PdfPasswordException` says that

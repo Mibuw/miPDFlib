@@ -7,16 +7,17 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 
 | Method | What it checks | When |
 |---|---|---|
-| [Unit tests](#unit-tests) | 2168 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
+| [Unit tests](#unit-tests) | 2210 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
+| [Packages](#packages) | the NuGet packages in a .NET Framework 4.8 application | every push, on Windows and on Mono, and before every release |
 | [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
 | [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
 | [Attack files](#attack-files) | crafted files for the published attacks on PDF processing and signatures | every test run |
-| [PDF/A and PDF/UA](#pdfa-and-pdfua) | a document for every level, validated with veraPDF | every push |
-| [Signatures](#signatures) | signed documents verified with OpenSSL | every push |
-| [E-invoices](#e-invoices) | Mustang and the KoSIT validator; 125 invoices of the ZUGFeRD corpus | every push |
-| [Coverage](#coverage) | 89.8 % of the lines and 74.4 % of the branches of the libraries | every push |
+| [PDF/A and PDF/UA](#pdfa-and-pdfua) | a document for every level, validated with veraPDF | every push, created with .NET 8 and on Mono |
+| [Signatures](#signatures) | signed documents verified with OpenSSL | every push, signed with .NET 8 and on Mono |
+| [E-invoices](#e-invoices) | Mustang and the KoSIT validator; 125 invoices of the ZUGFeRD corpus | every push, with .NET 8 and on Mono |
+| [Coverage](#coverage) | 89.9 % of the lines and 74.9 % of the branches of the libraries; on .NET Framework 91.2 % and 76.4 % | every push |
 | [Static analysis](#static-analysis-and-repository-checks) | CodeQL, OpenSSF Scorecard | every push and every week |
-| [Fuzzing](#fuzzing) | 40,000 new mutated documents, about 40 operations on each | every night |
+| [Fuzzing](#fuzzing) | 40,000 new mutated documents, about 40 operations on each; 20,000 of them on Mono too | every night |
 | [Mutation testing](#mutation-testing) | whether the tests detect changes to the code: 92.5 % to 93.3 % of them are detected | every week |
 | [Checks during development](#checks-during-development) | third-party PDFs, rendering compared with Ghostscript, signatures checked with the EU DSS validator and Adobe Acrobat, accessibility checked with PAC and Acrobat | while a feature is built |
 | [Security audit](#security-audit) | OWASP ASVS 5.0 and the published attacks on PDF | December 2026; all findings fixed |
@@ -25,9 +26,9 @@ The figures are those of December 2026 (version 1.10.0).
 
 ## Unit tests
 
-[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2168 tests (xUnit). They run on
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2210 tests (xUnit). They run on
 Linux and Windows, with .NET 8 and with .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12; both
-use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 221
+use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 222
 more need .NET, most of them because they compare the managed implementations of the netstandard2.0 build with those
 of .NET:
 
@@ -41,16 +42,33 @@ of .NET:
 - decimal numbers: 200,000 random numbers – signs, exponents, numbers beyond the range of doubles and with 1,000
   digits – read to the same double as double.Parse.
 
+The members of .NET that the netstandard2.0 build replaces with code of its own because .NET Standard 2.0 lacks them
+– Latin-1 with its best-fit characters, the one-call AES methods, zlib streams, the rounding of floats, the
+enumeration of files, string, span and collection helpers and more – are tested with the same expectations on every
+target framework ([BclParityTests.cs](https://github.com/Mibuw/miPDFlib/blob/main/tests/MiPdf.Tests/Core/BclParityTests.cs)):
+on .NET 8 and 10 the tests check .NET itself, on .NET Framework and Mono the replacements, down to the exceptions and
+edge cases such as negative zero.
+
 The decisions of the chain, HTTP with checked redirects, the doubles of decimal numbers (midpoints between doubles go
 to the even one) and the automaton of the Indic syllable grammar (compared with Regex) are tested on .NET Framework as
 well, and so are the managed verification of ECDSA on six curves and of RSASSA-PSS, which must decide on valid and
 altered signatures as .NET decides, and the reader of PKCS #12 files, which must find the certificates and keys that
 .NET finds in nine files of OpenSSL. Mono has neither ECDSA nor RSASSA-PSS and reads no PKCS #12 file encrypted with
-PBES2, so the netstandard2.0 build uses its own code there; 1826 of the tests run on Mono, and those that sign with ECDSA
-or RSASSA-PSS are skipped. One test runs on .NET Framework only: the CryptoAPI of Windows must decide on the
-RSASSA-PSS signatures of miPDFlib as on one of .NET (Windows 11 accepts both, Windows Server 2022 and 2025 reject
-both). The build treats every compiler warning as an error, including those of NuGet's audit of packages with known
-vulnerabilities.
+PBES2, so the netstandard2.0 build uses its own code there; 1866 of the tests run on Mono, and those that sign with
+ECDSA or RSASSA-PSS are skipped. Two tests run on .NET Framework only: names must be resolved on the calling thread,
+not on the thread pool, and the CryptoAPI of Windows must decide on the RSASSA-PSS signatures of miPDFlib as on one
+of .NET (Windows 11 accepts both, Windows Server 2022 and 2025 reject both). The build treats every compiler warning
+as an error, including those of NuGet's audit of packages with known vulnerabilities.
+
+## Packages
+
+The `package` job of CI packs the three libraries with a version of its own and builds
+[tests/MiPdf.PackageTest](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.PackageTest), a .NET Framework 4.8
+application that references the packages as users do: with their dependencies from nuget.org and the binding
+redirects that the build generates for them. It runs on Windows and on Mono and checks that the netstandard2.0 build is loaded, and that it
+creates, opens, renders, converts PostScript, encrypts, signs and validates, and writes a ZUGFeRD invoice that
+passes the PDF/A-3 check. The release workflow runs it on Mono with the packages it publishes, after the unit tests
+on .NET 8, .NET 10 and Mono with the same build.
 
 ## Property-based tests
 
@@ -102,7 +120,9 @@ Every problem the fuzzer finds becomes such a test.
 [tests/MiPdf.Conformance](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Conformance) creates a document for
 every level miPDFlib writes: PDF/A-1a to PDF/A-4f, PDF/UA-1 and PDF/UA-2, and PDF/UA together with PDF/A-2a and
 PDF/A-4. Some of them are also signed with a visible signature (RSA and ECDSA), and some are redacted and stripped of
-hidden information: both must keep the document conforming. Each document has the content of a typical report:
+hidden information: both must keep the document conforming. The documents are created twice, with .NET 8 and with
+the netstandard2.0 build on Mono (where the second signature is RSA too: Mono has no ECDSA), and both sets are
+validated. Each document has the content of a typical report:
 headings, a link, a list, a table, an image with alternate text, header and footer, form fields, and an attachment
 where the level allows one. [veraPDF](https://verapdf.org/) validates every document on every push; its version is
 pinned by the digest of its image.
@@ -125,20 +145,25 @@ authorities run inside the tests.
   Factur-X and XRechnung). It compares the profile and the consistency check of each invoice with its expected
   results.
 - It also creates an invoice of every profile, which Mustang validates, also signed.
+- It runs twice, with .NET 8 and with the netstandard2.0 build on Mono, with the same expected results; Mustang
+  validates the invoices of both.
 
 The validators and the corpus are pinned by version, SHA-256 and commit.
 
 ## Coverage
 
 The `coverage` job of CI measures the line and branch coverage of the libraries with coverlet, on Linux with .NET 10,
-and lists the folders and files with the most branches not covered. In December 2026:
+and lists the folders and files with the most branches not covered. The `coverage-netfx` job does the same on
+Windows with .NET Framework 4.8, which runs the netstandard2.0 build: the code that replaces members of .NET there
+runs only in that build. Each build has some code of its own, and some tests run on one platform only, so the
+figures differ. In December 2026:
 
-| Library | Lines | Branches |
-|---|---:|---:|
-| MiPdf | 89.4 % | 75.0 % |
-| MiPdf.Rendering | 91.4 % | 80.3 % |
-| MiPdf.PostScript | 90.7 % | 70.1 % |
-| **All** | **89.8 %** | **74.4 %** |
+| Library | Lines | Branches | Lines, .NET Framework | Branches, .NET Framework |
+|---|---:|---:|---:|---:|
+| MiPdf | 89.6 % | 75.5 % | 91.4 % | 77.5 % |
+| MiPdf.Rendering | 91.4 % | 80.3 % | 91.3 % | 80.2 % |
+| MiPdf.PostScript | 90.7 % | 70.1 % | 90.7 % | 70.1 % |
+| **All** | **89.9 %** | **74.9 %** | **91.2 %** | **76.4 %** |
 
 Coverage only reports; no threshold fails the build. That a line runs does not mean that a test checks its result.
 [Mutation testing](#mutation-testing) measures that.
@@ -157,7 +182,8 @@ images of every codec, a TrueType font, forms, signatures, a ZUGFeRD invoice and
 operations run on each mutant, from opening and text extraction to rendering, signature validation, redaction and
 saving.
 
-Every night 40,000 new mutants run. A crash, a hang or an exception other than `PdfException` fails the run. Its
+Every night 40,000 new mutants run with .NET 8, and the first 20,000 of them also with the netstandard2.0 build on
+Mono. A crash, a hang or an exception other than `PdfException` fails the run. Its
 log names no failing document: until the fix is released, that would be a ready-made attack. The problems the
 fuzzer found are fixed and listed in the [security audit](SECURITY-AUDIT.md). Before nightly fuzzing began, about
 170,000 mutated documents were run locally; what they found was fixed in 1.5.3.
@@ -220,8 +246,8 @@ application must do itself.
 
 ```bash
 dotnet test                                                   # unit, property and corpus tests
-dotnet run --project tests/MiPdf.Conformance -- out           # the PDF/A and PDF/UA documents (validate with veraPDF)
-dotnet run --project tests/MiPdf.Fuzz -c Release -- run --first 0 --count 1000   # 1,000 mutants
+dotnet run --project tests/MiPdf.Conformance -f net8.0 -- out # the PDF/A and PDF/UA documents (validate with veraPDF)
+dotnet run --project tests/MiPdf.Fuzz -c Release -f net8.0 -- run --first 0 --count 1000   # 1,000 mutants
 dotnet tool restore && cd tests/MiPdf.Tests && dotnet stryker # mutation testing (takes hours)
 ```
 

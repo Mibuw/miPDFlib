@@ -207,7 +207,7 @@ internal sealed class IndicShaper
         return buffer;
     }
 
-    private static bool IsUnicodeMark(int cp) => cp <= 0x10FFFF && CharUnicodeInfo.GetUnicodeCategory(cp) is UnicodeCategory.NonSpacingMark
+    private static bool IsUnicodeMark(int cp) => UnicodeTables.CategoryOf(cp) is UnicodeCategory.NonSpacingMark
         or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     // independent vowels followed by vowel signs that look like another vowel (Microsoft's list of invalid Indic
@@ -826,7 +826,7 @@ internal sealed class IndicShaper
     }
 
     /// <summary>Letters, marks and format, unassigned, private-use and surrogate characters continue a word.</summary>
-    private static bool IsWordCharacter(int cp) => cp <= 0x10FFFF && CharUnicodeInfo.GetUnicodeCategory(cp) is UnicodeCategory.Format
+    private static bool IsWordCharacter(int cp) => cp <= 0x10FFFF && UnicodeTables.CategoryOf(cp) is UnicodeCategory.Format
         or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate or UnicodeCategory.LowercaseLetter
         or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.TitlecaseLetter
         or UnicodeCategory.UppercaseLetter or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark

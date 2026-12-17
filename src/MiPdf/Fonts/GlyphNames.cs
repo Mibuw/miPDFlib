@@ -100,7 +100,8 @@ internal static class GlyphNames
             var sb = new System.Text.StringBuilder();
             for (int i = 3; i < name.Length; i += 4)
             {
-                if (!int.TryParse(name.AsSpan(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int cp)) return null;
+                // the Adobe Glyph List specification: 0000-D7FF or E000-FFFF (a surrogate makes the name invalid)
+                if (!int.TryParse(name.AsSpan(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int cp) || cp is >= 0xD800 and <= 0xDFFF) return null;
                 sb.Append((char)cp);
             }
             return sb.ToString();

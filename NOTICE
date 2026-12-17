@@ -141,8 +141,9 @@ following license ("Old MIT"):
   PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 The Unicode data tables for text shaping (src/MiPdf/Text/Shaping/UnicodeTables.cs: bidi classes, joining types,
-mirrored characters, paired brackets, scripts; src/MiPdf/Text/Shaping/IndicTables.cs: Indic syllabic and
-positional categories, decompositions and combining classes) are generated from the Unicode Character Database 16.0.0,
+mirrored characters, paired brackets, scripts; src/MiPdf/Text/Shaping/CategoryTables.cs: general categories;
+src/MiPdf/Text/Shaping/IndicTables.cs: Indic syllabic and positional categories, decompositions and combining
+classes) are generated from the Unicode Character Database 16.0.0,
 https://www.unicode.org/Public/16.0.0/ucd/, which is distributed under the following license:
 
   UNICODE LICENSE V3

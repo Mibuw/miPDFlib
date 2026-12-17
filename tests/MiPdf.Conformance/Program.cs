@@ -2,7 +2,9 @@
 // information), and manifest.txt with the veraPDF flavours each document must pass ("file flavour [flavour ...]"). CI
 // validates them with veraPDF and the signatures of the signed ones (*-signed.pdf, certificate signer.pem) with OpenSSL
 // (.github/workflows/ci.yml, job conformance).
-// Usage: dotnet run --project tests/MiPdf.Conformance [output directory]
+// Usage: dotnet run --project tests/MiPdf.Conformance -f net8.0 -- [output directory]
+// The net48 build (the netstandard2.0 build of miPDFlib) runs on Mono in CI: Mono has no ECDSA, so the seal is an RSA
+// key there.
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -15,6 +17,7 @@ using MiPdf.Layout;
 using MiPdf.PdfA;
 using MiPdf.Redaction;
 using MiPdf.Signatures;
+using MiPdf.Tests;
 
 string output = args.Length > 0 ? args[0] : "conformance-output";
 Directory.CreateDirectory(output);
@@ -48,15 +51,12 @@ Write("pdfua-2.pdf", null, PdfUAConformance.PdfUA2, "ua2");
 Write("pdfua-2-pdfa-4.pdf", PdfAConformance.PdfA4, PdfUAConformance.PdfUA2, "ua2 4");
 
 // Signed with a visible signature: the appearance must keep the document conforming (embedded font, tagged for PDF/UA)
-using var key = RSA.Create(2048);
-var request = new CertificateRequest("CN=miPDFlib conformance test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+bool mono = Type.GetType("Mono.Runtime") != null;
+using var certificate = Tools.SelfSigned("CN=miPDFlib conformance test");
 // and with an ECDSA seal (P-256)
-using var ecKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-var ecRequest = new CertificateRequest("CN=miPDFlib conformance test seal", ecKey, HashAlgorithmName.SHA256);
-using var seal = ecRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+using var seal = mono ? Tools.SelfSigned("CN=miPDFlib conformance test seal") : Tools.SelfSignedEcdsa("CN=miPDFlib conformance test seal");
 // the certificates for checking the signatures with OpenSSL (signature-parts.py)
-File.WriteAllText(Path.Combine(output, "signer.pem"), certificate.ExportCertificatePem() + "\n" + seal.ExportCertificatePem() + "\n");
+File.WriteAllText(Path.Combine(output, "signer.pem"), Tools.Pem(certificate) + Tools.Pem(seal));
 var appearance = new PdfSignatureAppearance { Font = PdfTrueTypeFont.FromFile(fontFile) };
 Func<byte[], byte[]> sign = pdf => PdfSigner.Sign(pdf, new CertificateSigner(certificate), new PdfSignatureOptions
 {

@@ -32,11 +32,11 @@ Looking for a place to start? Issues labelled
 3. Make your change, add tests and update the documentation (see below).
 4. Run `dotnet build -c Release` and `dotnet test -c Release` – both must pass without errors and without warnings
    (CI treats warnings as errors). CI also validates the documents of `tests/MiPdf.Conformance` with veraPDF and
-   verifies their signatures with OpenSSL; after
-   changes to PDF/A, PDF/UA, tagging or redaction, run `dotnet run --project tests/MiPdf.Conformance -- <directory>` and check
-   the files with the flavours in `manifest.txt`. After changes to e-invoices or text extraction, run
-   `dotnet run --project tests/MiPdf.EInvoice -- <ZUGFeRD corpus> <directory>` from the repository root (the corpus
-   commit is in `.github/workflows/ci.yml`); `--update` rewrites `tests/MiPdf.EInvoice/expected.txt`, whose changes
+   verifies their signatures with OpenSSL; after changes to PDF/A, PDF/UA, tagging or redaction, run
+   `dotnet run --project tests/MiPdf.Conformance -f net8.0 -- <directory>` and check the files with the flavours in
+   `manifest.txt`. After changes to e-invoices or text extraction, run
+   `dotnet run --project tests/MiPdf.EInvoice -f net8.0 -- <ZUGFeRD corpus> <directory>` from the repository root
+   (the corpus commit is in `.github/workflows/ci.yml`); `--update` rewrites `tests/MiPdf.EInvoice/expected.txt`, whose changes
    belong into the pull request. The line and branch coverage that CI reports in the summary of the `coverage` job
    is measured locally with
    `dotnet test tests/MiPdf.Tests -c Release -f net10.0 --settings tests/coverage.runsettings --results-directory coverage`
@@ -74,7 +74,9 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   Mono, which has no ECDSA and no RSASSA-PSS: mark tests that sign with them `[NotOnMonoFact]` or
   `[NotOnMonoTheory]`. Write the code for all
   targets alike; for an API that netstandard2.0 lacks, add an internal polyfill with its name in
-  `src/MiPdf/Polyfills` (`#if NETSTANDARD2_0`) rather than a second version of the code.
+  `src/MiPdf/Polyfills` (`#if NETSTANDARD2_0`) rather than a second version of the code, and a test to
+  `tests/MiPdf.Tests/Core/BclParityTests.cs`: it runs against .NET on net8.0 and net10.0 and against the polyfill
+  on net48, with the same expectations.
 - **Untrusted input:** parsing code must stay within `PdfLimits`, detect cycles and raise `PdfException` for
   malformed input (see [SECURITY.md](SECURITY.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md)).
 - **Style:** follow the style of the surrounding code (nullable reference types enabled, file-scoped namespaces,

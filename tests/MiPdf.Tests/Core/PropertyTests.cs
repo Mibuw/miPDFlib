@@ -446,10 +446,17 @@ public class PropertyTests
     /// <summary>
     /// Checks the property with <paramref name="maxTest"/> inputs that grow up to <paramref name="endSize"/> (about the
     /// length of the lists); a run that takes more than a minute (times MIPDF_TEST_TIME_SCALE) counts as a hang.
+    /// MIPDF_PROPERTY_REPLAY="seed,gamma,size" (as a failure prints it after "Replay directly at failing step with")
+    /// checks the failing input again.
     /// </summary>
     internal static async Task Verify(Property property, int maxTest = 200, int endSize = 100)
     {
         var config = Config.QuickThrowOnFailure.WithMaxTest(maxTest).WithEndSize(endSize);
+        if (Environment.GetEnvironmentVariable("MIPDF_PROPERTY_REPLAY") is { Length: > 0 } replay)
+        {
+            var parts = replay.Trim('(', ')', ' ').Split(',').Select(p => ulong.Parse(p.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            config = parts.Length == 3 ? config.WithReplay(parts[0], parts[1], (int)parts[2]).WithMaxTest(1) : config.WithReplay(parts[0], parts[1]);
+        }
         var run = Task.Run(() => Check.One(config, property));
         var limit = TestHelpers.Seconds(60);
         if (await Task.WhenAny(run, Task.Delay(limit)) != run)

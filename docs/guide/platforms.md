@@ -19,7 +19,8 @@ text extraction, redaction, PDF/A, PDF/UA and e-invoices, rendering, PostScript,
 validation and LTV, and encryption with passwords and certificates. Where .NET Framework lacks what miPDFlib uses on
 .NET, the build brings its own managed implementation – RFC 3161 time-stamps, the certificate chains of validation,
 zlib streams, HTTP requests with checked redirects – and the tests compare each of them with the one of .NET. The
-unit tests run on .NET Framework 4.8 too, except those that compare with .NET or need .NET 10 (see
+smaller members of .NET that .NET Standard 2.0 lacks are replaced by code that the tests hold to the same
+expectations as .NET itself. The unit tests run on .NET Framework 4.8 too, except those that compare with .NET or need .NET 10 (see
 [How miPDFlib is tested](../TESTING.md#unit-tests)).
 
 What to know:
@@ -42,6 +43,8 @@ What to know:
 - **Dependencies:** the build uses Microsoft packages for what .NET has built in – System.Memory,
   Microsoft.Bcl.Memory, Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography, System.Formats.Asn1 and
   System.Security.Cryptography.Pkcs.
+- **Unicode:** text shaping, line breaking and the analysis of text use the Unicode 16.0 data of miPDFlib on every
+  build, not that of the runtime (Unicode 8.0 on .NET Framework), so they give the same results everywhere.
 - **Documents read from a file** (`ReadFromFile`) are read through one file stream: reads from several threads wait
   for each other, where .NET reads in parallel.
 

@@ -185,6 +185,65 @@ public class Pkcs12ReaderTests
         Assert.ThrowsAny<CryptographicException>(() => Pkcs12Reader.Read(Fixtures["openssl3"].Pfx.AsSpan(0, 100).ToArray(), Password));
     }
 
+    /// <summary>
+    /// A shrouded key whose encrypted data is no whole number of blocks, or is empty, fails with CryptographicException
+    /// on every target framework (.NET 8 throws IndexOutOfRangeException for the padding of no data).
+    /// </summary>
+    [Theory]
+    [InlineData("1.2.840.113549.1.12.1.3", 0)]
+    [InlineData("1.2.840.113549.1.12.1.3", 7)]
+    [InlineData("1.2.840.113549.1.12.1.3", 9)]
+    [InlineData("2.16.840.1.101.3.4.1.2", 0)]
+    [InlineData("2.16.840.1.101.3.4.1.2", 15)]
+    [InlineData("2.16.840.1.101.3.4.1.2", 17)]
+    public void EncryptedDataOfNoWholeBlockFails(string cipher, int length)
+    {
+        var algorithm = new AsnWriter(AsnEncodingRules.DER);
+        using (algorithm.PushSequence())
+        {
+            if (cipher.StartsWith("1.2.840.113549.1.12.1.", StringComparison.Ordinal))
+            {
+                algorithm.WriteObjectIdentifier(cipher);
+                using (algorithm.PushSequence())
+                {
+                    algorithm.WriteOctetString(new byte[8]);
+                    algorithm.WriteInteger(1);
+                }
+            }
+            else
+            {
+                algorithm.WriteObjectIdentifier("1.2.840.113549.1.5.13"); // PBES2
+                using (algorithm.PushSequence())
+                {
+                    using (algorithm.PushSequence())
+                    {
+                        algorithm.WriteObjectIdentifier("1.2.840.113549.1.5.12"); // PBKDF2
+                        using (algorithm.PushSequence())
+                        {
+                            algorithm.WriteOctetString(new byte[8]);
+                            algorithm.WriteInteger(1);
+                        }
+                    }
+                    using (algorithm.PushSequence())
+                    {
+                        algorithm.WriteObjectIdentifier(cipher);
+                        algorithm.WriteOctetString(new byte[16]);
+                    }
+                }
+            }
+        }
+        var shrouded = new AsnWriter(AsnEncodingRules.DER);
+        using (shrouded.PushSequence())
+        {
+            shrouded.WriteEncodedValue(algorithm.Encode());
+            shrouded.WriteOctetString(new byte[length]);
+        }
+        var pfx = Pfx(SafeContents([Bag("1.2.840.113549.1.12.10.1.2", shrouded.Encode())]));
+        var failure = Assert.ThrowsAny<CryptographicException>(() => Pkcs12Reader.Read(pfx, "x"));
+        Assert.Equal("The password of the PKCS#12 file is wrong, or the file is damaged.", failure.Message); // decrypted
+        Assert.IsAssignableFrom<CryptographicException>(failure.InnerException);
+    }
+
     [Theory]
     [InlineData("SHA1", 1, "smeg", "0A58CF64530D823F", 1, "8AAAE6297B6CB04642AB5B077851284EB7128F1A2A7FBCA3")]
     [InlineData("SHA1", 2, "smeg", "0A58CF64530D823F", 1, "79993DFE048D3B76")]

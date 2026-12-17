@@ -127,7 +127,7 @@ internal static class TrueTypeSubsetter
     private static byte[] WriteFont(SortedDictionary<string, byte[]> tables)
     {
         int numTables = tables.Count;
-        int entrySelector = (int)Math.Floor(Math.Log2(numTables));
+        int entrySelector = System.Numerics.BitOperations.Log2((uint)numTables);
         int searchRange = (1 << entrySelector) * 16;
         int headerLength = 12 + 16 * numTables;
         using var ms = new MemoryStream();
