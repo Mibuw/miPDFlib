@@ -6,3 +6,5 @@ abstract MiPdf.Signatures.ExternalSigner.CertificateChain.get -> System.Collecti
 abstract MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> byte[]!
 virtual MiPdf.Signatures.ExternalSigner.SignData(byte[]! data) -> byte[]!
 virtual MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Security.Cryptography.RSASignaturePadding! padding) -> byte[]!
+MiPdf.Signatures.SignatureValidationResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.Signatures.SignatureValidationResult.Warnings.init -> void

@@ -33,13 +33,17 @@ internal sealed class FakeTsa : ITimestampClient
     /// <summary>Time-stamps a different hash, so the token does not match what it should prove.</summary>
     public bool WrongImprint { get; init; }
 
+    /// <summary>Encodes the tokens as PKCS #7 did, without the OCTET STRING of RFC 5652 (<see cref="TimestampTokens.Pkcs7"/>).</summary>
+    public bool Pkcs7Encoding { get; init; }
+
     public byte[] GetTimestampToken(byte[] hash, HashAlgorithmName hashAlgorithm)
     {
         Calls++;
         if (WrongImprint) hash = hash.Select(b => (byte)~b).ToArray();
         var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4.5"), new Oid(CmsBuilder.DigestOid(hashAlgorithm)), hash,
             new byte[] { (byte)(Calls + 1) }, Time ?? DateTimeOffset.UtcNow);
-        var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
+        if (Pkcs7Encoding) return TimestampTokens.Pkcs7(info.Encode(), _certificate);
+        var cms = new SignedCms(TimestampTokens.Content(info.Encode()), detached: false);
         var signer = new CmsSigner(_certificate) { IncludeOption = X509IncludeOption.EndCertOnly, DigestAlgorithm = new Oid(CmsBuilder.DigestOid(HashAlgorithmName.SHA256)) };
         signer.SignedAttributes.Add(new AsnEncodedData(CmsBuilder.OidSigningCertificateV2, CmsBuilder.SigningCertificateV2(_certificate)));
         cms.ComputeSignature(signer, silent: true);

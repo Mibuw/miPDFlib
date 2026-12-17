@@ -125,6 +125,33 @@ internal static class CmsVerifier
         return value;
     }
 
+    /// <summary>
+    /// False if the content of a CMS SignedData is not in an OCTET STRING, as RFC 5652 (5.2) requires: PKCS #7 put a
+    /// content of another type than id-data there as it is, and SignedCms of .NET Framework (CryptoAPI) still writes
+    /// it so. .NET reads both, but other validators do not take such a time-stamp token. True without content, and if
+    /// the container cannot be read (other checks report that).
+    /// </summary>
+    internal static bool HasOctetStringContent(ReadOnlyMemory<byte> encoded)
+    {
+        try
+        {
+            var contentInfo = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
+            contentInfo.ReadObjectIdentifier();
+            var signedData = contentInfo.ReadSequence(Context0).ReadSequence();
+            signedData.ReadEncodedValue();                                       // version
+            signedData.ReadEncodedValue();                                       // digestAlgorithms
+            var encapsulated = signedData.ReadSequence();
+            encapsulated.ReadObjectIdentifier();
+            if (!encapsulated.HasData) return true;                              // detached
+            // primitive or, in BER, constructed
+            return encapsulated.ReadSequence(Context0).PeekTag().HasSameClassAndValue(Asn1Tag.PrimitiveOctetString);
+        }
+        catch (AsnContentException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>The fields of the first SignerInfo of a CMS SignedData (zero padding after it is ignored).</summary>
     /// <exception cref="CryptographicException">The CMS or the SignerInfo is malformed.</exception>
     internal static SignerInfoFields ReadFirstSignerInfo(byte[] encoded)

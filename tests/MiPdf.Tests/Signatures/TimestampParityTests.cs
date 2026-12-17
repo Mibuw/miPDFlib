@@ -272,6 +272,8 @@ public class TimestampParityTests
             ["tampered content, without certificates"] = () => Tamper(Sign(TstInfo(serial: serial), p.Tsa, s => s.IncludeOption = X509IncludeOption.None), serial),
             ["content type data"] = () => Sign(TstInfo(), p.Tsa, contentType: OidData),
             ["content not a TSTInfo"] = () => Sign([0x04, 0x01, 0x00], p.Tsa),
+            // as SignedCms of .NET Framework writes it
+            ["content without the OCTET STRING (PKCS #7)"] = () => TimestampTokens.Pkcs7(TstInfo(), p.TsaRsa),
             ["nonce"] = () => Sign(TstInfo(nonce: [0x01, 0x02, 0x03]), p.Tsa),
             ["nonce with the high bit"] = () => Sign(TstInfo(nonce: [0x00, 0x80, 0x01]), p.Tsa),
             ["accuracy, ordering, authority name and extensions"] = () => Sign(TstInfo(rich: true), p.Tsa),

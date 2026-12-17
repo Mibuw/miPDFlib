@@ -80,7 +80,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         {
             var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4"), new Oid(CmsBuilder.DigestOid(hashAlgorithm)), hash,
                 Signatures.TestPki.NewSerialNumber(), time);
-            var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
+            var cms = new SignedCms(Signatures.TimestampTokens.Content(info.Encode()), detached: false);
             var signer = new CmsSigner(certificate) { IncludeOption = X509IncludeOption.EndCertOnly };
             signer.SignedAttributes.Add(new AsnEncodedData(CmsBuilder.OidSigningCertificateV2, CmsBuilder.SigningCertificateV2(certificate)));
             cms.ComputeSignature(signer, silent: true);

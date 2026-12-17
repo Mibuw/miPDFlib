@@ -327,6 +327,7 @@ files of any size.
 | `Level` | PAdES level (B-B, B-T, B-LT, B-LTA) derived from time-stamps, DSS and later document time-stamps |
 | `Revocation`, `RevocationDetails` | revocation status at the time of signing from the OCSP responses and CRLs stored in the document (see below) |
 | `Cms`, `Certificates`, `GetSignedAttribute(oid)` | raw container, embedded certificates, attribute values (e.g. biometric data) |
+| `Errors`, `Warnings` | what failed or is not secure; what was accepted but other validators may judge differently (see [accepting a signature](#accepting-a-signature)) – warnings change neither `IsIntegrityValid` nor `Verdict` |
 
 ### Accepting a signature
 
@@ -399,6 +400,12 @@ Where the verdict differs from ETSI EN 319 102-1:
 As in ETSI EN 319 102-1, a signature time-stamp that is invalid is left out: the signature is checked without it.
 `IsIntegrityValid` is false then and `Errors` says why, but the verdict does not fail because of it.
 
+Some time-stamp tokens are encoded as PKCS #7 did, without the OCTET STRING around the TSTInfo that RFC 5652
+requires – SignedCms of .NET Framework writes them so. miPDFlib uses such a time-stamp, as .NET reads it, and adds an
+entry to `Warnings`: other validators, such as EU DSS, leave it out and see a lower PAdES level. A time-stamping
+authority built on SignedCms of .NET Framework writes its tokens as RFC 5652 requires when it gets the TSTInfo in an
+OCTET STRING as content.
+
 Add what your application requires beyond that, such as a trusted time-stamp (`IsTimestampTrusted`), a minimum PAdES
 level (`Level`) or the trust anchors of the EU trusted lists for qualified signatures
 ([signatures from EU trusted list CAs](#signatures-from-eu-trusted-list-cas)). miPDFlib does not evaluate the
@@ -418,7 +425,7 @@ foreach (var r in PdfSignatureValidator.Validate(File.ReadAllBytes("signed.pdf")
     Console.WriteLine($"{r.FieldName}: {r.DigestAlgorithm} with {r.SignatureAlgorithm} ({r.KeySize} bits), weak={r.HasWeakAlgorithm}");
 ```
 
-`Errors` and `ToString()` write control characters and the characters that change the direction of text as
+`Errors`, `Warnings` and `ToString()` write control characters and the characters that change the direction of text as
 `\uXXXX`, so they can be logged as they are. `FieldName`, `SignerName`, `Reason` and `Location` are returned as the
 document states them: escape them where you log them.
 

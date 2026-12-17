@@ -7,7 +7,7 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 
 | Method | What it checks | When |
 |---|---|---|
-| [Unit tests](#unit-tests) | 2210 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
+| [Unit tests](#unit-tests) | 2215 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
 | [Packages](#packages) | the NuGet packages in a .NET Framework 4.8 application | every push, on Windows and on Mono, and before every release |
 | [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
 | [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
@@ -26,13 +26,13 @@ The figures are those of December 2026 (version 1.10.0).
 
 ## Unit tests
 
-[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2210 tests (xUnit). They run on
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2215 tests (xUnit). They run on
 Linux and Windows, with .NET 8 and with .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12; both
-use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 222
+use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 223
 more need .NET, most of them because they compare the managed implementations of the netstandard2.0 build with those
 of .NET:
 
-- the RFC 3161 time-stamp types: tokens, TSTInfos, requests and responses of 125 kinds, and on every run 300 damaged
+- the RFC 3161 time-stamp types: tokens, TSTInfos, requests and responses of 126 kinds, and on every run 300 damaged
   tokens and 600 damaged TSTInfos, which must be read or refused as .NET reads or refuses them;
 - the certificate chain with custom trust anchors: 58 chains – validity, signatures, path lengths, key usages, name
   constraints, damaged extensions, offline revocation, loops – with the same flags as X509Chain on Windows and the
@@ -54,7 +54,7 @@ to the even one) and the automaton of the Indic syllable grammar (compared with 
 well, and so are the managed verification of ECDSA on six curves and of RSASSA-PSS, which must decide on valid and
 altered signatures as .NET decides, and the reader of PKCS #12 files, which must find the certificates and keys that
 .NET finds in nine files of OpenSSL. Mono has neither ECDSA nor RSASSA-PSS and reads no PKCS #12 file encrypted with
-PBES2, so the netstandard2.0 build uses its own code there; 1866 of the tests run on Mono, and those that sign with
+PBES2, so the netstandard2.0 build uses its own code there; 1870 of the tests run on Mono, and those that sign with
 ECDSA or RSASSA-PSS are skipped. Two tests run on .NET Framework only: names must be resolved on the calling thread,
 not on the thread pool, and the CryptoAPI of Windows must decide on the RSASSA-PSS signatures of miPDFlib as on one
 of .NET (Windows 11 accepts both, Windows Server 2022 and 2025 reject both). The build treats every compiler warning
@@ -219,7 +219,8 @@ built:
 - **Signatures:** signed documents are validated with the [EU DSS](https://github.com/esig/dss) validator (RSA,
   RSA-PSS and ECDSA, PAdES B-B to B-LTA, field locks, form changes and further signatures after signing) and opened in
   Adobe Acrobat. The EU DSS validator does not support ML-DSA yet; those signatures are verified with OpenSSL 3.5 and
-  4.0.
+  4.0. The same kinds of signatures, made by the netstandard2.0 build on .NET Framework and on Mono, were checked with
+  the EU DSS validator too, with the same results as those of the .NET 8 build.
 - **Accessibility:** PDF/UA documents are checked with [PAC](https://pac.pdf-accessibility.org/) and the
   accessibility check of Adobe Acrobat.
 - **Files written by Acrobat:** documents that Acrobat encrypted are opened and saved again with miPDFlib, and the

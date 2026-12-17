@@ -258,7 +258,7 @@ internal sealed class MLDsaTsa(X509Certificate2 certificate, MLDsa key) : ITimes
     {
         var info = new Rfc3161TimestampTokenInfo(new Oid("1.2.3.4.5"), new Oid(CmsBuilder.DigestOid(hashAlgorithm)), hash,
             TestPki.NewSerialNumber(), DateTimeOffset.UtcNow);
-        var cms = new SignedCms(new ContentInfo(new Oid("1.2.840.113549.1.9.16.1.4"), info.Encode()), detached: false);
+        var cms = new SignedCms(TimestampTokens.Content(info.Encode()), detached: false);
         var signer = new CmsSigner(SubjectIdentifierType.IssuerAndSerialNumber, certificate, key)
         {
             IncludeOption = X509IncludeOption.EndCertOnly,

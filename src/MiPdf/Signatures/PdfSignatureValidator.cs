@@ -214,6 +214,17 @@ public sealed class SignatureValidationResult
 
     internal void AddErrors(IEnumerable<string> errors) => _errors = _errors.Concat(LogText.Escape(errors)).ToList();
 
+    /// <summary>
+    /// What the validation accepted but other validators may judge differently; it changes neither
+    /// <see cref="IsIntegrityValid"/> nor <see cref="Verdict"/>. A time-stamp token whose content is not in an OCTET
+    /// STRING (encoded as PKCS #7 did, as SignedCms of .NET Framework still writes it, instead of as RFC 5652 requires)
+    /// is used, as .NET reads it, but other validators, such as EU DSS, leave such a time-stamp out and see a lower
+    /// PAdES level. Empty if there is nothing to note.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get => _warnings; init => _warnings = LogText.Escape(value); }
+
+    private IReadOnlyList<string> _warnings = Array.Empty<string>();
+
     internal void SetTrusted(bool trusted) => _trusted = trusted;
 
     /// <summary>The authority of the signature time-stamp and the certificates of the time-stamp token.</summary>
@@ -259,13 +270,14 @@ public sealed class SignatureValidationResult
     public byte[]? GetUnsignedAttribute(string oid) => Cms == null || IsDocumentTimestamp ? null : CmsUtil.GetUnsignedAttribute(Cms, oid);
 
     /// <summary>
-    /// Returns a one-line summary (field, verdict and its reason, signer, coverage, time-stamp and errors), for logging;
-    /// control characters from the document are written as <c>\uXXXX</c>.
+    /// Returns a one-line summary (field, verdict and its reason, signer, coverage, time-stamp, errors and warnings),
+    /// for logging; control characters from the document are written as <c>\uXXXX</c>.
     /// </summary>
     public override string ToString() => LogText.Escape(
         $"{FieldName}: {Verdict.ToString().ToUpperInvariant()}{(VerdictReason == SignatureVerdictReason.None ? "" : $" ({VerdictReason})")}" +
         $", signer={SignerName}, whole document={CoversWholeDocument}" +
-        (HasTimestamp ? $", timestamp={TimestampTime:O}" : "") + (Errors.Count > 0 ? " – " + string.Join("; ", Errors) : ""));
+        (HasTimestamp ? $", timestamp={TimestampTime:O}" : "") + (Errors.Count > 0 ? " – " + string.Join("; ", Errors) : "") +
+        (Warnings.Count > 0 ? " – warnings: " + string.Join("; ", Warnings) : ""));
 }
 
 /// <summary>Options for <see cref="PdfSignatureValidator"/>.</summary>
@@ -526,6 +538,7 @@ public static class PdfSignatureValidator
 
         bool integrity = false, quantumVulnerable = false;
         var weak = new List<string>();
+        var warnings = new List<string>();
         string? digestName = null, signatureName = null;
         (string Kind, int Bits)? key = null;
         X509Certificate2? signer = null, timestampSigner = null, contentTimestampSigner = null;
@@ -540,6 +553,7 @@ public static class PdfSignatureValidator
             {
                 if (!Rfc3161TimestampToken.TryDecode(contents, out var token, out _)) throw new CryptographicException("Invalid time-stamp token.");
                 parsed = true;
+                if (!CmsVerifier.HasOctetStringContent(contents)) warnings.Add(NotRfc5652("document"));
                 digestName = SignatureAlgorithms.DigestName(token.TokenInfo.HashAlgorithmId.Value);
                 var tokenSigner = token.AsSignedCms().SignerInfos.Count > 0 ? token.AsSignedCms().SignerInfos[0] : null;
                 var tokenFields = tokenSigner == null ? null : CmsVerifier.ReadFirstSignerInfo(contents);
@@ -604,6 +618,7 @@ public static class PdfSignatureValidator
                         errors.Add("The content time-stamp does not match the signed content.");
                         continue;
                     }
+                    if (!CmsVerifier.HasOctetStringContent(attr.Values[0].RawData)) warnings.Add(NotRfc5652("content"));
                     if (contentTimestamp != null && token.TokenInfo.Timestamp <= contentTimestamp) continue;
                     contentTimestamp = token.TokenInfo.Timestamp;
                     contentTimestampSigner = authority;
@@ -624,6 +639,7 @@ public static class PdfSignatureValidator
                     if (Rfc3161TimestampToken.TryDecode(attr.Values[0].RawData, out var token, out _) &&
                         token.VerifySignatureForData(fields.Signature, out var authority))
                     {
+                        if (!CmsVerifier.HasOctetStringContent(attr.Values[0].RawData)) warnings.Add(NotRfc5652("signature"));
                         // the earliest time-stamp; its authority is checked with the certificate chain
                         if (timestamp != null && token.TokenInfo.Timestamp >= timestamp) continue;
                         timestamp = token.TokenInfo.Timestamp;
@@ -674,6 +690,7 @@ public static class PdfSignatureValidator
             CertificationLevel = certification,
             FieldLock = fieldLock,
             Errors = errors.Concat(weak).ToList(),
+            Warnings = warnings,
             DigestAlgorithm = digestName,
             SignatureAlgorithm = signatureName,
             KeySize = key?.Bits,
@@ -739,6 +756,11 @@ public static class PdfSignatureValidator
         }
         return modified;
     }
+
+    /// <summary>The warning about a time-stamp token encoded as PKCS #7 did (<see cref="CmsVerifier.HasOctetStringContent"/>).</summary>
+    private static string NotRfc5652(string kind) =>
+        $"The {kind} time-stamp token is encoded as PKCS #7 did, not as RFC 5652 requires (its TSTInfo is not in an OCTET STRING): " +
+        "it is used here, but other validators may leave it out.";
 
     private static bool IsOnlyTrailingWhitespace(PdfFileData file, long from)
     {

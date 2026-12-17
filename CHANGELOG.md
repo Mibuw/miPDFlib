@@ -33,6 +33,10 @@
 - **`ExternalSigner`:** a base class for `IExternalSigner` that implements the optional members – `SignHash` with an
   RSA padding and `SignData` – as the default implementations of the interface do. On .NET Framework interfaces have
   no default implementations, so a signer derives from it there.
+- **Validation warnings:** `SignatureValidationResult.Warnings` lists what the validation accepted but other
+  validators may judge differently, and `ToString()` includes it. A time-stamp token encoded as PKCS #7 did, without
+  the OCTET STRING around the TSTInfo that RFC 5652 requires – SignedCms of .NET Framework writes it so – is still
+  used, with a warning: EU DSS, for one, leaves such a time-stamp out and sees a lower PAdES level.
 
 ### Changed
 

@@ -181,6 +181,7 @@ app.MapPost("/validate", async (IFormFile file, CancellationToken aborted) =>
                 r.HasQuantumVulnerableAlgorithm,  // RSA, DSA, ECDSA or EdDSA: a quantum computer could forge it
                 r.IsProtectedByQuantumSafeTimestamp, // unless a later ML-DSA or SLH-DSA document time-stamp covers it
                 r.Errors,                         // control characters from the document are escaped
+                r.Warnings,                       // accepted, but other validators may judge it differently
             }).ToList());
         }
         catch (PdfException ex)
