@@ -7,7 +7,7 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 
 | Method | What it checks | When |
 |---|---|---|
-| [Unit tests](#unit-tests) | 2075 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, and on Windows with .NET Framework 4.8 |
+| [Unit tests](#unit-tests) | 2167 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
 | [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
 | [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
 | [Attack files](#attack-files) | crafted files for the published attacks on PDF processing and signatures | every test run |
@@ -25,10 +25,11 @@ The figures are those of December 2026 (version 1.10.0).
 
 ## Unit tests
 
-[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2075 tests (xUnit). They run on
-Linux and Windows, with .NET 8 and with .NET 10, and on Windows with .NET Framework 4.8, which uses the netstandard2.0
-build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 222 need .NET, most of them
-because they compare the managed implementations of the netstandard2.0 build with those of .NET:
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2167 tests (xUnit). They run on
+Linux and Windows, with .NET 8 and with .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12; both
+use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 221
+more need .NET, most of them because they compare the managed implementations of the netstandard2.0 build with those
+of .NET:
 
 - the RFC 3161 time-stamp types: tokens, TSTInfos, requests and responses of 125 kinds, and on every run 300 damaged
   tokens and 600 damaged TSTInfos, which must be read or refused as .NET reads or refuses them;
@@ -42,8 +43,12 @@ because they compare the managed implementations of the netstandard2.0 build wit
 
 The decisions of the chain, HTTP with checked redirects, the doubles of decimal numbers (midpoints between doubles go
 to the even one) and the automaton of the Indic syllable grammar (compared with Regex) are tested on .NET Framework as
-well. The build treats every compiler warning as an error, including those of NuGet's audit of packages with known
-vulnerabilities.
+well, and so are the managed verification of ECDSA on six curves and of RSASSA-PSS, which must decide on valid and
+altered signatures as .NET decides, and the reader of PKCS #12 files, which must find the certificates and keys that
+.NET finds in nine files of OpenSSL. Mono has neither ECDSA nor RSASSA-PSS and reads no PKCS #12 file encrypted with
+PBES2, so the netstandard2.0 build uses its own code there; 1826 of the tests run on Mono, and those that sign with ECDSA
+or RSASSA-PSS are skipped. The build treats every compiler warning as an error, including those of NuGet's audit of
+packages with known vulnerabilities.
 
 ## Property-based tests
 

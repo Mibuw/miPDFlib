@@ -217,15 +217,14 @@ public static class CmsUtil
         var digest = digestAlgorithm ?? (SignatureAlgorithms.MLDsaOid(signerCertificate) != null ? HashAlgorithmName.SHA512 : HashAlgorithmName.SHA256);
         string digestOid = CmsBuilder.DigestOid(digest);
         Action<AsnWriter> writeSignatureAlgorithm;
-        using var rsaKey = signerCertificate.GetRSAPublicKey();
-        using var ecKey = rsaKey == null ? signerCertificate.GetECDsaPublicKey() : null;
-        if (rsaKey != null)
+        // by the algorithm of the key: Mono throws when asked for a key of another kind, and has no ECDSA keys
+        if (PublicKeys.IsRsa(signerCertificate))
         {
             writeSignatureAlgorithm = rsaPadding == RSASignaturePadding.Pss
                 ? w => WritePssAlgorithm(w, digest)
                 : w => WriteAlgorithm(w, OidRsaEncryption, withNull: true);
         }
-        else if (ecKey != null)
+        else if (PublicKeys.IsEcdsa(signerCertificate) && PublicKeys.EcKeySize(signerCertificate) is { } keySize)
         {
             string signatureOid = digest.Name switch
             {
@@ -235,7 +234,7 @@ public static class CmsUtil
                 _ => "1.2.840.10045.4.1",
             };
             writeSignatureAlgorithm = w => WriteAlgorithm(w, signatureOid, withNull: false);
-            int fieldBytes = (ecKey.KeySize + 7) / 8;
+            int fieldBytes = (keySize + 7) / 8;
             if (signatureValue.Length == 2 * fieldBytes && !IsDerEcdsaSignature(signatureValue)) signatureValue = P1363ToDer(signatureValue);
         }
         else if (SignatureAlgorithms.MLDsaOid(signerCertificate) is { } mlDsaOid)

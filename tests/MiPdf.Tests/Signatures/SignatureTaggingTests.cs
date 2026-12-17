@@ -87,7 +87,7 @@ public class SignatureTaggingTests : IClassFixture<TestPki>
         // asked for: the further signature is in the structure, which the first signature sees as a change (a permitted one)
         var always = PdfSigner.Sign(first, _pki.Rsa, At(250, page: 2, SignatureTagging.Always));
         Assert.True(IsInTheStructure(always, "Signature2"));
-        Assert.Equal(new[] { DocumentChangeKind.Signature, DocumentChangeKind.Structure }.Order(), ChangesAfter(always, 0));
+        Assert.Equal(TestHelpers.Names(new[] { DocumentChangeKind.Signature, DocumentChangeKind.Structure }.Order()), TestHelpers.Names(ChangesAfter(always, 0)));
         Assert.False(PdfSignatureValidator.Validate(always)[0].HasDisallowedChanges);
         Assert.Contains("/Tabs/S", Update(first, always));
 

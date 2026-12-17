@@ -389,7 +389,7 @@ namespace MiPdf.Polyfills.Rfc3161
                     {
                         bool certificate = set.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence);
                         var value = set.ReadEncodedValue();
-                        if (certificate) certificates.Add(X509CertificateLoader.LoadCertificate(value.ToArray())); // not the attribute certificates
+                        if (certificate) certificates.Add(CmsBuilder.LoadCertificate(value.ToArray())); // not the attribute certificates
                     }
                 }
                 if (signedData.HasData && signedData.PeekTag().HasSameClassAndValue(Implicit1)) signedData.ReadEncodedValue(); // crls

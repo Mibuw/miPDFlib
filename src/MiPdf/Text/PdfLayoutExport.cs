@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -369,7 +368,7 @@ public static class PdfLayoutExport
                     {
                         word++;
                         sb.Append($"<span class=\"ocrx_word\" id=\"word_{word}\" title=\"{Box(w.Bounds, box)}; x_wconf 100; x_fsize {N(w.FontSize)}\">")
-                          .Append(WebUtility.HtmlEncode(XmlText.Clean(w.Text))).Append("</span> ");
+                          .Append(XmlText.Html(XmlText.Clean(w.Text))).Append("</span> ");
                     }
                     sb.Append("</span>\n");
                 }

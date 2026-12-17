@@ -39,6 +39,24 @@ public class LayoutExportTests
         return PdfDocument.Open(doc.ToArray());
     }
 
+    /// <summary>
+    /// The text of hOCR words is encoded as WebUtility.HtmlEncode of .NET encodes it, also where that differs (Mono's
+    /// writes U+FFFD and every character above U+00FF as a reference).
+    /// </summary>
+    [NotOnMonoFact("the reference is WebUtility of .NET")]
+    public void HtmlTextIsEncodedAsByDotNet()
+    {
+        string[] samples =
+        [
+            "", "plain", "<a href=\"x\">'&'</a>", "\u00A0\u00E4\u00FF\u0100\u20AC\uFFFD", "\U0001F600 and \U00010000",
+            "lone \uD800 high", "lone \uDC00 low", "end \uD83D", "\t\n\r",
+        ];
+        var random = new Random(7);
+        var generated = Enumerable.Range(0, 200).Select(_ => new string(Enumerable.Range(0, 20).Select(_ => (char)random.Next(0x10000)).ToArray()));
+        foreach (var text in samples.Concat(generated))
+            Assert.Equal(System.Net.WebUtility.HtmlEncode(text), MiPdf.Text.XmlText.Html(text));
+    }
+
     [Fact]
     public void Markdown()
     {

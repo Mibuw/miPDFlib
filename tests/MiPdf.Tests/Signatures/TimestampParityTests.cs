@@ -64,7 +64,7 @@ public class TimestampParityTests
         private X509Certificate2 Issue(string name, string[]? usages, bool critical, DateTimeOffset? from = null, DateTimeOffset? to = null, bool rsa = false)
         {
             using var ecdsa = rsa ? null : ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            using var rsaKey = rsa ? RSA.Create(2048) : null;
+            using var rsaKey = rsa ? TestRsa.Create(2048) : null;
             var request = rsa ? new CertificateRequest(name, rsaKey!, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
                 : new CertificateRequest(name, ecdsa!, HashAlgorithmName.SHA256);
             if (usages != null)

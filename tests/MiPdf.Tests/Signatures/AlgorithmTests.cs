@@ -107,7 +107,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         throw new InvalidOperationException("no signature value");
     }
 
-    [Theory]
+    [NotOnMonoTheory("Mono has no ECDSA")]
     [MemberData(nameof(Curves))]
     public void EcdsaCurvesWithLocalExternalAndDeferredSigning(string curve, string hashName, string signatureOid)
     {
@@ -139,7 +139,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         Assert.Equal(signatureOid, SignatureAlgorithm(ValidateTrusted(deferred)));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no ECDSA")]
     public void RawEcdsaValueStartingWith0x30IsNotMistakenForDer()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -162,7 +162,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         ValidateTrusted(PdfSigner.CompleteExternalSignature(prepared2, CmsUtil.AssembleSignedData(attributes2, der, certificate)));
     }
 
-    [Theory]
+    [NotOnMonoTheory("Mono has no RSASSA-PSS")]
     [InlineData("SHA256")]
     [InlineData("SHA384")]
     [InlineData("SHA512")]
@@ -185,7 +185,18 @@ public class AlgorithmTests : IClassFixture<TestPki>
             (int)pss.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 2)).ReadInteger());
     }
 
-    [Fact]
+    /// <summary>Mono makes no RSASSA-PSS signatures: signing says so before anything is written.</summary>
+    [OnlyOnMonoFact]
+    public void WithoutRsaPssTheErrorPointsToAnExternalSigner()
+    {
+        var error = Assert.Throws<PlatformNotSupportedException>(() =>
+            PdfSigner.Sign(CreatePdf(), _pki.Rsa, new PdfSignatureOptions { RsaPadding = RSASignaturePadding.Pss }));
+        Assert.Contains("IExternalSigner", error.Message);
+        // PKCS#1 v1.5 works with the same key
+        Assert.NotEqual(OidRsaPss, SignatureAlgorithm(ValidateTrusted(PdfSigner.Sign(CreatePdf(), _pki.Rsa, new PdfSignatureOptions()))));
+    }
+
+    [NotOnMonoFact("Mono has no RSASSA-PSS")]
     public void RsaPssWithTimestamp()
     {
         var tsa = new FakeTsa(_pki);
@@ -197,7 +208,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         Assert.Equal(OidRsaPss, SignatureAlgorithm(result));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no RSASSA-PSS")]
     public void RsaPssWithExternalSigner()
     {
         var hsm = new PssHsm(CmsBuilder.LoadCertificate(_pki.Rsa.RawData), _pki.RsaKey);
@@ -243,7 +254,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         Assert.Equal(0, hsm.Calls);
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no RSASSA-PSS")]
     public void RsaPssDeferredMatchesSignedCms()
     {
         var prepared = PdfSigner.PrepareExternalSignature(CreatePdf(), new PdfSignatureOptions(), _pki.Rsa);
@@ -259,7 +270,7 @@ public class AlgorithmTests : IClassFixture<TestPki>
         Assert.Equal(SignatureAlgorithmDer(referenceCms), SignatureAlgorithmDer(cms));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no RSASSA-PSS")]
     public void CertificatesSignedWithRsaPss()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

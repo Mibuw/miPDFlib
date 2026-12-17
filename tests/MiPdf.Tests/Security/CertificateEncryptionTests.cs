@@ -19,7 +19,7 @@ public sealed class CertificateEncryptionTests : IDisposable
 
     private static X509Certificate2 CreateCertificate(string subject)
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, true));
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
@@ -398,7 +398,7 @@ public sealed class CertificateEncryptionTests : IDisposable
     /// says that the key cannot decrypt it - no other exception (.NET 8 threw ArgumentException for an EC key from a
     /// PKCS #12 file, which Windows keeps as ECDSA key). On .NET, Dave's ECDH key may be used for key agreement only.
     /// </summary>
-    [Fact]
+    [NotOnMonoFact("Mono has no elliptic curves")]
     public void EcKeysOpenTheDocumentWhereThePlatformDecryptsTheirEntries()
     {
         var seed = RandomNumberGenerator.GetBytes(20);

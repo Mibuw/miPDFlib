@@ -36,7 +36,8 @@ public class TableDetectionTests
         }
         using var reopened = Reopen(doc);
         var page = PdfLayoutAnalyzer.Analyze(reopened.GetPage(1));
-        Assert.Equal(new[] { LayoutBlockKind.Paragraph, LayoutBlockKind.Table, LayoutBlockKind.Paragraph }, page.Blocks.Select(b => b.Kind));
+        Assert.Equal(TestHelpers.Names(new[] { LayoutBlockKind.Paragraph, LayoutBlockKind.Table, LayoutBlockKind.Paragraph }),
+            TestHelpers.Names(page.Blocks.Select(b => b.Kind)));
 
         var t = page.Blocks[1].Table!;
         Assert.True(t.HasRules);

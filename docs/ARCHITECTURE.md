@@ -36,7 +36,11 @@ The netstandard2.0 build compiles the same code as the others. What netstandard2
   requests up until they time out. The automaton of the Indic syllable grammar
   (`Text/Shaping/PatternAutomaton.cs`) replaces regular expressions on every target, because the backtracking engine
   of .NET Framework takes exponential time for some texts. It keeps the sets of states that texts reach as the states
-  of a deterministic automaton (up to a limit), so that it reads a character with one table look-up.
+  of a deterministic automaton (up to a limit), so that it reads a character with one table look-up. For Mono,
+  whose cryptography has no ECDSA and no RSASSA-PSS, signatures of both are verified by code of its own
+  (`Signatures/ManagedSignatures.cs`, used through `Signatures/PublicKeys.cs` wherever the platform lacks the
+  algorithm), and PKCS #12 files are read by `Signatures/Pkcs12Reader.cs`; the tests check both with data of
+  OpenSSL and compare them with .NET.
 
 The nullable annotations are checked in the net8.0 and net10.0 builds; netstandard2.0's own libraries have none.
 
@@ -176,7 +180,8 @@ does and what is left to the application.
 An overview of all tests and checks, with their figures and limits, is in [TESTING.md](TESTING.md).
 
 - Unit tests: `tests/MiPdf.Tests`, run in CI on Linux and Windows with .NET 8 and .NET 10, and on Windows with .NET
-  Framework 4.8 (the netstandard2.0 build). The `coverage` job measures
+  Framework 4.8 (the netstandard2.0 build). The `mono` job runs them on Mono 6.12 (a Docker image pinned by its
+  digest), without those that sign with ECDSA or RSASSA-PSS. The `coverage` job measures
   their line and branch coverage of the libraries (coverlet) and writes a summary by library, folder and file; it
   reports and does not fail on a threshold.
 - Mutation testing: Stryker.NET (pinned in `dotnet-tools.json`) with `tests/MiPdf.Tests/stryker-config.json` checks

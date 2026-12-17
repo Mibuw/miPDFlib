@@ -146,7 +146,6 @@ namespace System.Security.Cryptography
 
 namespace MiPdf
 {
-    using System.Formats.Asn1;
     using System.Security.Cryptography;
 
     internal static class EcdsaFormatPolyfill
@@ -157,33 +156,7 @@ namespace MiPdf
         public static bool VerifyData(this ECDsa ecdsa, ReadOnlySpan<byte> data, byte[] signature, HashAlgorithmName hashAlgorithm, DSASignatureFormat format) =>
             ecdsa.VerifyData(data.ToArray(), format == DSASignatureFormat.Rfc3279DerSequence ? DerToP1363(signature, ecdsa.KeySize) : signature, hashAlgorithm);
 
-        private static byte[] DerToP1363(byte[] der, int keySize)
-        {
-            int n = (keySize + 7) / 8;
-            try
-            {
-                var reader = new AsnReader(der, AsnEncodingRules.DER);
-                var sequence = reader.ReadSequence();
-                var r = sequence.ReadIntegerBytes().Span;
-                var s = sequence.ReadIntegerBytes().Span;
-                if (sequence.HasData || reader.HasData) return Array.Empty<byte>();
-                var result = new byte[2 * n];
-                if (!Copy(r, result.AsSpan(0, n)) || !Copy(s, result.AsSpan(n, n))) return Array.Empty<byte>();
-                return result;
-            }
-            catch (AsnContentException)
-            {
-                return Array.Empty<byte>();
-            }
-
-            static bool Copy(ReadOnlySpan<byte> integer, Span<byte> target)
-            {
-                while (integer.Length > 0 && integer[0] == 0) integer = integer.Slice(1);
-                if (integer.Length > target.Length) return false;
-                integer.CopyTo(target.Slice(target.Length - integer.Length));
-                return true;
-            }
-        }
+        private static byte[] DerToP1363(byte[] der, int keySize) => MiPdf.Signatures.ManagedSignatures.DerToP1363(der, (keySize + 7) / 8);
     }
 }
 #endif

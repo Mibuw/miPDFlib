@@ -98,6 +98,7 @@ public sealed class CertificateSigner : IExternalSigner
 #if NET10_0_OR_GREATER
     private readonly MLDsa? _mlDsaKey;
 #endif
+    private readonly RSA? _rsaKey; // a key of a PKCS#12 file read by Pkcs12Reader (Mono), not attached to the certificate
 
     /// <summary>Creates a signer for a certificate with an RSA or ECDSA private key.</summary>
     /// <param name="certificate">The signer certificate including its private key.</param>
@@ -108,6 +109,13 @@ public sealed class CertificateSigner : IExternalSigner
         if (!certificate.HasPrivateKey) throw new ArgumentException("The certificate has no private key.", nameof(certificate));
         Certificate = certificate;
         CertificateChain = chain?.ToList() ?? new List<X509Certificate2>();
+    }
+
+    private CertificateSigner(X509Certificate2 certificate, RSA key, IEnumerable<X509Certificate2> chain)
+    {
+        Certificate = certificate;
+        CertificateChain = chain.ToList();
+        _rsaKey = key;
     }
 
 #if NET10_0_OR_GREATER
@@ -135,10 +143,18 @@ public sealed class CertificateSigner : IExternalSigner
     }
 #endif
 
-    /// <summary>Loads a PKCS#12 (.pfx/.p12) file and uses the first certificate with a private key; the other certificates form the chain.</summary>
+    /// <summary>
+    /// Loads a PKCS#12 (.pfx/.p12) file and uses the first certificate with a private key; the other certificates form
+    /// the chain. On Mono the file is read by miPDFlib (Mono cannot import the AES-encrypted files of OpenSSL 3 and
+    /// current Windows), and only RSA keys can sign there.
+    /// </summary>
+    /// <exception cref="CryptographicException">The file cannot be read with the password.</exception>
+    /// <exception cref="PlatformNotSupportedException">On Mono: the key is an EC key (Mono has no ECDSA).</exception>
     public static CertificateSigner FromPfx(string path, string? password)
     {
 #if NETSTANDARD2_0
+        // Mono imports no PBES2 file, and X509CertificateLoader of Microsoft.Bcl.Cryptography no file at all there
+        if (PublicKeys.OnMono) return FromPkcs12Contents(Pkcs12Reader.Read(File.ReadAllBytes(path), password));
         // X509CertificateLoader of Microsoft.Bcl.Cryptography; netstandard2.0 lacks EphemeralKeySet (0x20, .NET Framework 4.7.2+)
         var collection = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, password, (X509KeyStorageFlags)0x20);
 #elif NET9_0_OR_GREATER
@@ -149,6 +165,39 @@ public sealed class CertificateSigner : IExternalSigner
 #endif
         var signer = collection.Cast<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey) ?? throw new PdfException("The PKCS#12 file contains no private key.");
         return new CertificateSigner(signer, collection.Cast<X509Certificate2>().Where(c => !ReferenceEquals(c, signer)));
+    }
+
+    /// <summary>
+    /// A signer of the contents of a PKCS#12 file that Pkcs12Reader read: the first certificate that has a key, paired by
+    /// the localKeyId attribute or else by the public key.
+    /// </summary>
+    internal static CertificateSigner FromPkcs12Contents(Pkcs12Reader.Contents contents)
+    {
+        var certificates = contents.Certificates.Select(c => CmsBuilder.LoadCertificate(c.Value)).ToList();
+        for (int i = 0; i < certificates.Count; i++)
+        {
+            var certificate = certificates[i];
+            var localKeyId = contents.Certificates[i].LocalKeyId;
+            var key = contents.Keys.FirstOrDefault(k => localKeyId != null && k.LocalKeyId != null && k.LocalKeyId.AsSpan().SequenceEqual(localKeyId)).Value
+                ?? contents.Keys.FirstOrDefault(k => IsKeyOf(k.Value, certificate)).Value;
+            if (key == null) continue;
+            var others = certificates.Where((_, j) => j != i);
+            if (Pkcs12Reader.RsaPrivateKey(key) is { } parameters && PublicKeys.IsRsa(certificate))
+            {
+                var rsa = RSA.Create();
+                rsa.ImportParameters(parameters);
+                return new CertificateSigner(certificate, rsa, others);
+            }
+            if (Pkcs12Reader.KeyAlgorithm(key) == PublicKeys.OidEc && PublicKeys.OnMono)
+                throw new PlatformNotSupportedException("Mono has no ECDSA: sign with an IExternalSigner, such as an HSM or a signing service.");
+            throw new PdfException("The key of the PKCS#12 file is no RSA key; on this platform the file is read only for RSA keys.");
+        }
+        throw new PdfException("The PKCS#12 file contains no private key.");
+
+        static bool IsKeyOf(byte[] privateKeyInfo, X509Certificate2 certificate) =>
+            Pkcs12Reader.RsaPrivateKey(privateKeyInfo) is { } key && PublicKeys.IsRsa(certificate)
+            && ManagedSignatures.RsaPublicKey(certificate.PublicKey.EncodedKeyValue.RawData) is { } publicKey
+            && publicKey.Modulus.AsSpan().SequenceEqual(key.Modulus) && publicKey.Exponent.AsSpan().SequenceEqual(key.Exponent);
     }
 
     /// <inheritdoc/>
@@ -165,13 +214,48 @@ public sealed class CertificateSigner : IExternalSigner
     /// Signs a hash with the given RSA padding (PKCS#1 v1.5 or PSS). EC keys have no padding: for them the argument is
     /// ignored and the signature is IEEE P1363 (r || s), as by <see cref="SignHash(byte[], HashAlgorithmName)"/>.
     /// </summary>
+    /// <exception cref="PlatformNotSupportedException">
+    /// The platform cannot sign with the key: Mono has no ECDSA, and its RSA keys, like CryptoAPI keys of .NET
+    /// Framework, make no RSASSA-PSS signatures.
+    /// </exception>
     public byte[] SignHash(byte[] hash, HashAlgorithmName hashAlgorithm, RSASignaturePadding padding)
     {
-        using (var rsa = Certificate.GetRSAPrivateKey())
-            if (rsa != null) return rsa.SignHash(hash, hashAlgorithm, padding);
-        using (var ec = Certificate.GetECDsaPrivateKey())
-            if (ec != null) return ec.SignHash(hash);
+        // by the algorithm of the key: Mono throws when asked for a key of another kind
+        if (PublicKeys.IsRsa(Certificate))
+        {
+            if (_rsaKey != null) return SignRsa(_rsaKey);
+            using var rsa = Certificate.GetRSAPrivateKey();
+            if (rsa != null) return SignRsa(rsa);
+        }
+        else if (Certificate.PublicKey.Oid.Value == PublicKeys.OidEc)
+        {
+            ECDsa? ec;
+            try
+            {
+                ec = Certificate.GetECDsaPrivateKey();
+            }
+            catch (Exception ex) when (PublicKeys.Lacks(ex))
+            {
+                throw new PlatformNotSupportedException("This platform has no ECDSA (Mono has none): sign with an IExternalSigner, "
+                    + "such as an HSM or a signing service.", ex);
+            }
+            using (ec)
+                if (ec != null) return ec.SignHash(hash);
+        }
         throw new PdfException("Unsupported key type (supported: RSA, ECDSA).");
+
+        byte[] SignRsa(RSA rsa)
+        {
+            try
+            {
+                return rsa.SignHash(hash, hashAlgorithm, padding);
+            }
+            catch (CryptographicException ex) when (padding == RSASignaturePadding.Pss && (rsa is RSACryptoServiceProvider || PublicKeys.OnMono))
+            {
+                throw new PlatformNotSupportedException("This RSA key cannot make RSASSA-PSS signatures (keys of Mono and CryptoAPI "
+                    + "keys cannot); sign with PKCS#1 v1.5 or with an IExternalSigner.", ex);
+            }
+        }
     }
 
     /// <summary>Signs data with the ML-DSA key passed to the constructor (FIPS 204, empty context).</summary>

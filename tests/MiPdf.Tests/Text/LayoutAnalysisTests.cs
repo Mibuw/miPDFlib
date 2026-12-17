@@ -158,7 +158,8 @@ public class LayoutAnalysisTests
         Assert.Equal(Enumerable.Range(1, 5).Select(n => $"Benchmark Report {n:D3}"), blocks.Where(b => b.Kind == LayoutBlockKind.Heading).Select(b => b.Text));
         Assert.Equal(5, blocks.Count(b => b.Kind == LayoutBlockKind.Paragraph && b.Text.StartsWith("Operational summary")));
         Assert.All(pages, p => Assert.Equal(LayoutBlockKind.Header, p.Blocks.Single(b => b.Text.StartsWith("Annual review")).Kind));
-        Assert.Equal(new[] { LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph }, blocks.Where(b => b.Text.StartsWith("Bracket")).Select(b => b.Kind));
+        Assert.Equal(TestHelpers.Names(new[] { LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph }),
+            TestHelpers.Names(blocks.Where(b => b.Text.StartsWith("Bracket")).Select(b => b.Kind)));
         string markdown = PdfLayoutExport.ToMarkdown(pages);
         Assert.Contains("# Benchmark Report 005", markdown);
         Assert.Contains("Bracket 2 from 20,000 to 29,999", markdown);
@@ -186,8 +187,8 @@ public class LayoutAnalysisTests
         }
         using var reopened = Reopen(doc);
         var page = PdfLayoutAnalyzer.Analyze(reopened.GetPage(1));
-        Assert.Equal(new[] { LayoutBlockKind.Heading, LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph, LayoutBlockKind.Heading, LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph },
-            page.Blocks.Select(b => b.Kind));
+        Assert.Equal(TestHelpers.Names(new[] { LayoutBlockKind.Heading, LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph, LayoutBlockKind.Heading, LayoutBlockKind.Paragraph, LayoutBlockKind.Paragraph }),
+            TestHelpers.Names(page.Blocks.Select(b => b.Kind)));
         Assert.Equal("2 Column heading", page.Blocks[3].Text);
         Assert.All(page.Blocks.Where(b => b.Kind == LayoutBlockKind.Paragraph), b => Assert.Equal(4, b.Lines.Count));
     }

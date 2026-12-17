@@ -18,28 +18,34 @@ public sealed class TestPki : IDisposable
     {
         // one fixed point in time: leaf certificates must not outlive the CA (even by a second)
         var now = DateTimeOffset.UtcNow;
-        CaKey = RSA.Create(2048);
+        CaKey = TestRsa.Create(2048);
         var caReq = new CertificateRequest("CN=Test Root CA", CaKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         caReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         caReq.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         Ca = caReq.CreateSelfSigned(now.AddDays(-2), now.AddYears(2));
 
-        RsaKey = RSA.Create(2048);
+        RsaKey = TestRsa.Create(2048);
         var req = new CertificateRequest("CN=Max Mustermann, O=Test", RsaKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         Rsa = req.Create(Ca, now.AddDays(-1), now.AddYears(1), new byte[] { 1, 2, 3, 4 }).CopyWithPrivateKey(RsaKey);
 
-        EcKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var ecReq = new CertificateRequest("CN=Erika EC", EcKey, HashAlgorithmName.SHA256);
-        EcPublic = ecReq.Create(Ca.SubjectName, X509SignatureGenerator.CreateForRSA(CaKey, RSASignaturePadding.Pkcs1),
-            now.AddDays(-1), now.AddYears(1), new byte[] { 5, 6, 7, 8 });
+        // when first used: Mono has no ECDSA
+        _ec = new Lazy<(ECDsa, X509Certificate2)>(() =>
+        {
+            var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var ecReq = new CertificateRequest("CN=Erika EC", key, HashAlgorithmName.SHA256);
+            return (key, ecReq.Create(Ca.SubjectName, X509SignatureGenerator.CreateForRSA(CaKey, RSASignaturePadding.Pkcs1),
+                now.AddDays(-1), now.AddYears(1), new byte[] { 5, 6, 7, 8 }));
+        });
     }
+
+    private readonly Lazy<(ECDsa Key, X509Certificate2 Certificate)> _ec;
 
     public RSA CaKey { get; }
     public X509Certificate2 Ca { get; }
     public RSA RsaKey { get; }
     public X509Certificate2 Rsa { get; }
-    public ECDsa EcKey { get; }
-    public X509Certificate2 EcPublic { get; }
+    public ECDsa EcKey => _ec.Value.Key;
+    public X509Certificate2 EcPublic => _ec.Value.Certificate;
 
     /// <summary>A random 8-byte serial number that is a valid DER integer: positive and without a redundant leading
     /// byte (random bytes are not - a time-stamp token with a leading 0x00 or 0xFF byte cannot be encoded).</summary>
@@ -54,7 +60,7 @@ public sealed class TestPki : IDisposable
     {
         CaKey.Dispose();
         RsaKey.Dispose();
-        EcKey.Dispose();
+        if (_ec.IsValueCreated) EcKey.Dispose();
     }
 }
 
@@ -138,7 +144,7 @@ public class SignatureTests : IClassFixture<TestPki>
         Assert.False(result.IsIntegrityValid);
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no ECDSA for the second signature")]
     public void MultipleSignaturesStayValid()
     {
         var first = PdfSigner.Sign(CreatePdf(), _pki.Rsa, new PdfSignatureOptions { Rectangle = new PdfRectangle(50, 50, 250, 100) });

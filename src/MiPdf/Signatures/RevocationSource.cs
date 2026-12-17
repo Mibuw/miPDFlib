@@ -349,8 +349,7 @@ internal static class CertificateSignature
             if (oid == CmsUtil.OidRsaPss)
             {
                 if (!algorithm.HasData || PssHash(algorithm.ReadSequence()) is not { } pssHash) return null;
-                using var pssKey = issuer.GetRSAPublicKey();
-                return pssKey?.VerifyData(tbs.Span, signature, pssHash, RSASignaturePadding.Pss);
+                return PublicKeys.VerifyRsa(issuer, CmsBuilder.Hash(pssHash, tbs.Span), signature, pssHash, RSASignaturePadding.Pss);
             }
             HashAlgorithmName? hash = oid switch
             {
@@ -362,37 +361,13 @@ internal static class CertificateSignature
             };
             if (hash is not { } h) return null;
             if (oid.StartsWith("1.2.840.113549", StringComparison.Ordinal))
-            {
-                using var rsa = issuer.GetRSAPublicKey();
-                return rsa?.VerifyData(tbs.Span, signature, h, RSASignaturePadding.Pkcs1);
-            }
-            using var ec = anyKeyUsage ? ECDsaPublicKey(issuer) : issuer.GetECDsaPublicKey();
-            return ec?.VerifyData(tbs.Span, signature, h, DSASignatureFormat.Rfc3279DerSequence);
+                return PublicKeys.VerifyRsa(issuer, CmsBuilder.Hash(h, tbs.Span), signature, h, RSASignaturePadding.Pkcs1);
+            return PublicKeys.VerifyEcdsa(issuer, CmsBuilder.Hash(h, tbs.Span), signature, anyKeyUsage);
         }
         catch (Exception ex) when (ex is AsnContentException or CryptographicException or OverflowException)
         {
             return false;
         }
-    }
-
-    /// <summary>The ECDSA public key of a certificate without regard to its key usage; null for other keys.</summary>
-    private static ECDsa? ECDsaPublicKey(X509Certificate2 certificate)
-    {
-        if (certificate.PublicKey.Oid.Value != "1.2.840.10045.2.1") return null;
-#if NETSTANDARD2_0
-        // a named curve and an uncompressed point (RFC 5480, 2.1.1 and 2.2)
-        string curve = new AsnReader(certificate.PublicKey.EncodedParameters.RawData, AsnEncodingRules.DER).ReadObjectIdentifier();
-        byte[] point = certificate.PublicKey.EncodedKeyValue.RawData;
-        if (point.Length < 3 || point[0] != 0x04 || point.Length % 2 == 0) return null;
-        int size = (point.Length - 1) / 2;
-        return ECDsa.Create(new ECParameters
-        {
-            Curve = ECCurve.CreateFromValue(curve),
-            Q = new ECPoint { X = point.AsSpan(1, size).ToArray(), Y = point.AsSpan(1 + size, size).ToArray() },
-        });
-#else
-        return certificate.PublicKey.GetECDsaPublicKey();
-#endif
     }
 
     /// <summary>Hash of RSASSA-PSS-params if MGF1 uses the same hash and the salt is as long as the hash (else null).</summary>

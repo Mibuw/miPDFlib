@@ -19,6 +19,11 @@
     .NET Framework: they resolve names, send and read on the calling thread.
   - The build depends on Microsoft packages for what .NET has built in: System.Memory, Microsoft.Bcl.Memory,
     Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography and System.Formats.Asn1.
+- **Mono:** the netstandard2.0 build runs on Mono too, and CI runs the unit tests on Mono 6.12. Mono has no ECDSA and
+  no RSASSA-PSS: miPDFlib verifies such signatures with code of its own there, and signing with them throws
+  `PlatformNotSupportedException` – sign through an `ExternalSigner` instead. `CertificateSigner.FromPfx` reads PKCS #12
+  files itself on Mono, which cannot read the PBES2 files of OpenSSL 3 and current Windows. See
+  [Platforms](docs/guide/platforms.md#mono).
 - **`ExternalSigner`:** a base class for `IExternalSigner` that implements the optional members – `SignHash` with an
   RSA padding and `SignData` – as the default implementations of the interface do. On .NET Framework interfaces have
   no default implementations, so a signer derives from it there.

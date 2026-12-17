@@ -174,32 +174,28 @@ internal static class CmsVerifier
         string oid = algorithm.ReadObjectIdentifier();
         if (signedData != null && SignatureAlgorithms.VerifyPostQuantum(certificate, oid, signedData, signature) is { } postQuantum)
             return postQuantum;
-        using (var rsa = certificate.GetRSAPublicKey())
+        if (PublicKeys.IsRsa(certificate))
         {
-            if (rsa != null)
+            if (oid == CmsUtil.OidRsaPss)
             {
-                if (oid == CmsUtil.OidRsaPss)
-                {
-                    CheckPssParameters(algorithm, digestAlgorithm);
-                    return rsa.VerifyHash(hash, signature, digestAlgorithm, RSASignaturePadding.Pss);
-                }
-                // rsaEncryption: the digest algorithm of the SignerInfo applies
-                if (oid != RsaEncryption && RsaDigest(oid) != digestAlgorithm)
-                    throw new CryptographicException($"Unsupported signature algorithm {oid} with {digestAlgorithm.Name}.");
-                return rsa.VerifyHash(hash, signature, digestAlgorithm, RSASignaturePadding.Pkcs1);
+                CheckPssParameters(algorithm, digestAlgorithm);
+                return PublicKeys.VerifyRsa(certificate, hash, signature, digestAlgorithm, RSASignaturePadding.Pss) ?? throw UnsupportedKey();
             }
+            // rsaEncryption: the digest algorithm of the SignerInfo applies
+            if (oid != RsaEncryption && RsaDigest(oid) != digestAlgorithm)
+                throw new CryptographicException($"Unsupported signature algorithm {oid} with {digestAlgorithm.Name}.");
+            return PublicKeys.VerifyRsa(certificate, hash, signature, digestAlgorithm, RSASignaturePadding.Pkcs1) ?? throw UnsupportedKey();
         }
-        using (var ec = certificate.GetECDsaPublicKey())
+        if (PublicKeys.IsEcdsa(certificate))
         {
-            if (ec != null)
-            {
-                // ecdsa-with-SHA2 and id-ecPublicKey: the digest algorithm of the SignerInfo applies
-                if (oid is not ("1.2.840.10045.4.3" or "1.2.840.10045.2.1") && EcdsaDigest(oid) != digestAlgorithm)
-                    throw new CryptographicException($"Unsupported signature algorithm {oid} with {digestAlgorithm.Name}.");
-                return ec.VerifyHash(hash, signature, DSASignatureFormat.Rfc3279DerSequence);
-            }
+            // ecdsa-with-SHA2 and id-ecPublicKey: the digest algorithm of the SignerInfo applies
+            if (oid is not ("1.2.840.10045.4.3" or "1.2.840.10045.2.1") && EcdsaDigest(oid) != digestAlgorithm)
+                throw new CryptographicException($"Unsupported signature algorithm {oid} with {digestAlgorithm.Name}.");
+            return PublicKeys.VerifyEcdsa(certificate, hash, signature) ?? throw UnsupportedKey();
         }
-        throw new CryptographicException("Unsupported key type (supported: RSA, ECDSA, ML-DSA).");
+        throw UnsupportedKey();
+
+        static CryptographicException UnsupportedKey() => new("Unsupported key type (supported: RSA, ECDSA, ML-DSA).");
     }
 
     /// <summary>The digest implied by an RSA PKCS#1 v1.5 signature algorithm (sha*WithRSAEncryption).</summary>

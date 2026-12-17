@@ -445,14 +445,15 @@ public class PropertyTests
 
     /// <summary>
     /// Checks the property with <paramref name="maxTest"/> inputs that grow up to <paramref name="endSize"/> (about the
-    /// length of the lists); a run that takes more than a minute counts as a hang.
+    /// length of the lists); a run that takes more than a minute (times MIPDF_TEST_TIME_SCALE) counts as a hang.
     /// </summary>
     internal static async Task Verify(Property property, int maxTest = 200, int endSize = 100)
     {
         var config = Config.QuickThrowOnFailure.WithMaxTest(maxTest).WithEndSize(endSize);
         var run = Task.Run(() => Check.One(config, property));
-        if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromMinutes(1))) != run)
-            Assert.Fail($"The property did not finish within a minute ({maxTest} inputs).");
+        var limit = TestHelpers.Seconds(60);
+        if (await Task.WhenAny(run, Task.Delay(limit)) != run)
+            Assert.Fail($"The property did not finish within {limit.TotalSeconds:0} seconds ({maxTest} inputs).");
         await run;
     }
 

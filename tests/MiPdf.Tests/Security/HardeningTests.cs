@@ -186,7 +186,7 @@ public class HardeningTests
     [Fact]
     public void RevocationSourceBlocksInternalUrls()
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var req = new CertificateRequest("CN=SSRF", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(new[] { "http://127.0.0.1:9/ocsp" }, new[] { "http://169.254.169.254/latest/meta-data" }));
         req.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(new[] { "http://localhost:9/crl" }));

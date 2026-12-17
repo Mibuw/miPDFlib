@@ -26,7 +26,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
 
     public AuditSignatureFindingsTests()
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=Audit Test CA", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
@@ -37,7 +37,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
 
     private X509Certificate2 Issue(string name, DateTimeOffset from, DateTimeOffset to, bool timeStamping = false, int bits = 2048)
     {
-        using var key = RSA.Create(bits);
+        using var key = TestRsa.Create(bits);
         var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         if (timeStamping) request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(OidTimeStamping) }, true));
         return request.Create(_ca, from, to, Signatures.TestPki.NewSerialNumber()).CopyWithPrivateKey(key);
@@ -92,7 +92,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
 
     private static Tsa ForgedTsa(DateTimeOffset time)
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=Forged TSA", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid(OidTimeStamping) }, true));
         return new Tsa(request.CreateSelfSigned(time.AddYears(-1), time.AddYears(1)), time);
@@ -174,11 +174,11 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         });
 
         // a signer of an issuer the document does not contain, pointing to "internal" URLs for its issuer and its status
-        using var unknownCaKey = RSA.Create(2048);
+        using var unknownCaKey = TestRsa.Create(2048);
         var caRequest = new CertificateRequest("CN=Unknown CA", unknownCaKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         using var unknownCa = caRequest.CreateSelfSigned(_now.AddYears(-1), _now.AddYears(1));
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=Uploader", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(
             new[] { $"http://127.0.0.1:{port}/internal/ocsp" }, new[] { $"http://127.0.0.1:{port}/internal/issuer.cer" }));
@@ -332,6 +332,7 @@ public sealed class AuditSignatureFindingsTests : IDisposable
         Assert.True(rsa1024.IsIntegrityValid);
         Assert.Contains(rsa1024.Errors, e => e.Contains("RSA key of the signer has 1024 bits"));
 
+        if (TestPlatform.IsMono) return; // Mono has no ECDSA
         using var ecKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest("CN=EC Signer", ecKey, HashAlgorithmName.SHA256);
         using var ec = request.CreateSelfSigned(_now.AddYears(-1), _now.AddYears(1));

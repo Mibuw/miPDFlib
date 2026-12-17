@@ -25,7 +25,7 @@ public sealed class EmbeddedFileEncryptionTests : IDisposable
 
     private static X509Certificate2 CreateCertificate(string subject)
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, true));
         return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));

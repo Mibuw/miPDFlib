@@ -34,7 +34,7 @@ public class PdfASigningTests : IClassFixture<TestPki>
     private static PdfDictionary[] Widgets(byte[] pdf) =>
         PdfDocument.Open(pdf).GetPage(1).Annotations.Where(a => a.Subtype == "Widget").Select(a => a.Dictionary).ToArray();
 
-    [Theory]
+    [NotOnMonoTheory("Mono has no ECDSA for the seal")]
     [InlineData(PdfAConformance.PdfA1B)]
     [InlineData(PdfAConformance.PdfA2B)]
     [InlineData(PdfAConformance.PdfA4)]
@@ -82,7 +82,7 @@ public class PdfASigningTests : IClassFixture<TestPki>
         Assert.Contains(standard, e.Message);
         Assert.Contains("PdfSignatureAppearance.Font", e.Message);
         // two-step signing is refused before anything is signed, too
-        Assert.Throws<PdfException>(() => PdfSigner.PrepareExternalSignature(pdf, options, _pki.EcPublic, 16384));
+        Assert.Throws<PdfException>(() => PdfSigner.PrepareExternalSignature(pdf, options, _pki.Rsa, 16384));
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class PdfASigningTests : IClassFixture<TestPki>
         Assert.Single(PdfSignatureValidator.Validate(signed));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no ECDSA")]
     public void AVisibleSignatureInAnEmbeddedFontKeepsTheDocumentConforming()
     {
         var path = TestHelpers.FindSystemFont();

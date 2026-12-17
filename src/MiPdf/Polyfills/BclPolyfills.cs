@@ -603,7 +603,10 @@ namespace MiPdf
             finally { System.Buffers.ArrayPool<byte>.Shared.Return(array); }
         }
 
-        /// <summary>netstandard2.0 cannot cancel a connect: closing the socket ends it.</summary>
+        /// <summary>
+        /// netstandard2.0 cannot cancel a connect: closing the socket ends it. A cancellation as the connect completes
+        /// also closes the socket, so it counts as a cancellation whatever the connect did.
+        /// </summary>
         public static async Task ConnectAsync(this System.Net.Sockets.Socket socket, System.Net.IPAddress[] addresses, int port, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -618,6 +621,7 @@ namespace MiPdf
                     throw new OperationCanceledException(cancellationToken);
                 }
             }
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         public static void ReadExactly(this Stream stream, byte[] buffer, int offset, int count)
@@ -673,14 +677,9 @@ namespace MiPdf
         public static byte[] DecryptCbc(this Aes aes, ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> iv, PaddingMode paddingMode = PaddingMode.PKCS7) =>
             Transform(aes, CipherMode.CBC, paddingMode, iv.ToArray(), encrypt: false, ciphertext.ToArray());
 
+        // ECB only for the one block of /Perms, as ISO 32000-2 prescribes (7.6.4.4.8, Algorithm 10)
         public static byte[] EncryptEcb(this Aes aes, byte[] plaintext, PaddingMode paddingMode) =>
             Transform(aes, CipherMode.ECB, paddingMode, null, encrypt: true, plaintext);
-
-        public static byte[] EncryptEcb(this Aes aes, ReadOnlySpan<byte> plaintext, PaddingMode paddingMode) =>
-            Transform(aes, CipherMode.ECB, paddingMode, null, encrypt: true, plaintext.ToArray());
-
-        public static byte[] DecryptEcb(this Aes aes, byte[] ciphertext, PaddingMode paddingMode) =>
-            Transform(aes, CipherMode.ECB, paddingMode, null, encrypt: false, ciphertext);
 
         private static byte[] Transform(Aes aes, CipherMode mode, PaddingMode padding, byte[]? iv, bool encrypt, byte[] input)
         {

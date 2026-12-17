@@ -8,6 +8,7 @@ miPDFlib is managed code only. Each package – miPDFlib, miPDFlib.Rendering and
 | .NET 10 and later | net10.0 | Linux and Windows |
 | .NET 8 and 9 | net8.0 | Linux and Windows |
 | .NET Framework 4.7.2 and later | netstandard2.0 | .NET Framework 4.8 on Windows |
+| Mono 6.12 | netstandard2.0 | Mono 6.12 on Linux |
 
 Other platforms of .NET Standard 2.0 use the netstandard2.0 build as well; they are not tested.
 
@@ -40,3 +41,27 @@ What to know:
   System.Security.Cryptography.Pkcs.
 - **Documents read from a file** (`ReadFromFile`) are read through one file stream: reads from several threads wait
   for each other, where .NET reads in parallel.
+
+## Mono
+
+Mono runs the netstandard2.0 build with everything said above for .NET Framework. The unit tests run on Mono 6.12 on
+Linux in CI, except those that sign with ECDSA or RSASSA-PSS. The cryptography of Mono has neither, and no elliptic
+curves at all:
+
+- **Verifying** ECDSA signatures (P-256, P-384, P-521, brainpoolP256r1, brainpoolP384r1 and brainpoolP512r1) and RSASSA-PSS
+  signatures works: where the platform cannot verify them, miPDFlib does it with code of its own. Only public keys
+  are involved. The tests check that code with signatures of OpenSSL and compare it with .NET.
+- **Signing** with an ECDSA key or with RSASSA-PSS (`RsaPadding = RSASignaturePadding.Pss`) throws
+  `PlatformNotSupportedException`. Sign with RSA and PKCS#1 v1.5, or with an `ExternalSigner` that signs elsewhere, such
+  as an HSM, a smart card or a signing service.
+- **PKCS #12 files:** Mono cannot read files encrypted with PBES2, the format of OpenSSL 3 and of current Windows. On
+  Mono, `CertificateSigner.FromPfx` reads the file itself: PBES2 with AES or 3DES and the older PKCS #12 encryption
+  with 3DES or RC2, with the limits of .NET for iterations, certificates and keys. Mono has no ECDSA, so only files
+  with an RSA key can sign there.
+- **Certificate encryption** works with RSA certificates. Documents encrypted for EC keys (ECDH key agreement) cannot
+  be opened.
+- **RSA keys of your own:** on Mono, `RSA.Create(2048)` makes a key of 1024 bits, so use
+  `new RSACryptoServiceProvider(2048)`. On Linux, `CopyWithPrivateKey` returns a certificate without the private key
+  for about one RSA key in 60, and raises no error: Mono writes such a key in a form that its native TLS library
+  refuses. Check `HasPrivateKey` afterwards. `CertificateSigner.FromPfx` is not affected, because it keeps the key of
+  the file itself.

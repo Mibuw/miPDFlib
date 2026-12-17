@@ -161,16 +161,18 @@ internal static class SignatureAlgorithms
         if (certificate == null) return null;
         try
         {
-            using (var rsa = certificate.GetRSAPublicKey()) if (rsa != null) return ("RSA", rsa.KeySize);
-            using (var ec = certificate.GetECDsaPublicKey()) if (ec != null) return ("EC", ec.KeySize);
+            // by the algorithm of the key: Mono throws when asked for a key of another kind
+            if (PublicKeys.IsRsa(certificate))
+                using (var rsa = certificate.GetRSAPublicKey()) return rsa != null ? ("RSA", rsa.KeySize) : null;
+            if (PublicKeys.IsEcdsa(certificate)) return PublicKeys.EcKeySize(certificate) is { } bits ? ("EC", bits) : null;
 #if NETSTANDARD2_0
-            if (certificate.PublicKey.Oid.Value == "1.2.840.10040.4.1") return ("DSA", certificate.PublicKey.Key.KeySize);
+            if (certificate.PublicKey.Oid.Value == PublicKeys.OidDsa) return ("DSA", certificate.PublicKey.Key.KeySize);
 #else
             using (var dsa = certificate.GetDSAPublicKey()) if (dsa != null) return ("DSA", dsa.KeySize);
 #endif
         }
         catch (CryptographicException) { }
-        catch (PlatformNotSupportedException) { }
+        catch (Exception ex) when (PublicKeys.Lacks(ex)) { }
         return null;
     }
 

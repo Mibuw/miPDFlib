@@ -33,6 +33,34 @@ jobs:
           dotnet test tests/MiPdf.Tests --no-build -c Release --verbosity normal -f net8.0
           dotnet test tests/MiPdf.Tests --no-build -c Release --verbosity normal -f net10.0
 
+  # The netstandard2.0 build on Mono: the tests of .NET Framework 4.8, built here and run by the console runner of
+  # xunit in the Mono image, which is pinned by its digest. Mono has no ECDSA and no RSASSA-PSS, so the tests that sign
+  # with them are skipped there (verifying them is managed and tested); its runtime is slower, so the time limits of
+  # the tests are scaled.
+  mono:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MONO_IMAGE: mono:6.12@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet restore tests/MiPdf.Tests --locked-mode
+      - run: dotnet build tests/MiPdf.Tests --no-restore -c Release -f net48
+      - name: Tests on Mono
+        run: |
+          docker pull --quiet "$MONO_IMAGE"
+          runner="$HOME/.nuget/packages/xunit.runner.console/2.9.3/tools/net472"
+          test -f "$runner/xunit.console.exe"
+          docker run --rm -e MIPDF_TEST_TIME_SCALE=5 -v "$PWD/tests/MiPdf.Tests/bin/Release/net48:/tests" -v "$runner:/runner:ro" \
+            -w /tests "$MONO_IMAGE" mono /runner/xunit.console.exe /tests/MiPdf.Tests.dll -noshadow < /dev/null
+
   # Line and branch coverage of the libraries on .NET 10 (coverlet, tests/coverage.runsettings): tests/coverage-summary.py
   # writes the libraries, their folders and the files with the most branches not covered into the job summary, and the
   # Cobertura reports are kept as artifact. It only reports - no threshold fails the build. Instrumented code runs

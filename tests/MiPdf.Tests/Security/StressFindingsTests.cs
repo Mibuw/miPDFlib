@@ -113,7 +113,7 @@ public class StressFindingsTests
     [Fact]
     public void ASignatureWithoutContentsIsInvalidAndDoesNotStopTheValidation()
     {
-        using var rsa = RSA.Create(2048);
+        using var rsa = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=Stress Test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         var doc = PdfDocument.Create();

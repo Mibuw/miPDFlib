@@ -48,7 +48,7 @@ public sealed class QuantumSafetyTests : IDisposable
         Assert.Contains(findings, f => f.StartsWith("Document time-stamp", StringComparison.Ordinal) && f.Contains("uses RSA"));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no ECDSA")]
     public void AnEcdsaSignatureWithAnRsaTimestampIsReported()
     {
         var signer = new CertificateSigner(_pki.EcPublic.CopyWithPrivateKey(_pki.EcKey));

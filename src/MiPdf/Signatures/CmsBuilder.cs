@@ -65,8 +65,7 @@ internal static class CmsBuilder
         else
         {
             var hash = Hash(digest, attributes);
-            bool isRsa;
-            using (var rsa = certificate.GetRSAPublicKey()) isRsa = rsa != null;
+            bool isRsa = PublicKeys.IsRsa(certificate);
             var signature = isRsa ? signer.SignHash(hash, digest, options.RsaPadding) : signer.SignHash(hash, digest);
             cms = CmsUtil.AssembleSignedData(attributes, signature, certificate, signer.CertificateChain, digest, isRsa ? options.RsaPadding : null);
         }
@@ -89,13 +88,41 @@ internal static class CmsBuilder
         return cms;
     }
 
+    /// <summary>
+    /// Reads one certificate. X509CertificateLoader of Microsoft.Bcl.Cryptography calls crypt32 of Windows, which Mono
+    /// lacks; the constructor of Mono would also read a PKCS#12 file, so it gets DER data only in the shape of a
+    /// certificate.
+    /// </summary>
     internal static X509Certificate2 LoadCertificate(byte[] raw)
     {
 #if NET9_0_OR_GREATER
         return X509CertificateLoader.LoadCertificate(raw);
+#elif NETSTANDARD2_0
+        if (!PublicKeys.OnMono) return X509CertificateLoader.LoadCertificate(raw);
+        if (raw.Length > 0 && raw[0] == 0x30 && !HasTheShapeOfACertificate(raw)) throw new CryptographicException("The data is no X.509 certificate.");
+        return new X509Certificate2(raw);
 #else
         return new X509Certificate2(raw);
 #endif
+    }
+
+    /// <summary>True for a SEQUENCE of tbsCertificate, signatureAlgorithm and signatureValue (RFC 5280, 4.1).</summary>
+    internal static bool HasTheShapeOfACertificate(byte[] raw)
+    {
+        try
+        {
+            var reader = new AsnReader(raw, AsnEncodingRules.BER);
+            var certificate = reader.ReadSequence();
+            if (reader.HasData) return false;
+            certificate.ReadSequence();
+            certificate.ReadSequence();
+            certificate.ReadBitString(out _);
+            return !certificate.HasData;
+        }
+        catch (AsnContentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>ESS signing-certificate-v2 attribute value (RFC 5035) with SHA-256 cert hash and issuer/serial.</summary>

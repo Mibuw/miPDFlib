@@ -211,7 +211,7 @@ public class DocumentTextRedactionTests
     {
         var doc = PdfDocument.Create();
         doc.AddPage();
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         using var certificate = new CertificateRequest("CN=Max Mustermann", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         var signed = PdfSigner.Sign(doc.ToArray(), certificate, new PdfSignatureOptions { FieldName = "Signatur", Reason = "Freigabe", Certification = CertificationLevel.FormFilling });

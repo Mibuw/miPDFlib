@@ -17,7 +17,7 @@ internal sealed class FakeTsa : ITimestampClient
 
     public FakeTsa(TestPki pki)
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var req = new CertificateRequest("CN=Test TSA", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.8") }, true));
         _certificate = req.Create(pki.Ca, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddMonths(6), new byte[] { 9, 9 }).CopyWithPrivateKey(key);
@@ -210,7 +210,7 @@ public class AdvancedSignatureTests : IClassFixture<TestPki>
         Assert.NotNull(result.GetSignedAttribute(CmsBuilder.OidSigningCertificateV2));
     }
 
-    [Fact]
+    [NotOnMonoFact("Mono has no ECDSA")]
     public void DeferredSigningWithRawEcdsaSignatureValue()
     {
         var prepared = PdfSigner.PrepareExternalSignature(CreatePdf(), new PdfSignatureOptions(), _pki.EcPublic, 16384);
@@ -340,7 +340,7 @@ public class AdvancedSignatureTests : IClassFixture<TestPki>
     [Fact]
     public void RevocationInfoParsesExtensions()
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var req = new CertificateRequest("CN=With URLs", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509AuthorityInformationAccessExtension(new[] { "http://ocsp.example.com" }, new[] { "http://ca.example.com/ca.cer" }));
         req.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension(new[] { "http://crl.example.com/ca.crl" }));

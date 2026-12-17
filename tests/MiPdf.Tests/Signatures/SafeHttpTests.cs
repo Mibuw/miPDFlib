@@ -11,8 +11,9 @@ namespace MiPdf.Tests.Signatures;
 /// <summary>
 /// The HTTP client for URLs from documents (SafeHttp): SocketsHttpHandler with a connect callback on .NET, a handler of
 /// its own on netstandard2.0. A server on the loopback address answers with scripted responses; both handlers must
-/// behave the same.
+/// behave the same. The tests measure time-outs, so they run after the others, which would slow them down.
 /// </summary>
+[Collection(Security.SerialTests.Name)]
 public sealed class SafeHttpTests : IDisposable
 {
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
@@ -284,7 +285,7 @@ public sealed class SafeHttpTests : IDisposable
     public void TheRevocationSourceDownloadsCrls()
     {
         // the CRL distribution point of a certificate points to the server
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=CRL test", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(CertificateRevocationListBuilder.BuildCrlDistributionPointExtension([Url("/crl")]));
         using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));

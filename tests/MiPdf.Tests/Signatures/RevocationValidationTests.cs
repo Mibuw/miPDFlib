@@ -23,7 +23,11 @@ internal sealed class SignedRevocationSource(TestPki pki) : IRevocationSource
     /// <summary>Signs the CRL with this CA instead of the test CA.</summary>
     public X509Certificate2? CrlIssuer { get; init; }
 
-    public DateTimeOffset IssuedAt { get; init; } = DateTimeOffset.UtcNow.AddSeconds(2);
+    /// <summary>
+    /// The time of issue of CRLs and OCSP responses: by default a few minutes after the source is made, so that they
+    /// are issued after the signature even when the test is slow to sign (Mono under load).
+    /// </summary>
+    public DateTimeOffset IssuedAt { get; init; } = DateTimeOffset.UtcNow.AddMinutes(5);
 
     /// <summary>The nextUpdate of OCSP responses (null = none).</summary>
     public DateTimeOffset? NextUpdate { get; init; }
@@ -159,7 +163,7 @@ public class RevocationValidationTests : IClassFixture<TestPki>
         Assert.Null(forged.RevocationDetails[0].Source);
 
         // a CRL with the right issuer name, signed by another key
-        using var otherKey = RSA.Create(2048);
+        using var otherKey = TestRsa.Create(2048);
         var otherReq = new CertificateRequest("CN=Test Root CA", otherKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         otherReq.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         otherReq.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
@@ -173,7 +177,7 @@ public class RevocationValidationTests : IClassFixture<TestPki>
     {
         RevocationStatus? With(bool ocspSigning)
         {
-            using var key = RSA.Create(2048);
+            using var key = TestRsa.Create(2048);
             var req = new CertificateRequest("CN=Test OCSP Responder", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             if (ocspSigning) req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.9") }, true));
             req.CertificateExtensions.Add(new X509Extension("1.3.6.1.5.5.7.48.1.5", new byte[] { 0x05, 0x00 }, false)); // ocsp-nocheck

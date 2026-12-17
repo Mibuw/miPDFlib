@@ -320,7 +320,7 @@ public class ChainBuilderTests
     private static CertificateChain WithBuilder(Case test) =>
         ChainBuilder.Build(test.Certificate, test.Extra, new X509Certificate2Collection(test.Anchors), test.Time, test.Policy, test.Revocation);
 
-    [Theory]
+    [NotOnMonoTheory("Mono has no ECDSA for the certificates of the cases")]
     [MemberData(nameof(Cases))]
     public void DecidesAsExpected(Case test)
     {

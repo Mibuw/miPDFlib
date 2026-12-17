@@ -41,8 +41,8 @@ public class PathExtractionTests
         Assert.Null(rect.StrokeColor);
         Assert.Equal(new PdfRectangle(50, 600, 150, 650), rect.Bounds);
         var segments = Assert.Single(rect.Subpaths).Segments;
-        Assert.Equal(new[] { PdfPathSegmentKind.MoveTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.ClosePath },
-            segments.Select(s => s.Kind));
+        Assert.Equal(TestHelpers.Names(new[] { PdfPathSegmentKind.MoveTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.LineTo, PdfPathSegmentKind.ClosePath }),
+            TestHelpers.Names(segments.Select(s => s.Kind)));
         Assert.True(rect.Subpaths[0].IsClosed);
 
         var curve = paths[1];

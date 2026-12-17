@@ -20,9 +20,9 @@ public class TrustAnchorTests
 
     private static byte[] SignWithIssuingCa(out X509Certificate2 issuingCa)
     {
-        using var rootKey = RSA.Create(2048);
-        using var caKey = RSA.Create(2048);
-        using var signerKey = RSA.Create(2048);
+        using var rootKey = TestRsa.Create(2048);
+        using var caKey = TestRsa.Create(2048);
+        using var signerKey = TestRsa.Create(2048);
         using var root = CreateCa("Test Root", rootKey, null, null);
         issuingCa = CreateCa("Test Issuing CA", caKey, root, rootKey);
         var request = new CertificateRequest("CN=Test Signer", signerKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -50,7 +50,7 @@ public class TrustAnchorTests
     public void UntrustedChainDoesNotAffectIntegrity()
     {
         var pdf = SignWithIssuingCa(out _);
-        using var otherKey = RSA.Create(2048);
+        using var otherKey = TestRsa.Create(2048);
         using var other = CreateCa("Other Root", otherKey, null, null);
         var result = Assert.Single(PdfSignatureValidator.Validate(pdf, new SignatureValidationOptions { CheckCertificateChain = true, TrustedRoots = { other } }));
         Assert.False(result.IsCertificateTrusted);

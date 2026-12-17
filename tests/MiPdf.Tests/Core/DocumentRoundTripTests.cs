@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using MiPdf.IO;
 using MiPdf.Objects;
@@ -122,8 +123,8 @@ public class DocumentRoundTripTests
         Assert.Equal("changed", updated.Info.Title);
 
         // signing keeps the PDF data byte for byte and drops the foreign preamble
-        using var key = System.Security.Cryptography.RSA.Create(2048);
-        var certificate = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Preamble", key,
+        using var key = TestRsa.Create(2048);
+        var certificate = new CertificateRequest("CN=Preamble", key,
             System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1)
             .CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         var signed = MiPdf.Signatures.PdfSigner.Sign(file, certificate);

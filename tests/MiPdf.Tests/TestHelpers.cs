@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace MiPdf.Tests;
@@ -15,6 +16,12 @@ internal static class TestHelpers
     /// the coverage run of CI sets, as instrumented code runs several times slower.
     /// </summary>
     public static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds * TimeScale);
+
+    /// <summary>
+    /// The names of enum values, to compare sequences of them: Mono enumerates an array of an enum through the
+    /// non-generic interface as integers, and xunit then finds its elements unequal to the values of the enum.
+    /// </summary>
+    public static string[] Names<T>(IEnumerable<T> values) where T : struct, Enum => values.Select(v => v.ToString()).ToArray();
 
     /// <summary>
     /// The layer of a signature appearance that holds its content: the appearance stream (/AP /N) paints the form
@@ -123,4 +130,73 @@ internal static class TestHelpers
         1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1,
         0xFF, 0xD9,
     };
+}
+
+/// <summary>The platform the tests run on.</summary>
+internal static class TestPlatform
+{
+    /// <summary>Mono: no ECDSA, no RSASSA-PSS, no CertificateRequest.</summary>
+    public static bool IsMono { get; } = Type.GetType("Mono.Runtime") != null;
+}
+
+#if NETFRAMEWORK
+/// <summary>Aes.DecryptEcb of .NET for the tests on .NET Framework, which read the /Perms block with it.</summary>
+internal static class AesExtensions
+{
+    public static byte[] DecryptEcb(this Aes aes, byte[] ciphertext, PaddingMode paddingMode)
+    {
+        aes.Mode = CipherMode.ECB;
+        aes.Padding = paddingMode;
+        using var decryptor = aes.CreateDecryptor();
+        return decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+    }
+}
+#endif
+
+/// <summary>
+/// RSA keys of the size asked for. On Mono, RSA.Create(int) makes keys of 1024 bits whatever the size, and
+/// CopyWithPrivateKey gives a certificate without the key, without an error, if a parameter of the key has a leading
+/// zero byte (about one key in 60): Mono writes it as an INTEGER that is not minimal, which its BoringSSL refuses.
+/// Such keys are made again there.
+/// </summary>
+internal static class TestRsa
+{
+    public static RSA Create(int keySizeInBits)
+    {
+        if (!TestPlatform.IsMono) return RSA.Create(keySizeInBits);
+        while (true)
+        {
+            var key = new RSACryptoServiceProvider(keySizeInBits);
+            var p = key.ExportParameters(true);
+            if (!new[] { p.D, p.P, p.Q, p.DP, p.DQ, p.InverseQ }.Any(v => v!.Length > 1 && v[0] == 0 && v[1] < 0x80)) return key;
+            key.Dispose();
+        }
+    }
+}
+
+/// <summary>Runs a test except on Mono, whose cryptography lacks what the test needs.</summary>
+public sealed class NotOnMonoFactAttribute : FactAttribute
+{
+    public NotOnMonoFactAttribute(string reason)
+    {
+        if (TestPlatform.IsMono) Skip = reason;
+    }
+}
+
+/// <summary>Runs a test only on Mono, for what only Mono lacks.</summary>
+public sealed class OnlyOnMonoFactAttribute : FactAttribute
+{
+    public OnlyOnMonoFactAttribute()
+    {
+        if (!TestPlatform.IsMono) Skip = "only Mono lacks it";
+    }
+}
+
+/// <summary>Runs a theory except on Mono, whose cryptography lacks what the test needs.</summary>
+public sealed class NotOnMonoTheoryAttribute : TheoryAttribute
+{
+    public NotOnMonoTheoryAttribute(string reason)
+    {
+        if (TestPlatform.IsMono) Skip = reason;
+    }
 }

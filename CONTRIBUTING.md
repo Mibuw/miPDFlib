@@ -70,7 +70,9 @@ code is yours to contribute. This keeps the licensing of the project clear for a
   (`packages.lock.json`) that pins the dependency tree with content hashes; when you change a package reference, run
   `dotnet restore` and commit the updated lock files – CI restores in locked mode and fails if they do not match.
 - **Targets:** net8.0, net10.0 and netstandard2.0. Everything must work on Windows, Linux and macOS, and on .NET
-  Framework, which uses the netstandard2.0 build: run the tests with `-f net48` on Windows too. Write the code for all
+  Framework, which uses the netstandard2.0 build: run the tests with `-f net48` on Windows too. CI also runs them on
+  Mono, which has no ECDSA and no RSASSA-PSS: mark tests that sign with them `[NotOnMonoFact]` or
+  `[NotOnMonoTheory]`. Write the code for all
   targets alike; for an API that netstandard2.0 lacks, add an internal polyfill with its name in
   `src/MiPdf/Polyfills` (`#if NETSTANDARD2_0`) rather than a second version of the code.
 - **Untrusted input:** parsing code must stay within `PdfLimits`, detect cycles and raise `PdfException` for

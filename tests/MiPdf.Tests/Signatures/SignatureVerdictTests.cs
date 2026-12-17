@@ -51,7 +51,7 @@ public class SignatureVerdictTests : IClassFixture<TestPki>
     /// <summary>A certificate of the test CA with the given validity.</summary>
     private X509Certificate2 Certificate(string name, DateTimeOffset from, DateTimeOffset to)
     {
-        using var key = RSA.Create(2048);
+        using var key = TestRsa.Create(2048);
         var request = new CertificateRequest($"CN={name}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         using var certificate = request.Create(_pki.Ca, from, to, TestPki.NewSerialNumber());
         return certificate.CopyWithPrivateKey(key);
@@ -77,7 +77,7 @@ public class SignatureVerdictTests : IClassFixture<TestPki>
     [Fact]
     public void AChainToAnotherRootIsNotTrusted()
     {
-        using var otherKey = RSA.Create(2048);
+        using var otherKey = TestRsa.Create(2048);
         var request = new CertificateRequest("CN=Other Root", otherKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         using var other = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(10));

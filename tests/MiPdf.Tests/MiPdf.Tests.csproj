@@ -26,10 +26,12 @@
   </ItemGroup>
 
   <!-- .NET Framework: JSON of the corpus tests, HTTP of the test servers and the CMS classes are not part of the
-       framework's defaults -->
+       framework's defaults. The console runner of xunit runs the tests on Mono (the mono job of CI); it is only
+       downloaded, not used by the build. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="xunit.runner.console" Version="2.9.3" PrivateAssets="all" IncludeAssets="none" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Security" />
     <Using Include="System.Net.Http" />
