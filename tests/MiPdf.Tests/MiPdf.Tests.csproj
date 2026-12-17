@@ -8,6 +8,9 @@
     <TestTfmsInParallel>false</TestTfmsInParallel>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- the reference assemblies of .NET Framework 4.8 come from the package below on every system: the SDK would add
+         its own package where they are not installed (Linux), and the lock file would differ from that of Windows -->
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
   </PropertyGroup>
 
   <ItemGroup>
