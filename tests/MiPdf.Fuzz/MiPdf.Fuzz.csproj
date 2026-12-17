@@ -8,6 +8,9 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <!-- the reference assemblies of .NET Framework 4.8 from the package below on every system, as in MiPdf.Tests -->
     <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <!-- AnyCPU: else the SDK gives a .NET Framework program the runtime identifier win-x86 on Windows only, and the
+         lock file of Windows does not match on Linux -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">

@@ -92,7 +92,6 @@
         }
       }
     },
-    ".NETFramework,Version=v4.8/win-x86": {},
     "net8.0": {
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
@@ -120,17 +119,6 @@
         "type": "Project",
         "dependencies": {
           "System.Security.Cryptography.Pkcs": "[10.0.16, )"
-        }
-      }
-    },
-    "net8.0/win-x86": {
-      "System.Security.Cryptography.Pkcs": {
-        "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "gRnExUQuTqqhqKjmluyrH+oALicoAA+2wXWgT4zEIwOdLkNdcZwnUh4nEjyNh1HjhFEQLDwA2fCibQaNbMPKag==",
-        "dependencies": {
-          "Microsoft.Bcl.Cryptography": "10.0.16",
-          "System.Formats.Asn1": "10.0.16"
         }
       }
     }
