@@ -36,6 +36,9 @@ What to know:
   Framework cannot use trust anchors of its own. With `X509RevocationMode.Offline` it finds no revocation data that
   Windows has cached, and the revocation status stays unknown. Online checking and the validation data in the
   document work as on .NET.
+- **RSASSA-PSS and SignedCms:** `PdfSignatureValidator` verifies RSASSA-PSS signatures on every Windows. SignedCms of
+  .NET Framework is the CryptoAPI of Windows, which on Windows Server 2022 and 2025 rejects every CMS signature with
+  RSASSA-PSS – also those that SignedCms of .NET makes, and which CNG and .NET verify there. Windows 11 accepts them.
 - **Dependencies:** the build uses Microsoft packages for what .NET has built in – System.Memory,
   Microsoft.Bcl.Memory, Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography, System.Formats.Asn1 and
   System.Security.Cryptography.Pkcs.

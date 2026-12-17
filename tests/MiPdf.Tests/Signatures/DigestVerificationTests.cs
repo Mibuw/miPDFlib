@@ -34,17 +34,65 @@ public class DigestVerificationTests : IClassFixture<TestPki>
             now.AddDays(-1), now.AddYears(1), new byte[] { 9, 9 }).CopyWithPrivateKey(key);
     }
 
-    /// <summary>Verifies the signature of a signed PDF with SignedCms over the copied byte ranges.</summary>
-    private static void CheckWithSignedCms(byte[] signed)
+    /// <summary>The CMS of the signature of a signed PDF and the bytes of its byte ranges.</summary>
+    private static (byte[] Cms, byte[] Data) CmsAndSignedBytes(byte[] signed)
     {
         var result = Assert.Single(PdfSignatureValidator.Validate(signed));
         Assert.True(result.IsIntegrityValid, string.Join("; ", result.Errors));
         var range = result.SignatureDictionary!.GetArray(PdfName.ByteRange)!.Select(o => (int)((PdfNumber)o).LongValue).ToArray();
-        var data = signed.AsSpan(0, range[1]).ToArray().Concat(signed.AsSpan(range[2], range[3]).ToArray()).ToArray();
+        return (result.Cms!, signed.AsSpan(0, range[1]).ToArray().Concat(signed.AsSpan(range[2], range[3]).ToArray()).ToArray());
+    }
+
+    /// <summary>Verifies the signature of a signed PDF with SignedCms over the copied byte ranges.</summary>
+    private static void CheckWithSignedCms(byte[] signed)
+    {
+        var (encoded, data) = CmsAndSignedBytes(signed);
         var cms = new SignedCms(new ContentInfo(data), detached: true);
-        cms.Decode(result.Cms!);
+        cms.Decode(encoded);
         cms.CheckSignature(verifySignatureOnly: true);
     }
+
+#if NETFRAMEWORK
+    /// <summary>
+    /// SignedCms of .NET Framework is the CryptoAPI of Windows. Windows Server 2022 and 2025 reject every CMS signature
+    /// with RSASSA-PSS (STATUS_INVALID_SIGNATURE), also those of SignedCms of .NET, which CNG and .NET verify; Windows
+    /// 11 accepts them. Its verdict on such a signature of SignedCms of .NET 10 (Resources/rsa-pss-fixtures.txt):
+    /// null if it accepts it, otherwise the HRESULT.
+    /// </summary>
+    private static readonly Lazy<string?> CryptoApiOnRsaPssOfDotNet = new(() =>
+    {
+        var fixtures = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "Resources", "rsa-pss-fixtures.txt"))
+            .Where(l => l.Length > 0 && !l.StartsWith("#", StringComparison.Ordinal)).Select(l => l.Split('\t'))
+            .ToDictionary(p => p[0], p => Convert.FromBase64String(p[1]));
+        return CryptoApiVerdict(fixtures["signedcms"], fixtures["content"]);
+    });
+
+    private static string? CryptoApiVerdict(byte[] encoded, byte[] data)
+    {
+        try
+        {
+            var cms = new SignedCms(new ContentInfo(data), detached: true);
+            cms.Decode(encoded);
+            cms.CheckSignature(verifySignatureOnly: true);
+            return null;
+        }
+        catch (CryptographicException ex)
+        {
+            return $"0x{ex.HResult:X8} {ex.Message}";
+        }
+    }
+
+    [NotOnMonoFact("Mono has no RSASSA-PSS")]
+    public void TheCryptoApiDecidesOnRsaPssSignaturesAsOnThoseOfDotNet()
+    {
+        foreach (var hash in new[] { HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512 })
+        {
+            var (encoded, data) = CmsAndSignedBytes(PdfSigner.Sign(CreatePdf(), _pki.Rsa,
+                new PdfSignatureOptions { RsaPadding = RSASignaturePadding.Pss, DigestAlgorithm = hash }));
+            Assert.Equal(CryptoApiOnRsaPssOfDotNet.Value, CryptoApiVerdict(encoded, data));
+        }
+    }
+#endif
 
     // Mono has no RSASSA-PSS and no ECDSA
     public static TheoryData<string> Variants => TestPlatform.IsMono
@@ -74,10 +122,8 @@ public class DigestVerificationTests : IClassFixture<TestPki>
         {
             var signed = PdfSigner.Sign(CreatePdf(), certificate, options);
 #if NETFRAMEWORK
-            // SignedCms of .NET Framework is the CryptoAPI of Windows: Windows 11 accepts these RSASSA-PSS signatures,
-            // whose parameters are byte for byte those that SignedCms of .NET writes, the Windows Server of CI rejects
-            // them (STATUS_INVALID_SIGNATURE); SignedCms of .NET checks them in the runs of .NET
-            if (variant == "rsa-pss")
+            // the CryptoAPI of Windows Server rejects RSASSA-PSS signatures, also those of .NET (CryptoApiOnRsaPssOfDotNet)
+            if (variant == "rsa-pss" && CryptoApiOnRsaPssOfDotNet.Value != null)
             {
                 Assert.True(Assert.Single(PdfSignatureValidator.Validate(signed)).IsIntegrityValid);
                 return;
