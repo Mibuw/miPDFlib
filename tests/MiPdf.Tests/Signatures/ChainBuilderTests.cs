@@ -58,9 +58,13 @@ public class ChainBuilderTests
     private static Action<CertificateRequest> Usage(params string[] usages) => request =>
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection().AddAll(usages), true));
 
-    /// <summary>A case: the certificate, the other certificates of the document, the trust anchors and the settings.</summary>
+    /// <summary>
+    /// A case: the certificate, the other certificates of the document, the trust anchors and the settings;
+    /// <see cref="OnLinux"/> says how X509Chain on Linux, which uses OpenSSL, decides otherwise than on Windows.
+    /// </summary>
     public sealed record Case(string Name, X509Certificate2 Certificate, X509Certificate2[] Extra, X509Certificate2[] Anchors,
-        DateTimeOffset Time, string? Policy = null, X509RevocationMode Revocation = X509RevocationMode.NoCheck, bool Trusted = false)
+        DateTimeOffset Time, string? Policy = null, X509RevocationMode Revocation = X509RevocationMode.NoCheck, bool Trusted = false,
+        string? OnLinux = null)
     {
         public override string ToString() => Name;
     }
@@ -155,11 +159,11 @@ public class ChainBuilderTests
         var brokenNames = Ca("CN=Broken names", root, extensions: r => r.CertificateExtensions.Add(Broken("2.5.29.30", true, 0x30, 0x02, 0xA0, 0x05)));
         data.Add(Untrusted("issuer with broken name constraints", Leaf(brokenNames), [brokenNames], [root]));
         data.Add(Untrusted("broken extended key usage", Leaf(ca, extensions: r => r.CertificateExtensions.Add(Broken("2.5.29.37", false, 0x30, 0x02, 0x06, 0x05))),
-            [ca], [root], OidTimeStamping));
+            [ca], [root], OidTimeStamping) with { OnLinux = "throws CryptographicException (ASN1 corrupted data)" });
         data.Add(Untrusted("broken extended key usage without a policy", Leaf(ca, extensions: r => r.CertificateExtensions.Add(
             Broken("2.5.29.37", false, 0x30, 0x02, 0x06, 0x05))), [ca], [root]));
         data.Add(Trusted("broken alternative names", Leaf(ca, extensions: r => r.CertificateExtensions.Add(
-            Broken("2.5.29.17", false, 0x30, 0x02, 0x82, 0x05))), [ca], [root]));
+            Broken("2.5.29.17", false, 0x30, 0x02, 0x82, 0x05))), [ca], [root]) with { OnLinux = "finds no issuer of the leaf (PartialChain)" });
         data.Add(Untrusted("broken alternative names below name constraints", Leaf(dnsCa, extensions: r => r.CertificateExtensions.Add(
             Broken("2.5.29.17", false, 0x30, 0x02, 0x82, 0x05))), [dnsCa], [root]));
 
@@ -173,7 +177,8 @@ public class ChainBuilderTests
             [crlCa], [root], revocation: X509RevocationMode.Offline));
         data.Add(Untrusted("offline revocation, OCSP responder", Leaf(ca, extensions: OcspResponder("http://ocsp.invalid")),
             [ca], [root], revocation: X509RevocationMode.Offline));
-        data.Add(Untrusted("offline revocation, intermediate as anchor", leaf, [ca], [ca], revocation: X509RevocationMode.Offline));
+        data.Add(Untrusted("offline revocation, intermediate as anchor", leaf, [ca], [ca], revocation: X509RevocationMode.Offline)
+            with { OnLinux = "trusts the leaf without its revocation status" });
         data.Add(Untrusted("offline revocation, intermediate missing", leaf, [], [root], revocation: X509RevocationMode.Offline));
         data.Add(Untrusted("offline revocation, other root", leaf, [ca, root], [Root("CN=Other root")], revocation: X509RevocationMode.Offline));
         data.Add(Trusted("offline revocation, self-signed and trusted", selfSignedLeaf, [], [selfSignedLeaf], revocation: X509RevocationMode.Offline));
@@ -202,7 +207,8 @@ public class ChainBuilderTests
         var twinRoot = Create("CN=Twin root", null, ca: true, keyIdentifiers: false);
         var twin1 = Create("CN=Twin CA", twinRoot, ca: true, keyIdentifiers: false);
         var twin2 = Create("CN=Twin CA", twinRoot, ca: true, keyIdentifiers: false);
-        data.Add(Trusted("issuers of the same name without key identifiers", Create("CN=Leaf", twin2, keyIdentifiers: false), [twin1, twin2], [twinRoot]));
+        data.Add(Trusted("issuers of the same name without key identifiers", Create("CN=Leaf", twin2, keyIdentifiers: false), [twin1, twin2], [twinRoot])
+            with { OnLinux = "takes the CA of the name that did not issue the leaf (NotSignatureValid)" });
 
         // two CAs that certify each other, below no trust anchor: the search ends
         var loopA = Create("CN=Loop A", null, ca: true);
@@ -328,6 +334,25 @@ public class ChainBuilderTests
     [MemberData(nameof(Cases))]
     public void DecidesAsX509Chain(Case test)
     {
+        using var chain = WithBuilder(test);
+        var actual = Outcome.Of(chain, test);
+        if (OperatingSystem.IsLinux() && test.OnLinux != null)
+        {
+            // the builder decides as on Windows (DecidesAsExpected); X509Chain of Linux still decides otherwise
+            Outcome? linux;
+            try { linux = WithX509Chain(test); }
+            catch (CryptographicException) { linux = null; }
+            Assert.True(linux == null || linux.Trusted != test.Trusted,
+                $"{test.Name}: X509Chain on Linux now decides as on Windows ({linux}); remove OnLinux ({test.OnLinux})");
+            return;
+        }
+        var expected = WithX509Chain(test);
+        Assert.True(OperatingSystem.IsWindows() ? expected.SameAs(actual) : expected.Trusted == actual.Trusted,
+            $"{test.Name}: X509Chain {expected}; builder {actual}");
+    }
+
+    private static Outcome WithX509Chain(Case test)
+    {
         using var x509 = new X509Chain();
         var policy = x509.ChainPolicy;
         policy.DisableCertificateDownloads = true;
@@ -339,11 +364,7 @@ public class ChainBuilderTests
         policy.VerificationTime = test.Time.LocalDateTime;
         x509.Build(test.Certificate);
         using var reference = CertificateChain.From(x509);
-        using var chain = WithBuilder(test);
-        var expected = Outcome.Of(reference, test);
-        var actual = Outcome.Of(chain, test);
-        Assert.True(OperatingSystem.IsWindows() ? expected.SameAs(actual) : expected.Trusted == actual.Trusted,
-            $"{test.Name}: X509Chain {expected}; builder {actual}");
+        return Outcome.Of(reference, test);
     }
 #endif
 }
