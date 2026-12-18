@@ -234,6 +234,10 @@ internal sealed class PathCollector
     private readonly List<PdfPath> _paths = new();
     private int _hidden;
 
+    // the forms being drawn: a form that draws itself (directly or through other forms) is drawn once, as the renderer
+    // draws it; at the nesting limit it would be drawn 2^12 times if it draws itself twice
+    private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
+
     // the segments held – of the paths kept and of the path being built – as PathExtractionOptions.MaxSegments counts them
     private readonly long _maxSegments;
     private long _segments;
@@ -309,7 +313,7 @@ internal sealed class PathCollector
                 // the appearance's box mapped onto the annotation rectangle (ISO 32000-2, 12.5.5)
                 double sx = box.Width > 0 ? rect.Width / box.Width : 1, sy = box.Height > 0 ? rect.Height / box.Height : 1;
                 var fit = new Matrix(sx, 0, 0, sy, rect.Left - box.Left * sx, rect.Bottom - box.Bottom * sy);
-                collector.Process(ap.GetBytes(), ap.GetDictionary(PdfName.Resources) ?? resources, new State { Ctm = form.Multiply(fit) }, 1);
+                collector.ProcessForm(ap, resources, new State { Ctm = form.Multiply(fit) }, 1);
             }
         }
         return collector._paths;
@@ -340,6 +344,20 @@ internal sealed class PathCollector
     }
 
     private bool IsHidden(PdfDictionary dict) => !_options.IncludeHiddenLayers && _document != null && _document.IsHiddenContent(dict[PdfName.Get("OC")]);
+
+    /// <summary>The content of a form, unless the form is being drawn already (it draws itself).</summary>
+    private void ProcessForm(PdfStream form, PdfDictionary? resources, State initial, int depth)
+    {
+        if (!_activeForms.Add(form)) return;
+        try
+        {
+            Process(form.GetBytes(), form.GetDictionary(PdfName.Resources) ?? resources, initial, depth);
+        }
+        finally
+        {
+            _activeForms.Remove(form);
+        }
+    }
 
     private void Process(byte[] content, PdfDictionary? resources, State initial, int depth)
     {
@@ -484,7 +502,7 @@ internal sealed class PathCollector
                     {
                         var inner = gs.Clone();
                         inner.Ctm = FormMatrix(form).Multiply(gs.Ctm);
-                        Process(form.GetBytes(), form.GetDictionary(PdfName.Resources) ?? resources, inner, depth + 1);
+                        ProcessForm(form, resources, inner, depth + 1);
                     }
                     break;
             }

@@ -493,6 +493,10 @@ internal sealed class GlyphCollector
     private int _mcid = -1;
     private readonly Dictionary<PdfDictionary, FontDecoder> _decoders = new(ReferenceEqualityComparer.Instance);
 
+    // the forms being drawn: a form that draws itself (directly or through other forms) is drawn once, as the renderer
+    // draws it; at the nesting limit it would be drawn 2^16 times if it draws itself twice
+    private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
+
     private sealed class State
     {
         public Matrix Ctm = Matrix.Identity;
@@ -653,7 +657,7 @@ internal sealed class GlyphCollector
                 // the flags Hidden and NoView, or a hidden layer
                 bool hidden = (annot.Dictionary.GetInt(PdfName.Get("F")) & (2 | 32)) != 0 || IsHiddenLayer(annot.Dictionary);
                 if (hidden) _hiddenLayer++;
-                Process(ap.GetBytes(), ap.GetDictionary(PdfName.Resources) ?? resources, state, 1);
+                ProcessForm(ap, resources, state, 1);
                 if (hidden) _hiddenLayer--;
             }
         }
@@ -664,6 +668,20 @@ internal sealed class GlyphCollector
             if (_options.VisibleTextOnly) _glyphs.RemoveAll(g => g.Hidden != TextHiding.None);
         }
         return _glyphs;
+    }
+
+    /// <summary>The content of a form, unless the form is being drawn already (it draws itself).</summary>
+    private void ProcessForm(PdfStream form, PdfDictionary? resources, State initial, int depth)
+    {
+        if (!_activeForms.Add(form)) return;
+        try
+        {
+            Process(form.GetBytes(), form.GetDictionary(PdfName.Resources) ?? resources, initial, depth);
+        }
+        finally
+        {
+            _activeForms.Remove(form);
+        }
     }
 
     private void Process(byte[] content, PdfDictionary? resources, State initial, int depth)
@@ -873,7 +891,7 @@ internal sealed class GlyphCollector
                     }
                     bool inLayer = _markLayers && IsHiddenLayer(xobject);
                     if (inLayer) _hiddenLayer++;
-                    Process(xobject.GetBytes(), xobject.GetDictionary(PdfName.Resources) ?? resources, inner, depth + 1);
+                    ProcessForm(xobject, resources, inner, depth + 1);
                     if (inLayer) _hiddenLayer--;
                     break;
                 }

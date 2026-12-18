@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using MiPdf.Content;
 using MiPdf.Graphics;
 using MiPdf.Images;
@@ -460,6 +461,42 @@ public class AuditGraphicsLimitTests
         long? held = PeakHeap(() => Run(page, operation));
 
         Assert.True(held is null or < 64 * MB, $"{held / MB} MB held");
+    }
+
+    /// <summary>
+    /// A page with the form /Fx, which shows "Self", fills a rectangle and draws itself twice, each time a little lower:
+    /// it has no resources of its own, so its /Fx is the page's, the form itself. The page draws it, or it is the
+    /// appearance of a stamp.
+    /// </summary>
+    private static PdfDocument PageWithAFormThatDrawsItself(bool appearance)
+    {
+        var pdf = new RawPdf();
+        int form = pdf.Add("/Type /XObject /Subtype /Form /BBox [0 0 595 842]",
+            "BT /F1 12 Tf 72 600 Td (Self) Tj ET\n72 580 100 4 re f\nq 1 0 0 1 0 -10 cm /Fx Do Q\nq 1 0 0 1 0 -20 cm /Fx Do Q\n");
+        if (!appearance) return pdf.PageDrawing(form);
+        int annot = pdf.Add($"/Type /Annot /Subtype /Stamp /Rect [0 0 595 842] /AP << /N {form} 0 R >>");
+        return pdf.Page(Visible, $"/XObject << /Fx {form} 0 R >>", annots: $"/Annots [{annot} 0 R]");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AFormThatDrawsItselfIsReadOnceAsTheRendererDrawsIt(bool appearance)
+    {
+        // up to the nesting limits, text extraction read it 65,535 times and path extraction 4,095 times, decoding its
+        // content each time: gigabytes for a page of 3 KB
+        using var doc = PageWithAFormThatDrawsItself(appearance);
+        var page = doc.GetPage(1);
+        var text = new TextExtractionOptions { IncludeAnnotations = true };
+
+        Assert.Equal("VisibleSelf", string.Concat(PdfTextExtractor.ExtractLetters(page, text).Select(letter => letter.Text)));
+        Assert.Single(Regex.Matches(page.ExtractText(text), "Self"));
+        Assert.Single(PdfGraphicsExtractor.ExtractPaths(page, new PathExtractionOptions { IncludeAnnotations = true }));
+        // as the renderer draws it: the rectangle, and no copy of it 10 pt lower
+        var rendered = PdfRenderer.Render(page, new PdfRenderOptions { Dpi = 72 });
+        int Gray(int x, int y) => rendered.Rgba[((rendered.Height - y) * rendered.Width + x) * 4];
+        Assert.Equal(0, Gray(100, 582));
+        Assert.Equal(255, Gray(100, 572));
     }
 
     // ------------------------------------------------------------------ operands (F-25)

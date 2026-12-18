@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Changes of behaviour to check when updating:
+
+- A form that draws itself, directly or through other forms, is read once by text and path extraction, as the
+  renderer draws it.
+
+### Fixed
+
+- **Forms that draw themselves:** text and path extraction read a form that draws itself again and again up to their
+  nesting limits, 65,535 times for a form that draws itself twice, decoding its content each time: a page of 3 KB
+  took gigabytes.
+
 ## 1.11.0
 
 All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.11.0. They are also built

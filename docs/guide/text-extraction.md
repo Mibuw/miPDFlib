@@ -361,6 +361,8 @@ var images = page.ExtractImages(new ImageExtractionOptions { MaxImages = 1_000 }
   stream is ignored with a warning `ContentDamaged`). Ordinary pages nest some ten deep and have operations of some
   hundred operands. Content that restores a state that was not kept goes on with the state it has; `VisibleTextOnly`,
   `ExtractLetters` and redaction give such a page up, as what can be seen is then not certain.
+- Text extraction reads forms sixteen levels deep, as the renderer draws them, and path extraction twelve. A form
+  that draws itself, directly or through other forms, is read once, as the renderer draws it once.
 - A page given up leaves the document as it was; the other pages can be read.
 
 ## What is supported
