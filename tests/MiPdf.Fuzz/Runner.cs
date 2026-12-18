@@ -17,6 +17,7 @@ internal static class Runner
     private sealed class Process
     {
         public System.Diagnostics.Process? Handle;
+        public Thread[] Readers = Array.Empty<Thread>();
         public int Offset;
         public long Next;
         public DateTime Last = DateTime.UtcNow;
@@ -63,9 +64,10 @@ internal static class Runner
             w.Handle = p;
             w.Last = DateTime.UtcNow;
             w.Done = false;
-            p.OutputDataReceived += (_, e) =>
+            w.Readers = new[] { Reader(p.StandardOutput, Output), Reader(p.StandardError, Error) };
+
+            void Output(string line)
             {
-                if (e.Data is not { } line) return;
                 w.Last = DateTime.UtcNow;
                 if (line.StartsWith("@ ", StringComparison.Ordinal))
                 {
@@ -86,13 +88,19 @@ internal static class Runner
                     lock (gate) { total += long.Parse(parts[2]); opened += long.Parse(parts[3]); }
                 }
                 else if (line == "# done") w.Done = true;
-            };
-            p.ErrorDataReceived += (_, e) =>
+            }
+
+            void Error(string line)
             {
-                if (e.Data is { Length: > 0 } l && l.IndexOf("overflow", StringComparison.OrdinalIgnoreCase) >= 0) w.LastLine += " [stack overflow]";
-            };
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
+                if (line.IndexOf("overflow", StringComparison.OrdinalIgnoreCase) >= 0) w.LastLine += " [stack overflow]";
+            }
+        }
+
+        // the worker has ended: its last lines are read before the runner looks at them
+        void Ended(Process w)
+        {
+            w.Handle!.WaitForExit();
+            foreach (var reader in w.Readers) reader.Join(TimeSpan.FromSeconds(30));
         }
 
         void Restart(Process w, string kind)
@@ -118,13 +126,14 @@ internal static class Runner
                 var p = w.Handle!;
                 if (p.HasExited)
                 {
-                    p.WaitForExit();
+                    Ended(w);
                     if (w.Done) { w.Handle = null; continue; }
                     Restart(w, "CRASH");
                 }
                 else if ((DateTime.UtcNow - w.Last).TotalSeconds > HangSeconds)
                 {
-                    try { p.Kill(); p.WaitForExit(); } catch (InvalidOperationException) { } // a worker starts no processes
+                    try { p.Kill(); } catch (InvalidOperationException) { } // ended meanwhile
+                    Ended(w);
                     Restart(w, "HANG");
                 }
             }
@@ -150,6 +159,28 @@ internal static class Runner
             if (found.Count > 0) Console.WriteLine($"Mutants with findings: {findings}");
         }
         return failing > 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// Reads the lines of a stream of a worker on a thread of its own until the worker ends. Not with
+    /// BeginOutputReadLine: Mono reads those streams on thread-pool threads that wait for data, and with more streams
+    /// than threads the output of some workers was never read; they stopped when the pipe was full and were reported
+    /// as hangs.
+    /// </summary>
+    private static Thread Reader(StreamReader stream, Action<string> line)
+    {
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                for (string? l; (l = stream.ReadLine()) != null;) line(l);
+            }
+            catch (IOException)
+            {
+            }
+        }) { IsBackground = true };
+        thread.Start();
+        return thread;
     }
 
     /// <summary>
