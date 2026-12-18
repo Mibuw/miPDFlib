@@ -224,6 +224,78 @@ public class RedactionTests
         return PdfDocument.Open(doc.ToArray());
     }
 
+    [Theory]
+    [InlineData(12)]
+    [InlineData(16)]
+    [InlineData(20)]
+    public void TextInFormsNestedDeeplyIsRedacted(int levels)
+    {
+        // forms were read nine levels deep, and those nested deeper stayed as they were, although the renderer and the
+        // text extraction read sixteen levels: their text was kept, without a warning
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var form = new PdfFormXObject(doc, new PdfRectangle(0, 0, 595, 842));
+        using (var c = form.GetCanvas()) c.DrawText("SECRET-TEXT", PdfStandardFont.Helvetica, 20, 72, 600);
+        for (int level = 1; level < levels; level++)
+        {
+            var outer = new PdfFormXObject(doc, new PdfRectangle(0, 0, 595, 842));
+            using (var c = outer.GetCanvas()) c.DrawXObject(form, 0, 0);
+            form = outer;
+        }
+        using (var c = page.GetCanvas())
+        {
+            c.DrawXObject(form, 0, 0);
+            c.DrawText("Kept", PdfStandardFont.Helvetica, 20, 72, 300);
+        }
+        var opened = PdfDocument.Open(doc.ToArray());
+
+        var result = opened.GetPage(1).Redact(new[] { new PdfRectangle(60, 590, 300, 630) });
+
+        if (levels <= 16)
+        {
+            Assert.Equal(11, result.GlyphsRemoved);
+            Assert.Empty(result.Warnings);
+        }
+        else
+        {
+            // the form beyond the sixteenth level is not read (nor drawn by the renderer): it goes with all it draws
+            Assert.Equal(0, result.GlyphsRemoved);
+            Assert.Equal("Form /Fm1 is nested more than 16 levels deep and was removed with all it draws.", Assert.Single(result.Warnings));
+        }
+        var saved = opened.ToArray();
+        Assert.DoesNotContain("SECRET-TEXT", AllDecodedStreams(saved));
+        Assert.Equal("Kept", PdfDocument.Open(saved).GetPage(1).ExtractText().Trim());
+    }
+
+    [Fact]
+    public void AFormThatDrawsItselfIsCopiedWithoutTheInnerUse()
+    {
+        // the form has no resources of its own, so its /Fx is the page's: the form itself. The renderer draws it once;
+        // a reader that does not stop draws it again, 100 pt lower, where the area is, and again – the original, which
+        // redaction left as it was at the end of nine copies
+        static byte[] Stream(string entries, string content) =>
+            [.. Encoding.Latin1.GetBytes($"<< {entries} /Length {content.Length} >>\nstream\n{content}\nendstream")];
+        var objects = new Dictionary<int, byte[]>
+        {
+            [1] = Encoding.Latin1.GetBytes("<< /Type /Catalog /Pages 2 0 R >>"),
+            [2] = Encoding.Latin1.GetBytes("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = Encoding.Latin1.GetBytes("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 << /Type /Font " +
+                "/Subtype /Type1 /BaseFont /Helvetica >> >> /XObject << /Fx 4 0 R >> >> /Contents 5 0 R >>"),
+            [4] = Stream("/Type /XObject /Subtype /Form /BBox [0 0 595 842]", "BT /F1 20 Tf 72 600 Td (Self) Tj ET q 1 0 0 1 0 -100 cm /Fx Do Q"),
+            [5] = Stream("", "/Fx Do"),
+        };
+        var opened = PdfDocument.Open(Security.HardeningTests.BuildPdf(objects));
+
+        var result = opened.GetPage(1).Redact(new[] { new PdfRectangle(60, 490, 300, 530) });
+
+        Assert.Equal(0, result.GlyphsRemoved); // nothing that the renderer draws is in the area
+        var page = PdfDocument.Open(opened.ToArray()).GetPage(1);
+        Assert.Equal("Self", page.ExtractText().Trim());
+        var name = Regex.Match(Encoding.Latin1.GetString(page.GetContentBytes()), @"/(\S+) Do").Groups[1].Value;
+        var copy = page.Resources!.GetDictionary(PdfName.XObject)!.GetStream(PdfName.Get(name))!;
+        Assert.DoesNotContain("Do", Encoding.Latin1.GetString(copy.GetBytes()));
+    }
+
     [Fact]
     public void AnOverlayTextInAStandardFontIsRefusedWhereFontsMustBeEmbedded()
     {

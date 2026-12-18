@@ -4,14 +4,23 @@
 
 Changes of behaviour to check when updating:
 
+- Redaction reads forms sixteen levels deep instead of nine. A form nested deeper is removed with all it draws where
+  it touches an area, with a warning in `RedactionResult.Warnings`; `RemoveHiddenInformation` removes such forms
+  from documents with layers.
 - A form that draws itself, directly or through other forms, is read once by text and path extraction, as the
-  renderer draws it.
+  renderer draws it. Redaction and `RemoveHiddenInformation` remove the inner use from the copy they make.
 
 ### Fixed
 
+- **Redaction:** text, images and graphics in forms nested more than nine levels deep stayed in the document, without
+  a warning, although the renderer and the text extraction read sixteen levels. Redaction now reads forms as deep as
+  the renderer and the text extraction and removes a form nested deeper where it touches an area.
+- **Hidden information:** `RemoveHiddenInformation` did not read forms, so the content of hidden layers inside a
+  form stayed in the document. It now removes it there as well.
 - **Forms that draw themselves:** text and path extraction read a form that draws itself again and again up to their
   nesting limits, 65,535 times for a form that draws itself twice, decoding its content each time: a page of 3 KB
-  took gigabytes.
+  took gigabytes. Redaction left the original at the end of nine redacted copies, where a reader that does not stop
+  at the second use could still draw it.
 
 ## 1.11.0
 

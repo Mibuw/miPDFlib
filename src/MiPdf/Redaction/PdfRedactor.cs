@@ -115,8 +115,11 @@ public sealed class RedactionResult
     /// </summary>
     public int AttachmentsRemoved { get; internal set; }
 
-    /// <summary>Forms removed completely (those in hidden layers).</summary>
+    /// <summary>Forms removed completely (those in hidden layers, and those nested too deeply to be read).</summary>
     internal int FormsRemoved { get; set; }
+
+    /// <summary>Uses of a form inside itself that were removed (the renderer does not draw them).</summary>
+    internal int FormCyclesCut { get; set; }
 
     /// <summary>Messages about content that could not be redacted as intended, e.g. images that had to be removed completely.</summary>
     public IReadOnlyList<string> Warnings => _warnings;
@@ -136,6 +139,7 @@ public sealed class RedactionResult
         DocumentTextsRedacted += other.DocumentTextsRedacted;
         AttachmentsRemoved += other.AttachmentsRemoved;
         FormsRemoved += other.FormsRemoved;
+        FormCyclesCut += other.FormCyclesCut;
         _warnings.AddRange(other.Warnings);
     }
 
@@ -584,7 +588,18 @@ internal sealed class ContentRedactor
     /// <summary>Object numbers of images that were removed or replaced by a redacted copy.</summary>
     public HashSet<int> RemovedObjects { get; } = new();
 
-    private int Removed => _result.GlyphsRemoved + _result.ImagesRemoved + _result.ImagesModified + _result.PathsRemoved + _result.FormsRemoved;
+    private int Removed => _result.GlyphsRemoved + _result.ImagesRemoved + _result.ImagesModified + _result.PathsRemoved + _result.FormsRemoved
+        + _result.FormCyclesCut;
+
+    // forms are read as deep as the renderer draws them and the text extractor reads them: 16 levels below the page
+    private const int MaxFormDepth = 16;
+
+    // the forms being rewritten, to find a form drawn inside itself (directly or through other forms)
+    private readonly HashSet<PdfStream> _activeForms = new(ReferenceEqualityComparer.Instance);
+
+    // without areas (hidden layers only), what goes from a form does not depend on where it is drawn: the name to draw
+    // for each form and resource dictionary, so that a form drawn a thousand times gets one copy and not a thousand
+    private readonly Dictionary<(PdfDictionary Resources, PdfStream Form), PdfName> _formsWithoutAreas = new();
 
     /// <summary>True if a <c>BDC</c> begins content of a hidden layer (<c>/OC</c> with a group or membership that is hidden).</summary>
     private bool BeginsHiddenLayer(IReadOnlyList<PdfObject> operands, PdfDictionary? resources) =>
@@ -992,15 +1007,42 @@ internal sealed class ContentRedactor
             return copy;
         }
 
-        if (xobject.GetName(PdfName.Subtype) != PdfName.Form || depth > 8) return name;
+        if (xobject.GetName(PdfName.Subtype) != PdfName.Form) return name;
         var formMatrix = xobject.GetArray(PdfName.Get("Matrix")) is { Count: 6 } m
             ? new Matrix(m.GetDouble(0), m.GetDouble(1), m.GetDouble(2), m.GetDouble(3), m.GetDouble(4), m.GetDouble(5))
             : Matrix.Identity;
         var total = formMatrix.Multiply(ctm);
         var bbox = xobject.GetRectangle(PdfName.BBox);
-        if (bbox is { } b && Covered(Bounds(new[] { total.Transform(b.Left, b.Bottom), total.Transform(b.Right, b.Bottom), total.Transform(b.Left, b.Top), total.Transform(b.Right, b.Top) })) == Coverage.None)
+        // its box clips what it draws: outside the areas there is nothing to redact in it, but hidden layers can be anywhere
+        if (!RemoveHiddenContent && bbox is { } b && Covered(Bounds(new[] { total.Transform(b.Left, b.Bottom), total.Transform(b.Right, b.Bottom), total.Transform(b.Left, b.Top), total.Transform(b.Right, b.Top) })) == Coverage.None)
             return name;
+        if (_activeForms.Contains(xobject))
+        {
+            // drawn inside itself: the renderer and the text extraction draw it once, but a reader that does not stop
+            // there draws it again and again, the original with all that the copy leaves out. The inner use goes; it
+            // counts as a change, so that the copies on the way here are kept and none of them leads to the original.
+            _result.FormCyclesCut++;
+            return null;
+        }
+        if (depth >= MaxFormDepth)
+        {
+            // what it draws is not read here (nor drawn by the renderer), but a reader that nests deeper draws it
+            NoteReplaced(name, xobject, resources);
+            _result.FormsRemoved++;
+            _result.AddWarning($"Form /{name.Value} is nested more than {MaxFormDepth} levels deep and was removed with all it draws.");
+            return null;
+        }
+        if (_areas.IsEmpty && _formsWithoutAreas.TryGetValue((resources, xobject), out var drawn)) return drawn;
+        int cyclesBefore = _result.FormCyclesCut;
+        var replacement = RedactForm(name, xobject, resources, total, depth);
+        // a copy without a use of a form inside itself fits only the way here
+        if (_areas.IsEmpty && _result.FormCyclesCut == cyclesBefore) _formsWithoutAreas[(resources, xobject)] = replacement;
+        return replacement;
+    }
 
+    /// <summary>Returns the name to draw for a form: the original, or a copy of it without what is removed.</summary>
+    private PdfName RedactForm(PdfName name, PdfStream xobject, PdfDictionary resources, Matrix total, int depth)
+    {
         var formCopy = new PdfStream(Array.Empty<byte>());
         foreach (var (key, value) in xobject)
             if (!NotCopied.Contains(key)) formCopy[key] = value.Clone();
@@ -1011,6 +1053,7 @@ internal sealed class ContentRedactor
         var outerKey = StructKey;
         bool outerHidden = _hidden;
         StructKey = xobject.Get(PdfName.Get("StructParents")) is PdfNumber formKey ? formKey.IntValue : null;
+        _activeForms.Add(xobject);
         byte[] content;
         try
         {
@@ -1020,6 +1063,7 @@ internal sealed class ContentRedactor
         {
             StructKey = outerKey;
             _hidden = outerHidden;
+            _activeForms.Remove(xobject);
         }
         if (Removed == before) return name;
         Count(GlyphsPerCopy);

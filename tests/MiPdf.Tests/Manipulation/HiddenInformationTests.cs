@@ -158,6 +158,95 @@ public class HiddenInformationTests
     }
 
     [Fact]
+    public void HiddenLayersInsideFormsAreRemoved()
+    {
+        // forms that touched no area to redact were not read, so the hidden layers inside them stayed
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var draft = doc.AddLayer("Entwurf", visible: false);
+        var inner = new PdfFormXObject(doc, new PdfRectangle(0, 0, 300, 100));
+        using (var c = inner.GetCanvas())
+        {
+            c.BeginLayer(draft);
+            c.DrawText("TEXT-HIDDEN", PdfStandardFont.Helvetica, 12, 10, 60);
+            c.EndLayer();
+            c.DrawText("Sichtbar", PdfStandardFont.Helvetica, 12, 10, 20);
+        }
+        var outer = new PdfFormXObject(doc, new PdfRectangle(0, 0, 300, 100));
+        using (var c = outer.GetCanvas()) c.DrawXObject(inner, 0, 0);
+        using (var c = page.GetCanvas()) c.DrawXObject(outer, 72, 600);
+        var original = PdfDocument.Open(doc.ToArray());
+        var before = PdfRenderer.Render(original.GetPage(1)).Rgba;
+
+        Assert.Contains("hidden layers", original.RemoveHiddenInformation());
+
+        var saved = original.ToArray();
+        Assert.False(Contains(saved, "TEXT-HIDDEN"));
+        var result = PdfDocument.Open(saved);
+        Assert.True(PdfRenderer.Render(result.GetPage(1)).Rgba.AsSpan().SequenceEqual(before));
+        Assert.Equal("Sichtbar", result.GetPage(1).ExtractText().Trim());
+    }
+
+    [Fact]
+    public void AFormDrawnManyTimesGetsOneCopyWithoutItsHiddenLayers()
+    {
+        // what goes from a form does not depend on where it is drawn, unlike redaction of areas
+        var doc = PdfDocument.Create();
+        var page = doc.AddPage();
+        var draft = doc.AddLayer("Entwurf", visible: false);
+        var form = new PdfFormXObject(doc, new PdfRectangle(0, 0, 20, 20));
+        using (var c = form.GetCanvas())
+        {
+            c.BeginLayer(draft);
+            c.DrawText("FORM-HIDDEN", PdfStandardFont.Helvetica, 10, 0, 10);
+            c.EndLayer();
+            c.Rectangle(0, 0, 5, 5).Fill();
+        }
+        using (var c = page.GetCanvas())
+            for (int i = 0; i < 1_000; i++) c.DrawXObject(form, 20 + i % 25 * 22, 20 + i / 25 * 20);
+        var original = PdfDocument.Open(doc.ToArray());
+        var before = PdfRenderer.Render(original.GetPage(1)).Rgba;
+
+        Assert.Contains("hidden layers", original.RemoveHiddenInformation());
+
+        var saved = original.ToArray();
+        Assert.False(Contains(saved, "FORM-HIDDEN"));
+        var result = PdfDocument.Open(saved);
+        Assert.Single(result.GetObjectNumbers().Select(result.GetObject).OfType<PdfStream>(), s => s.GetName(PdfName.Subtype) == PdfName.Form);
+        Assert.True(PdfRenderer.Render(result.GetPage(1)).Rgba.AsSpan().SequenceEqual(before));
+    }
+
+    [Fact]
+    public void HiddenLayersInFormsThatDrawEachOtherAreRemoved()
+    {
+        // /A draws /B, which draws /A again: the copy of /A without the hidden layer must not lead to the original through
+        // /B, as a reader that does not stop at the second use draws /A inside /B
+        static byte[] B(string s) => Encoding.Latin1.GetBytes(s);
+        static byte[] Stream(string entries, string content) => B($"<< {entries} /Length {content.Length} >>\nstream\n{content}\nendstream");
+        const string Font = "/Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >>";
+        var objects = new Dictionary<int, byte[]>
+        {
+            [1] = B("<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /OFF [6 0 R] >> >> >>"),
+            [2] = B("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            [3] = B($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << {Font} /XObject << /A 4 0 R >> >> /Contents 7 0 R >>"),
+            [4] = Stream($"/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << {Font} /Properties << /L1 6 0 R >> /XObject << /B 5 0 R >> >>",
+                "/OC /L1 BDC BT /F1 12 Tf 72 700 Td (TEXT-HIDDEN) Tj ET EMC BT /F1 12 Tf 72 600 Td (Sichtbar) Tj ET /B Do"),
+            [5] = Stream("/Type /XObject /Subtype /Form /BBox [0 0 595 842] /Resources << /XObject << /A 4 0 R >> >>", "q 1 0 0 1 0 -300 cm /A Do Q"),
+            [6] = B("<< /Type /OCG /Name (Entwurf) >>"),
+            [7] = Stream("", "/A Do"),
+        };
+        var original = PdfDocument.Open(Security.HardeningTests.BuildPdf(objects));
+        var before = PdfRenderer.Render(original.GetPage(1)).Rgba;
+
+        Assert.Contains("hidden layers", original.RemoveHiddenInformation());
+
+        var saved = original.ToArray();
+        Assert.False(Contains(saved, "TEXT-HIDDEN"));
+        var result = PdfDocument.Open(saved);
+        Assert.True(PdfRenderer.Render(result.GetPage(1)).Rgba.AsSpan().SequenceEqual(before));
+    }
+
+    [Fact]
     public void ContentOutsideTheCropBoxIsRemoved()
     {
         var doc = PdfDocument.Create();

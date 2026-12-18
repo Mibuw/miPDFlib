@@ -16,6 +16,9 @@ internal sealed class AreaTree
     private readonly int[] _levelCount;
     private readonly Stack<(int Level, int Index)> _stack = new();
 
+    /// <summary>True if there are no areas.</summary>
+    public bool IsEmpty => _levelCount[0] == 0;
+
     public AreaTree(IReadOnlyList<PdfRectangle> areas)
     {
         int n = areas.Count;
