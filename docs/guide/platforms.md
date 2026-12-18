@@ -1,7 +1,7 @@
 # Platforms
 
 miPDFlib is managed code only. Each package – miPDFlib, miPDFlib.Rendering and miPDFlib.PostScript – is built for
-.NET 10, .NET 8 and .NET Standard 2.0, and NuGet picks the build that fits the project:
+.NET 10, .NET 8 and – from 1.11.0 – .NET Standard 2.0, and NuGet picks the build that fits the project:
 
 | Project | Build | Tested in CI |
 |---|---|---|

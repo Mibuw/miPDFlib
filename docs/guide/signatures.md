@@ -60,8 +60,9 @@ Certificates issued with RSASSA-PSS are supported for chain building, LTV and va
 ## HSM, smart cards, cloud signing – `IExternalSigner`
 
 When the private key cannot be exported, implement `IExternalSigner`; only the hash is passed to it. The base class
-`ExternalSigner` implements the optional members, on every platform – on .NET Framework interfaces have no default
-implementations, so a class that implements `IExternalSigner` directly must implement all its members there:
+`ExternalSigner` (from 1.11.0) implements the optional members, on every platform – on .NET Framework interfaces
+have no default implementations, so a class that implements `IExternalSigner` directly must implement all its
+members there:
 
 ```csharp
 public sealed class MyHsmSigner : ExternalSigner
@@ -327,7 +328,7 @@ files of any size.
 | `Level` | PAdES level (B-B, B-T, B-LT, B-LTA) derived from time-stamps, DSS and later document time-stamps |
 | `Revocation`, `RevocationDetails` | revocation status at the time of signing from the OCSP responses and CRLs stored in the document (see below) |
 | `Cms`, `Certificates`, `GetSignedAttribute(oid)` | raw container, embedded certificates, attribute values (e.g. biometric data) |
-| `Errors`, `Warnings` | what failed or is not secure; what was accepted but other validators may judge differently (see [accepting a signature](#accepting-a-signature)) – warnings change neither `IsIntegrityValid` nor `Verdict` |
+| `Errors`, `Warnings` | what failed or is not secure; what was accepted but other validators may judge differently (`Warnings` from 1.11.0; see [accepting a signature](#accepting-a-signature)) – warnings change neither `IsIntegrityValid` nor `Verdict` |
 
 ### Accepting a signature
 

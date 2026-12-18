@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.11.0
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.11.0. They are also built
+for .NET Standard 2.0 and run on .NET Framework 4.7.2 and later and on Mono with the features of the .NET 8 build. CI
+runs the unit tests on .NET Framework 4.8 and on Mono 6.12 as well, and the signatures of this build were checked with
+the EU DSS validator. The .NET 8 and .NET 10 builds have no new dependencies. The public API is extended
+(`ExternalSigner`, `SignatureValidationResult.Warnings`), nothing is removed; existing code compiles as before.
+Changes of behaviour to check when updating:
+
+- With the .NET 8 build, text shaping, line breaking and the analysis of text use the general categories of Unicode
+  16.0 instead of those of Unicode 15.0.
+- With the .NET 8 build, an AES-encrypted string or stream of 16 to 31 bytes is read as empty instead of throwing
+  `IndexOutOfRangeException`.
+- An unpaired surrogate in text is shaped as U+FFFD instead of throwing `ArgumentException`, and `PdfName.Get` turns
+  it into U+FFFD: two names that differ only there are the same name now.
+- Glyph names `uniD800` to `uniDFFF` give no character in text extraction.
+- `SignatureValidationResult.ToString()` includes the warnings.
+- With the .NET 8 build, a document encrypted for an EC key (ECDH) opens with a certificate from a PKCS #12 file
+  where the platform's CMS decrypts the entry, and throws `PdfPasswordException` instead of `ArgumentException` where
+  it does not.
+- A signature with a signed attribute of the wrong type is still a format failure, but its result has the signer
+  certificate and the other details.
 
 ### Added
 
@@ -67,6 +88,10 @@
 - **Signatures:** a signed attribute of the wrong type, such as a message digest that is no OCTET STRING, is still a
   format failure, but the result now has the signer certificate and the other details; before, the validation of
   the signature stopped there.
+- **Redaction:** an image that an area covers partly was decoded, cleared and compressed again for every time the
+  page drew it, and every drawing got a copy of its own: a content stream of 100 KB that drew its images three
+  thousand times took seconds and hundreds of MB. Drawings at the same place now share one copy, and an image is
+  decoded once per page.
 
 ## 1.10.0
 

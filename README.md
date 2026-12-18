@@ -39,8 +39,22 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.10.0** (stable) – all planned feature areas are implemented and tested (2215 unit tests, real-world
+> Status: **1.11.0** (stable) – all planned feature areas are implemented and tested (2216 unit tests, real-world
 > corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+
+### New in 1.11
+
+- **.NET Framework and Mono** – all three packages are also built for .NET Standard 2.0 and run on .NET Framework
+  4.7.2 and later and on Mono with the features of the .NET 8 build. CI runs the unit tests on .NET Framework 4.8 and
+  on Mono 6.12, and the PDF/A, PDF/UA, signature and e-invoice checks and the nightly fuzzer on Mono too; see
+  [Platforms](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/platforms.md). The .NET 8 and .NET 10 builds
+  have no new dependencies.
+- **`ExternalSigner`** – a base class for HSM, smart card and cloud signers that implements the optional members of
+  `IExternalSigner`; on .NET Framework interfaces have no default implementations.
+- **Validation warnings** – `SignatureValidationResult.Warnings` lists what the validation accepted but other
+  validators may judge differently, such as a time-stamp token encoded as PKCS #7.
+- **Unicode 16.0 on every platform**, and the fixes that the tests of the new build found: AES strings of 16 to 31
+  bytes and certificate encryption with EC keys with .NET 8, unpaired surrogates in text and names.
 
 ### New in 1.10
 
@@ -201,7 +215,7 @@ Notes:
 
 ## How it is tested
 
-Every push runs 2215 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
+Every push runs 2216 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
 Linux with Mono 6.12, and the results are checked with tools that do not depend on miPDFlib:
 
 - a **regression corpus** of 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and

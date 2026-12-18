@@ -9,6 +9,9 @@ abstract MiPdf.Fonts.PdfFont.GetCharWidth(int codePoint) -> double
 abstract MiPdf.Fonts.PdfFont.Name.get -> string!
 abstract MiPdf.Objects.PdfObject.Clone() -> MiPdf.Objects.PdfObject!
 abstract MiPdf.Objects.PdfObject.ObjectType.get -> MiPdf.Objects.PdfObjectType
+abstract MiPdf.Signatures.ExternalSigner.Certificate.get -> System.Security.Cryptography.X509Certificates.X509Certificate2!
+abstract MiPdf.Signatures.ExternalSigner.CertificateChain.get -> System.Collections.Generic.IReadOnlyList<System.Security.Cryptography.X509Certificates.X509Certificate2!>!
+abstract MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm) -> byte[]!
 const MiPdf.Invoicing.FacturX.NamespaceUri = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#" -> string!
 const MiPdf.PdfDiagnosticCode.ActiveContentRemoved = "ActiveContentRemoved" -> string!
 const MiPdf.PdfDiagnosticCode.ContentDamaged = "ContentDamaged" -> string!
@@ -1534,6 +1537,8 @@ MiPdf.Signatures.DocumentChangeKind.Pages = 9 -> MiPdf.Signatures.DocumentChange
 MiPdf.Signatures.DocumentChangeKind.Signature = 2 -> MiPdf.Signatures.DocumentChangeKind
 MiPdf.Signatures.DocumentChangeKind.Structure = 6 -> MiPdf.Signatures.DocumentChangeKind
 MiPdf.Signatures.DocumentChangeKind.ValidationData = 0 -> MiPdf.Signatures.DocumentChangeKind
+MiPdf.Signatures.ExternalSigner
+MiPdf.Signatures.ExternalSigner.ExternalSigner() -> void
 MiPdf.Signatures.FailoverTimestampClient
 MiPdf.Signatures.FailoverTimestampClient.FailoverTimestampClient(params MiPdf.Signatures.ITimestampClient![]! clients) -> void
 MiPdf.Signatures.FailoverTimestampClient.FailoverTimestampClient(System.Collections.Generic.IEnumerable<MiPdf.Signatures.ITimestampClient!>! clients) -> void
@@ -1812,6 +1817,8 @@ MiPdf.Signatures.SignatureValidationResult.TimestampTime.init -> void
 MiPdf.Signatures.SignatureValidationResult.ValidationTime.get -> System.DateTimeOffset?
 MiPdf.Signatures.SignatureValidationResult.Verdict.get -> MiPdf.Signatures.SignatureVerdict
 MiPdf.Signatures.SignatureValidationResult.VerdictReason.get -> MiPdf.Signatures.SignatureVerdictReason
+MiPdf.Signatures.SignatureValidationResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<string!>!
+MiPdf.Signatures.SignatureValidationResult.Warnings.init -> void
 MiPdf.Signatures.SignatureVerdict
 MiPdf.Signatures.SignatureVerdict.Failed = 2 -> MiPdf.Signatures.SignatureVerdict
 MiPdf.Signatures.SignatureVerdict.Indeterminate = 0 -> MiPdf.Signatures.SignatureVerdict
@@ -2545,6 +2552,8 @@ virtual MiPdf.Forms.PdfFormField.RegenerateAppearance() -> void
 virtual MiPdf.Forms.PdfFormField.Value.get -> string?
 virtual MiPdf.Forms.PdfFormField.Value.set -> void
 virtual MiPdf.Objects.PdfObject.Resolve() -> MiPdf.Objects.PdfObject!
+virtual MiPdf.Signatures.ExternalSigner.SignData(byte[]! data) -> byte[]!
+virtual MiPdf.Signatures.ExternalSigner.SignHash(byte[]! hash, System.Security.Cryptography.HashAlgorithmName hashAlgorithm, System.Security.Cryptography.RSASignaturePadding! padding) -> byte[]!
 ~override MiPdf.Content.PdfPathSegment.Equals(object obj) -> bool
 ~override MiPdf.Content.PdfPathSegment.ToString() -> string
 ~override MiPdf.Graphics.Matrix.Equals(object obj) -> bool
