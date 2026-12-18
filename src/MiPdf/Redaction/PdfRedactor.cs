@@ -973,15 +973,23 @@ internal sealed class ContentRedactor
                 _result.ImagesRemoved++;
                 return null;
             }
-            var blanked = BlankImage(xobject, ctm);
-            if (blanked == null)
+            // drawn again with the same matrix, the image gets the same copy (a page that draws an image a thousand times
+            // at one place would otherwise get a thousand copies, each decoded and compressed)
+            var key = (resources, xobject, ctm);
+            if (!_blanked.TryGetValue(key, out var copy))
+            {
+                var blanked = BlankImage(xobject, ctm);
+                if (blanked == null)
+                    _result.AddWarning($"Image /{name.Value} could not be decoded for partial redaction and was removed completely.");
+                _blanked[key] = copy = blanked == null ? null : AddXObject(resources, _document.AddObject(blanked));
+            }
+            if (copy == null)
             {
                 _result.ImagesRemoved++;
-                _result.AddWarning($"Image /{name.Value} could not be decoded for partial redaction and was removed completely.");
                 return null;
             }
             _result.ImagesModified++;
-            return AddXObject(resources, _document.AddObject(blanked));
+            return copy;
         }
 
         if (xobject.GetName(PdfName.Subtype) != PdfName.Form || depth > 8) return name;
@@ -993,11 +1001,11 @@ internal sealed class ContentRedactor
         if (bbox is { } b && Covered(Bounds(new[] { total.Transform(b.Left, b.Bottom), total.Transform(b.Right, b.Bottom), total.Transform(b.Left, b.Top), total.Transform(b.Right, b.Top) })) == Coverage.None)
             return name;
 
-        var copy = new PdfStream(Array.Empty<byte>());
+        var formCopy = new PdfStream(Array.Empty<byte>());
         foreach (var (key, value) in xobject)
-            if (!NotCopied.Contains(key)) copy[key] = value.Clone();
+            if (!NotCopied.Contains(key)) formCopy[key] = value.Clone();
         var innerResources = (xobject.GetDictionary(PdfName.Resources) ?? resources).Clone() as PdfDictionary ?? new PdfDictionary();
-        copy[PdfName.Resources] = innerResources;
+        formCopy[PdfName.Resources] = innerResources;
         var before = Removed;
         // the MCIDs inside a form refer to its own /StructParents (without it, the form is part of the content around it)
         var outerKey = StructKey;
@@ -1017,8 +1025,8 @@ internal sealed class ContentRedactor
         Count(GlyphsPerCopy);
         // the original stays in the file as long as the structure refers to it
         NoteReplaced(name, xobject, resources);
-        copy.SetBytes(content, compress: true);
-        return AddXObject(resources, _document.AddObject(copy));
+        formCopy.SetBytes(content, compress: true);
+        return AddXObject(resources, _document.AddObject(formCopy));
     }
 
     /// <summary>
@@ -1059,41 +1067,66 @@ internal sealed class ContentRedactor
         }
     }
 
-    /// <summary>Copy of an image with the pixels inside the areas set to black (or transparent for stencil masks); null if not decodable.</summary>
-    private PdfStream? BlankImage(PdfStream image, Matrix ctm)
+    // the redacted copies of the images drawn on this page, by resources, image and matrix (null: removed)
+    private readonly Dictionary<(PdfDictionary Resources, PdfStream Image, Matrix Ctm), PdfName?> _blanked = new();
+
+    // the decoded samples of the images cleared on this page, so that an image drawn at many places is decoded once;
+    // at most DecodedBytes in all, images beyond it are decoded each time
+    private const long DecodedBytes = 64L << 20;
+    private readonly Dictionary<PdfStream, Samples?> _decoded = new(ReferenceEqualityComparer.Instance);
+    private long _decodedBytes;
+
+    private sealed record Samples(byte[] Data, int Bpc, int Components, PdfObject? JpxColorSpace);
+
+    /// <summary>The decoded samples of an image, shared by its copies (not to be changed); null if not decodable.</summary>
+    private Samples? Decode(PdfStream image, int width, int height, bool mask)
     {
-        byte[] data;
-        int width = image.GetInt(PdfName.Get("Width")), height = image.GetInt(PdfName.Get("Height"));
-        bool mask = image.GetBool(PdfName.Get("ImageMask"));
-        int bpc, components;
-        PdfObject? jpxColorSpace = null;
+        if (_decoded.TryGetValue(image, out var cached)) return cached;
+        Samples? samples = null;
         if (Images.ImageDecoder.IsJpx(image))
         {
             // JPEG 2000: the color samples are stored losslessly; an opacity channel in the data is not supported
-            if (mask || image.GetInt(PdfName.Get("SMaskInData")) != 0 || width <= 0 || height <= 0) return null;
-            PdfLimits.Current.CheckImage(width, height);
-            if (Images.ImageDecoder.DecodeJpxSamples(image, width, height) is not { } jpx) return null;
-            (data, components, jpxColorSpace, _) = jpx;
-            bpc = 8;
+            if (!mask && image.GetInt(PdfName.Get("SMaskInData")) == 0 && width > 0 && height > 0)
+            {
+                PdfLimits.Current.CheckImage(width, height);
+                if (Images.ImageDecoder.DecodeJpxSamples(image, width, height) is { } jpx)
+                    samples = new Samples(jpx.Samples, 8, jpx.Components, jpx.ColorSpace);
+            }
         }
         else
         {
             try
             {
-                data = Filters.StreamFilters.DecodeImage(image.RawBytes, image, out var remaining);
-                if (remaining != null) return null; // not decodable
+                var data = Filters.StreamFilters.DecodeImage(image.RawBytes, image, out var remaining);
+                if (remaining == null) // else not decodable
+                    samples = new Samples(data, mask ? 1 : image.GetInt(PdfName.BitsPerComponent, 8),
+                        mask ? 1 : ColorComponents(image.Get(PdfName.ColorSpace)), null);
             }
             catch (PdfException)
             {
-                return null;
             }
-            bpc = mask ? 1 : image.GetInt(PdfName.BitsPerComponent, 8);
-            components = mask ? 1 : ColorComponents(image.Get(PdfName.ColorSpace));
         }
+        long size = samples?.Data.Length ?? 0;
+        if (_decodedBytes + size <= DecodedBytes)
+        {
+            _decoded[image] = samples;
+            _decodedBytes += size;
+        }
+        return samples;
+    }
+
+    /// <summary>Copy of an image with the pixels inside the areas set to black (or transparent for stencil masks); null if not decodable.</summary>
+    private PdfStream? BlankImage(PdfStream image, Matrix ctm)
+    {
+        int width = image.GetInt(PdfName.Get("Width")), height = image.GetInt(PdfName.Get("Height"));
+        bool mask = image.GetBool(PdfName.Get("ImageMask"));
+        if (Decode(image, width, height, mask) is not { } samples) return null;
+        var (shared, bpc, components, jpxColorSpace) = samples;
         if (width <= 0 || height <= 0 || components <= 0 || bpc is not (1 or 8 or 16)) return null;
         long rowBytes = ((long)width * components * bpc + 7) / 8;
-        if (rowBytes * height > data.Length) return null;
+        if (rowBytes * height > shared.Length) return null;
         if (!Invert(ctm, out var inverse)) return null;
+        var data = (byte[])shared.Clone();
 
         bool invertedMask = mask && image.GetArray(PdfName.Decode) is { Count: >= 2 } d && d.GetDouble(0) == 1;
         byte maskFill = (byte)(invertedMask ? 0x00 : 0xFF); // stencil masks: make the area unpainted

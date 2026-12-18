@@ -189,6 +189,33 @@ public class RedactionTests
         Assert.Single(Regex.Matches(saved.GetPage(2).ExtractText(), "Max Mustermann"));
     }
 
+    [Fact]
+    public void AnImageDrawnManyTimesAtOnePlaceGetsOneRedactedCopy()
+    {
+        // the same image a thousand times at one place and once at another, both partly in the areas: one copy for
+        // each place (not a thousand), each with only its own pixels cleared
+        var image = PdfImage.FromPixels(4, 4, Enumerable.Repeat((byte)200, 48).ToArray(), 3);
+        var doc = PdfDocument.Create();
+        using (var c = doc.AddPage().GetCanvas())
+        {
+            for (int i = 0; i < 1000; i++) c.DrawImage(image, 72, 500, 200, 100);
+            c.DrawImage(image, 300, 500, 200, 100);
+        }
+        var opened = PdfDocument.Open(doc.ToArray());
+        var result = opened.GetPage(1).Redact(new[] { new PdfRectangle(60, 490, 120, 620), new PdfRectangle(450, 490, 520, 620) });
+        Assert.Equal(1001, result.ImagesModified);
+
+        var saved = PdfDocument.Open(opened.ToArray());
+        var images = saved.GetPage(1).Resources.GetDictionary(PdfName.XObject)!.Select(kv => kv.Value.Resolve()).OfType<PdfStream>();
+        Assert.Equal(2, images.Count(s => s.GetName(PdfName.Subtype) == PdfName.Image));
+        var rendered = PdfRenderer.Render(saved.GetPage(1), new PdfRenderOptions { Dpi = 72 });
+        int Gray(int x, int y) => rendered.Rgba[((rendered.Height - y) * rendered.Width + x) * 4];
+        Assert.Equal(0, Gray(100, 550));    // first place, inside the area
+        Assert.Equal(200, Gray(250, 550));  // first place, outside
+        Assert.Equal(200, Gray(310, 550));  // second place, where the first is cleared
+        Assert.Equal(0, Gray(475, 550));    // second place, inside the area
+    }
+
     private static PdfDocument PdfADocument(PdfAConformance conformance, PdfFont font)
     {
         var doc = PdfDocument.Create();
