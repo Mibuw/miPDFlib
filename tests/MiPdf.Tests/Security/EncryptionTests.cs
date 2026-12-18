@@ -181,7 +181,10 @@ public class EncryptionTests
         var handler = StandardSecurityHandler.Open(doc.Trailer.GetDictionary(PdfName.Encrypt)!, doc.Trailer.GetArray(PdfName.ID), "user");
         foreach (int length in new[] { 1, 15, 16, 17, 31 })
             Assert.Empty(handler.DecryptString(new byte[length], 9, 0));
-        Assert.Equal(16, handler.DecryptString(new byte[32], 9, 0).Length); // no valid padding: kept
+        // a block without valid padding is kept: the initialization vector and the first block of an encrypted block of
+        // zeros, whose last byte 0 is no padding (a block of random bytes ends with valid padding in 1 of 256 cases)
+        byte[] zeros = new byte[16];
+        Assert.Equal(zeros, handler.DecryptString(handler.EncryptString(zeros, 9, 0).AsSpan(0, 32).ToArray(), 9, 0));
         Assert.Empty(handler.DecryptString(handler.EncryptString([], 9, 0), 9, 0));
     }
 
