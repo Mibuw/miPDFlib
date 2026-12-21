@@ -401,15 +401,22 @@ public class TimestampParityTests
     private static string DecodeWithManaged(byte[] encoded) =>
         Attempt(() => Managed.Rfc3161TimestampTokenInfo.TryDecode(encoded, out var info, out int consumed) ? Info(info, consumed) : "not decoded");
 
-    public static TheoryData<string> TokenInfoCases() =>
-    [
-        Convert.ToHexString(TstInfo()),
-        Convert.ToHexString(TstInfo(rich: true)),
-        Convert.ToHexString(TstInfo(nonce: [0x00, 0xFF])),
-        Convert.ToHexString(TstInfo(time: new DateTimeOffset(2049, 12, 31, 23, 59, 59, 999, TimeSpan.Zero))),
-        Convert.ToHexString([.. TstInfo(), 0x00]),
-        Convert.ToHexString(Version2(TstInfo())),
-    ];
+    /// <summary>
+    /// The TSTInfos to decode, by name. The theory gets the name, not the encoding: the encodings hold a random serial
+    /// number and the time, so a test runner that finds the cases in one process and runs them in another (Stryker)
+    /// would run other cases than it found.
+    /// </summary>
+    private static readonly Lazy<Dictionary<string, byte[]>> TokenInfos = new(() => new Dictionary<string, byte[]>
+    {
+        ["plain"] = TstInfo(),
+        ["all optional fields"] = TstInfo(rich: true),
+        ["nonce with a leading zero"] = TstInfo(nonce: [0x00, 0xFF]),
+        ["time in 2049"] = TstInfo(time: new DateTimeOffset(2049, 12, 31, 23, 59, 59, 999, TimeSpan.Zero)),
+        ["trailing byte"] = [.. TstInfo(), 0x00],
+        ["version 2"] = Version2(TstInfo()),
+    });
+
+    public static TheoryData<string> TokenInfoCases() => new(TokenInfos.Value.Keys);
 
     /// <summary>A TSTInfo with an accuracy of these values (null: absent).</summary>
     private static byte[] WithAccuracy(long? seconds, long? millis, long? micros)
@@ -472,9 +479,9 @@ public class TimestampParityTests
 
     [Theory]
     [MemberData(nameof(TokenInfoCases))]
-    public void DecodesTokenInfosAsDotNet(string hex)
+    public void DecodesTokenInfosAsDotNet(string name)
     {
-        var encoded = Convert.FromHexString(hex);
+        var encoded = TokenInfos.Value[name];
         Assert.Equal(DecodeWithDotNet(encoded), DecodeWithManaged(encoded));
     }
 
