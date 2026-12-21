@@ -100,6 +100,146 @@ public sealed class CertificateEncryptionTests : IDisposable
         Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = X509CertificateLoader.LoadCertificate(_alice.RawData) }));
     }
 
+    /// <summary>
+    /// An entry is for a certificate if both its issuer and its serial number are those of the certificate: a
+    /// certificate of the same issuer with another serial number, or of another issuer with the same serial number, is
+    /// told that the document is not encrypted for it (no decryption with its key is tried, which would report a key
+    /// that cannot decrypt).
+    /// </summary>
+    [Fact]
+    public void ARecipientIsKnownByItsIssuerAndSerialNumber()
+    {
+        byte[] serial = { 0x31, 0x41, 0x59, 0x26 };
+        using var carol = IssuedCertificate("CN=Carol", "CN=Carol's CA", serial);
+        using var sameIssuer = IssuedCertificate("CN=Carol", "CN=Carol's CA", new byte[] { 0x27, 0x18, 0x28 });
+        using var sameSerial = IssuedCertificate("CN=Carol", "CN=Another CA", serial);
+        Assert.Equal(carol.Issuer, sameIssuer.Issuer);
+        Assert.Equal(carol.SerialNumber, sameSerial.SerialNumber);
+
+        var doc = PdfDocument.Create();
+        doc.AddPage();
+        var options = new PdfEncryptionOptions { Algorithm = PdfEncryptionAlgorithm.Aes256 };
+        options.Recipients.Add(X509CertificateLoader.LoadCertificate(carol.RawData));
+        doc.Encrypt(options);
+        var bytes = doc.ToArray();
+
+        using (var opened = PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = carol }))
+            Assert.Equal(1, opened.PageCount);
+        foreach (var other in new[] { sameIssuer, sameSerial })
+        {
+            var error = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(bytes, new PdfOpenOptions { Certificate = other }));
+            Assert.Equal("The document is not encrypted for this certificate.", error.Message);
+        }
+    }
+
+    /// <summary>
+    /// A certificate with an RSA key, of this issuer and serial number (signed with its own key: only the names matter
+    /// here).
+    /// </summary>
+    private static X509Certificate2 IssuedCertificate(string subject, string issuer, byte[] serial)
+    {
+        using var key = TestRsa.Create(2048);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, true));
+        using var issued = request.Create(new X500DistinguishedName(issuer), X509SignatureGenerator.CreateForRSA(key, RSASignaturePadding.Pkcs1),
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1), serial);
+        return issued.CopyWithPrivateKey(key);
+    }
+
+    /// <summary>
+    /// The content for the recipients holds the 20-byte seed and the 4 bytes of the permissions: an entry for the
+    /// certificate whose content is shorter is refused, not read past its end.
+    /// </summary>
+    [Fact]
+    public void AnEntryWithoutThePermissionsIsRefused()
+    {
+        var seed = Enumerable.Range(1, 20).Select(i => (byte)i).ToArray();
+        var encrypt = PublicKeyEncryption(new PdfArray(new PdfString(Entry(seed, _alice), hex: true)));
+        Assert.Throws<PdfPasswordException>(() => PublicKeySecurity.Open(encrypt, _alice));
+    }
+
+    /// <summary>
+    /// An encryption dictionary without /Recipients is reported as such, and names no kind of key for the quantum
+    /// safety report.
+    /// </summary>
+    [Fact]
+    public void AnEncryptionDictionaryWithoutRecipients()
+    {
+        var encrypt = PublicKeyEncryption(null);
+        var error = Assert.Throws<PdfException>(() => PublicKeySecurity.Open(encrypt, _alice));
+        Assert.Equal("Encryption dictionary without /Recipients.", error.Message);
+        Assert.Empty(PublicKeySecurity.RecipientKeyKinds(encrypt));
+    }
+
+    /// <summary>
+    /// With crypt filters (/V 4 and 5) the /Recipients of the crypt filter count, as for opening the document, not an
+    /// entry a writer left in the encryption dictionary (here one that is no CMS at all).
+    /// </summary>
+    [Fact]
+    public void WithCryptFiltersTheRecipientsOfTheCryptFilterGiveTheKindsOfKey()
+    {
+        var content = new byte[24];
+        var encrypt = PublicKeyEncryption(new PdfArray(new PdfString(Entry(content, _alice), hex: true)));
+        encrypt[PdfName.Get("Recipients")] = new PdfArray(new PdfString(new byte[] { 0x30, 0x03, 0x02, 0x01, 0x00 }, hex: true));
+        Assert.Equal(new[] { "RSA" }, PublicKeySecurity.RecipientKeyKinds(encrypt));
+    }
+
+    /// <summary>
+    /// Other writers may address an entry by the subject key identifier of the certificate instead of its issuer and
+    /// serial number: the certificate with that identifier opens it; one with another identifier, or without one, is
+    /// told that the document is not encrypted for it.
+    /// </summary>
+    [Fact]
+    public void AnEntryAddressedByTheSubjectKeyIdentifier()
+    {
+        using var dana = CertificateWithKeyIdentifier("CN=Dana");
+        using var otherIdentifier = CertificateWithKeyIdentifier("CN=Dana");
+        var cms = new EnvelopedCms(new ContentInfo(new byte[24]));
+        cms.Encrypt(new CmsRecipient(SubjectIdentifierType.SubjectKeyIdentifier, X509CertificateLoader.LoadCertificate(dana.RawData)));
+        var encrypt = PublicKeyEncryption(new PdfArray(new PdfString(cms.Encode(), hex: true)));
+
+        Assert.NotNull(PublicKeySecurity.Open(encrypt, dana));
+        Assert.Empty(_eve.Extensions.OfType<X509SubjectKeyIdentifierExtension>());
+        foreach (var other in new[] { otherIdentifier, _eve })
+        {
+            var error = Assert.Throws<PdfPasswordException>(() => PublicKeySecurity.Open(encrypt, other));
+            Assert.Equal("The document is not encrypted for this certificate.", error.Message);
+        }
+    }
+
+    private static X509Certificate2 CertificateWithKeyIdentifier(string subject)
+    {
+        using var key = TestRsa.Create(2048);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyEncipherment, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        return request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(1));
+    }
+
+    /// <summary>A /Recipients entry: the content enveloped for the certificate, its key transported with RSA.</summary>
+    private static byte[] Entry(byte[] content, X509Certificate2 certificate)
+    {
+        var cms = new EnvelopedCms(new ContentInfo(content));
+        cms.Encrypt(new CmsRecipient(SubjectIdentifierType.IssuerAndSerialNumber, X509CertificateLoader.LoadCertificate(certificate.RawData)));
+        return cms.Encode();
+    }
+
+    /// <summary>An encryption dictionary of certificate encryption with AES-256 whose crypt filter has these /Recipients (none if null).</summary>
+    private static PdfDictionary PublicKeyEncryption(PdfObject? recipients)
+    {
+        var filter = new PdfDictionary { [PdfName.CFM] = PdfName.Get("AESV3"), [PdfName.Length] = new PdfNumber(256) };
+        if (recipients != null) filter[PdfName.Get("Recipients")] = recipients;
+        return new PdfDictionary
+        {
+            [PdfName.Filter] = PdfName.Get("Adobe.PubSec"),
+            [PdfName.SubFilter] = PdfName.Get("adbe.pkcs7.s5"),
+            [PdfName.V] = new PdfNumber(5),
+            [PdfName.CF] = new PdfDictionary { [PdfName.Get("DefaultCryptFilter")] = filter },
+            [PdfName.StmF] = PdfName.Get("DefaultCryptFilter"),
+            [PdfName.StrF] = PdfName.Get("DefaultCryptFilter"),
+        };
+    }
+
     [Fact]
     public void PermissionsApplyToTheRecipients()
     {
