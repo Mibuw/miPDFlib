@@ -7,7 +7,7 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 
 | Method | What it checks | When |
 |---|---|---|
-| [Unit tests](#unit-tests) | 2216 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
+| [Unit tests](#unit-tests) | 2225 tests of every feature area | every push and pull request, on Linux and Windows, with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12 |
 | [Packages](#packages) | the NuGet packages in a .NET Framework 4.8 application | every push, on Windows and on Mono, and before every release |
 | [Property-based tests](#property-based-tests) | 21 tests with new generated inputs on every run | every test run |
 | [Regression corpus](#regression-corpus) | 37 synthetic PDF files written without miPDFlib, with results confirmed by Ghostscript and pdftotext | every test run |
@@ -22,11 +22,11 @@ from other tools (Ghostscript, pdftotext, veraPDF, OpenSSL, Mustang, the KoSIT v
 | [Checks during development](#checks-during-development) | third-party PDFs, rendering compared with Ghostscript, signatures checked with the EU DSS validator and Adobe Acrobat, accessibility checked with PAC and Acrobat | while a feature is built |
 | [Security audit](#security-audit) | OWASP ASVS 5.0 and the published attacks on PDF | December 2026; all findings fixed |
 
-The figures are those of December 2026 (version 1.11.0).
+The figures are those of December 2026 (version 1.11.1).
 
 ## Unit tests
 
-[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2216 tests (xUnit). They run on
+[tests/MiPdf.Tests](https://github.com/Mibuw/miPDFlib/tree/main/tests/MiPdf.Tests) has 2225 tests (xUnit). They run on
 Linux and Windows, with .NET 8 and with .NET 10, on Windows with .NET Framework 4.8 and on Linux with Mono 6.12; both
 use the netstandard2.0 build of the libraries. 10 of them need .NET 10 (the ML-DSA post-quantum signatures), and 223
 more need .NET, most of them because they compare the managed implementations of the netstandard2.0 build with those
@@ -54,7 +54,7 @@ to the even one) and the automaton of the Indic syllable grammar (compared with 
 well, and so are the managed verification of ECDSA on six curves and of RSASSA-PSS, which must decide on valid and
 altered signatures as .NET decides, and the reader of PKCS #12 files, which must find the certificates and keys that
 .NET finds in nine files of OpenSSL. Mono has neither ECDSA nor RSASSA-PSS and reads no PKCS #12 file encrypted with
-PBES2, so the netstandard2.0 build uses its own code there; 1871 of the tests run on Mono, and those that sign with
+PBES2, so the netstandard2.0 build uses its own code there; 1880 of the tests run on Mono, and those that sign with
 ECDSA or RSASSA-PSS are skipped. Two tests run on .NET Framework only: names must be resolved on the calling thread,
 not on the thread pool, and the CryptoAPI of Windows must decide on the RSASSA-PSS signatures of miPDFlib as on one
 of .NET (Windows 11 accepts both, Windows Server 2022 and 2025 reject both). The build treats every compiler warning

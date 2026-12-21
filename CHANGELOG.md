@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.11.1
+
+All three packages (miPDFlib, miPDFlib.Rendering, miPDFlib.PostScript) have the version 1.11.1. A security release:
+redaction left text, images and graphics in forms nested more than nine levels deep, and `RemoveHiddenInformation`
+left the hidden layers inside forms (F-27 and F-28 in `docs/SECURITY-AUDIT.md`). Both were found while checking a
+finding of the fuzzer: a form that draws itself took text and path extraction gigabytes. Update if you redact
+documents or remove hidden information from them. The public API is the same as in 1.11.0.
 
 Changes of behaviour to check when updating:
 
@@ -14,9 +20,9 @@ Changes of behaviour to check when updating:
 
 - **Redaction:** text, images and graphics in forms nested more than nine levels deep stayed in the document, without
   a warning, although the renderer and the text extraction read sixteen levels. Redaction now reads forms as deep as
-  the renderer and the text extraction and removes a form nested deeper where it touches an area.
+  the renderer and the text extraction and removes a form nested deeper where it touches an area (F-27).
 - **Hidden information:** `RemoveHiddenInformation` did not read forms, so the content of hidden layers inside a
-  form stayed in the document. It now removes it there as well.
+  form stayed in the document. It now removes it there as well (F-28).
 - **Forms that draw themselves:** text and path extraction read a form that draws itself again and again up to their
   nesting limits, 65,535 times for a form that draws itself twice, decoding its content each time: a page of 3 KB
   took gigabytes. Redaction left the original at the end of nine redacted copies, where a reader that does not stop

@@ -14,7 +14,7 @@ Found a problem yourself? Please report it privately, as described in [SECURITY.
 | Severity | Found | Fixed | Open |
 |---|---|---|---|
 | High | 12 | 12 | 0 |
-| Medium | 8 | 8 | 0 |
+| Medium | 10 | 10 | 0 |
 | Low | 4 | 4 | 0 |
 | Informational | 2 | 2 | 0 |
 | Supply chain | 5 | 5 | 0 |
@@ -87,6 +87,8 @@ random mutation finds.
 | F-24 | High (7.5) | Rendering a single large path could exhaust the memory | **Fixed in 1.8.0** |
 | F-25 | High (7.5) | An operation with millions of operands could exhaust the memory | **Fixed in 1.8.0** |
 | F-26 | High (7.5) | Objects in object streams could exhaust the memory | **Fixed in 1.8.0** |
+| F-27 | Medium (6.5) | Redaction left forms nested more than nine levels deep as they were (found after the audit) | **Fixed in 1.11.1** |
+| F-28 | Medium (6.5) | Removing hidden information left the hidden layers inside forms | **Fixed in 1.11.1** |
 
 ### F-01 · Copying pages could end the process (fixed in 1.7.1)
 
@@ -488,6 +490,34 @@ longer reserves memory. The arrays now take 19 and 95 MB, the forty objects 122 
 up within half a second, and the fifteen streams hold 206 MB. Every object of the 211 documents reads as before, and on
 171 of them (1,430 pages) text, paths, images and rendering give the same result as before.
 
+### F-27 · Redaction left forms nested more than nine levels deep as they were (fixed in 1.11.1)
+
+**CWE-212** · `Redact`, `RedactText`, `ApplyRedactions`
+
+Found while checking a finding of the nightly fuzzer: text extraction read a form that draws itself twice 65,535
+times and path extraction 4,095 times, decoding it each time – within the limits of F-21 and F-22, but with
+gigabytes allocated for a page of 3 KB. Redaction rewrote the forms a page draws, and the forms they draw, nine levels deep; a
+form nested deeper kept its content, without a warning, although the renderer and the text extraction read sixteen
+levels. Text drawn through ten nested forms stayed under the box that covers it: `RedactText` found it and removed
+nothing. In the corpus, forms are nested up to nine levels deep. A form that draws itself was rewritten into nine
+copies that drew the original at the end, where a reader that does not stop at the second use of a form draws it with
+what the copies left out. **Fix:** redaction reads forms sixteen levels deep, as the renderer draws them and the text
+extraction reads them; a form nested deeper that touches an area is removed with all it draws, with a warning in
+`RedactionResult.Warnings`. A form drawn inside itself loses that use in its copy, and text and path extraction read
+such a form once, as the renderer draws it. Regression tests redact text twelve, sixteen and twenty levels deep and
+search every decoded stream of the saved file for it.
+
+### F-28 · Removing hidden information left the hidden layers inside forms (fixed in 1.11.1)
+
+**CWE-212** · `RemoveHiddenInformation`
+
+Found with F-27. `RemoveHiddenInformation` removed the content of hidden layers from the content of the pages and the
+forms that are themselves in a hidden layer, but it did not read the other forms: text, images and graphics of a
+hidden layer inside a form stayed in the file. **Fix:** in a document with layers every form is read, sixteen levels
+deep as for redaction; a form nested deeper is removed, as what is hidden in it cannot be read, and a form drawn many
+times gets one copy. Regression tests remove a hidden layer inside nested forms and inside forms that draw each other
+and search the whole file for its text; the pages render as before, as do the documents with layers of the corpus.
+
 ## Supply chain and project
 
 | ID | Observation | Status |
@@ -591,3 +621,4 @@ level 2 of the OpenSSF Baseline.
 | 7 December 2026 | OpenSSF Best Practices badge (passing) and OpenSSF Baseline level 2; secret scanning with push protection switched on; release packages get build provenance attestations; SECURITY.md gives response times, CONTRIBUTING.md the maintainers and their roles |
 | 9 December 2026 | 1.8.1 released, the first release whose packages have build provenance attestations; `gh attestation verify` confirms the packages of the GitHub release |
 | 10 December 2026 | Protecting an application: update to the latest release; from 1.9.0 accept signatures by their `Verdict`. F-14: what `RedactText` and `RemoveHiddenInformation` cover from 1.9.0 |
+| 18 December 2026 | F-27 and F-28, found while checking a finding of the fuzzer, fixed in 1.11.1 |
