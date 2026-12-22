@@ -17,30 +17,62 @@
   <a href="https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml"><img src="https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.bestpractices.dev/projects/17665"><img src="https://www.bestpractices.dev/projects/17665/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://www.bestpractices.dev/projects/17665"><img src="https://www.bestpractices.dev/projects/17665/baseline" alt="OpenSSF Baseline"></a>
-  <img src="https://img.shields.io/badge/.NET-8.0_%7C_10.0_%7C_Framework_4.7.2%2B-512BD4?logo=dotnet&logoColor=white" alt=".NET 8 | 10 | Framework 4.7.2+">
+  <img src="https://img.shields.io/badge/.NET-8.0_%7C_10.0_%7C_Standard_2.0_%7C_Framework_4.7.2%2B-512BD4?logo=dotnet&logoColor=white" alt=".NET 8 | 10 | Standard 2.0 | Framework 4.7.2+">
 </p>
 
 **On NuGet:** `dotnet add package miPDFlib` – optional packages: `miPDFlib.Rendering` (pages to images) and
 `miPDFlib.PostScript` (PostScript and EPS to PDF)
 
-An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 and .NET Framework 4.7.2+ – pure managed code, no
-native dependencies.
+An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 and, built for .NET Standard 2.0, for .NET Framework
+4.7.2+ and Mono – pure managed code, no native dependencies.
 Create, read, modify, merge, fill forms, extract text, encrypt and digitally sign (PAdES) PDF documents.
 
 **Why miPDFlib?**
 
 - **Apache-2.0:** free in closed commercial products – no AGPL obligations, no revenue limits, no licence key.
+- **Tested hard:** 2230 unit tests on four runtimes on every push, independent validators in CI, a fuzzer that sends
+  40,000 mutated documents through the library every night, mutation testing with Stryker.NET every week and a
+  published security audit whose findings are all fixed – see [How it is tested](#how-it-is-tested).
 - **eIDAS-ready signatures:** PAdES B-B to B-LTA, HSM/cloud signers and two-step signing, built on .NET cryptography
   without BouncyCastle.
 - **Archiving, print and e-invoices:** PDF/A, PDF/UA, PDF/X and ZUGFeRD / Factur-X / XRechnung hybrid invoices.
-- **.NET Framework and Mono too:** the same features on .NET Framework 4.7.2 and later, tested on .NET Framework 4.8,
-  and on Mono, tested on Mono 6.12 (where signing with ECDSA and RSASSA-PSS needs an external signer) – see
-  [Platforms](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/platforms.md).
+- **.NET Framework and Mono too:** the .NET Standard 2.0 build has the same features on .NET Framework 4.7.2 and
+  later, tested on .NET Framework 4.8, and on Mono, tested on Mono 6.12 (where signing with ECDSA and RSASSA-PSS
+  needs an external signer) – see [Platforms](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/platforms.md).
 - **Coming from iText or Syncfusion?** See the [comparison](https://github.com/Mibuw/miPDFlib/blob/main/docs/COMPARISON.md) (also with
   PDFBox, PdfPig, PDFsharp/MigraDoc, QuestPDF and OfficeIMO) and the [migration guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/MIGRATION.md).
 
-> Status: **1.11.1** (stable) – all planned feature areas are implemented and tested (2230 unit tests, real-world
-> corpus checks with Ghostscript/OpenSSL, every PDF/A and PDF/UA level validated with veraPDF in CI on every push). See [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+> Status: **1.11.1** (stable) – all planned feature areas are implemented and tested. See
+> [docs/PROGRESS.md](https://github.com/Mibuw/miPDFlib/blob/main/docs/PROGRESS.md).
+
+## How it is tested
+
+Every push runs 2230 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
+Linux with Mono 6.12. Beyond the unit tests:
+
+- **Fuzzing every night:** 40,000 new mutated documents (20,000 of them on Mono too) go through about 40 operations
+  each, from opening to text extraction, rendering, signature validation, saving and redacting; a crash, a hang or an
+  unexpected exception is a finding.
+- **Mutation testing every week:** Stryker.NET changes the code that reads files, the stream filters and the
+  encryption code one change at a time and runs the tests on each change; the tests detect 92.5 % to 93.3 % of the
+  changes.
+- **Security audit:** an audit against OWASP ASVS 5.0 and the published attacks on PDF processing and PDF signatures,
+  with every finding and its status in the
+  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md); all findings are fixed.
+- **Independent validators in CI:** veraPDF validates a document of every PDF/A and PDF/UA level, OpenSSL verifies its
+  signatures, and Mustang and the KoSIT validator validate the e-invoices; the 125 invoices of the ZUGFeRD corpus are
+  read, saved again and signed – with .NET 8 and with the .NET Standard 2.0 build on Mono.
+- **Regression corpus:** 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and whose
+  rendering is compared with Ghostscript's.
+- **Property-based tests** (FsCheck) with new generated documents and content on every run.
+- **The NuGet packages** are tested in a .NET Framework application on Windows and on Mono.
+- **Coverage and analysis:** line coverage of 89.9 % and branch coverage of 74.9 % (91.2 % and 76.4 % on .NET
+  Framework), CodeQL and OpenSSF Scorecard on every push.
+
+Details, the checks made during development and what the tests do not show:
+[How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md).
+
+## What's new
 
 ### New in 1.11
 
@@ -87,47 +119,7 @@ Create, read, modify, merge, fill forms, extract text, encrypt and digitally sig
   invoice, and `GetProfile` reads the profile of every ZUGFeRD version; since 1.9.2 CI checks them with the 125
   invoices of the ZUGFeRD corpus.
 
-### New in 1.8
-
-- **Security audit completed** (1.7.1, 1.7.2, 1.8.0) – an audit against OWASP ASVS and the published attacks on PDF
-  processing and PDF signatures, with every finding and its status published in the
-  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md); all findings are fixed. 1.8.0
-  limits time and memory by default – rendering, text, path and image extraction and redaction give up a page after 60
-  seconds, and documents built to exhaust the memory are refused – removes active content from converted PostScript,
-  leaves out text a reader cannot see for language models (`TextExtractionOptions.VisibleTextOnly`), reports weak
-  signature algorithms and removes active content from untrusted documents on request (`RemoveActiveContent`).
-- Nightly fuzzing of the library with mutated documents, CodeQL and OpenSSF Scorecard.
-- **Verifiable packages** (1.8.1) – every package of a release has a build provenance attestation of the release
-  workflow (`gh attestation verify`). Property-based tests with FsCheck found one bug, fixed in 1.8.1: real numbers
-  of 10^15 and more lost digits when written.
-- **PDF/A level A, PDF/A-4e and PDF/X** (1.8.2) – tagged archive documents (PDF/A-1a, 2a and 3a), PDF/A-4e for
-  engineering documents, and print-ready PDF/X-1a, X-3 and X-4 with the printing condition as output intent and
-  `PdfXChecker`.
-- **Post-quantum cryptography** (1.8.2) – `CheckQuantumSafety` lists what a quantum computer could break in a
-  document, ML-DSA signatures are validated with .NET 10, and signing with ML-DSA is available as an experimental
-  feature (see the [signature guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/signatures.md#post-quantum-cryptography)).
-
-### New in 1.7
-
-- **Security audit** (1.7.1, 1.7.2) – 1.7.1 fixes three ways a crafted document could end the process; 1.7.2 fixes
-  excessive time and memory use, checks certificates at a time proven by a trusted time-stamp, no longer lets the
-  operating system fetch URLs from signatures, reports changes after signing that cover the signed content, and
-  redacts the logical structure, comments and form fields too.
-- **Signatures as Adobe Acrobat expects them** (1.7.0) – a visible signature with an image no longer makes Acrobat
-  report "Error during signature verification. Expected a dict object.": the appearance is built of the layers
-  Acrobat uses for its own. A further signature in a tagged document changes nothing but what belongs to it, so that Acrobat
-  lists no other change under the earlier signatures and keeps them valid (`PdfSignatureOptions.Tagging`, see the
-  [signature guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/signatures.md#several-signatures-in-tagged-documents)).
-- Since 1.6.0: a time limit and cancellation for rendering (`PdfRenderOptions.Timeout`, `CancellationToken`), for
-  documents from untrusted sources whose pages can be built to take hours.
-- Since 1.5: rendering two to five times as fast and hardened by a stress test with about 170,000 mutated documents;
-  Markdown export with bold, italic and struck-out words and links; the vector graphics of a page
-  (`PdfGraphicsExtractor.ExtractPaths`); export to PAGE XML; ink boxes of letters (`TextLetter.InkBounds`).
-- Since 1.4.0: reading order across columns, layout analysis with headings, lists and tables down to their cells.
-
-See the [text extraction guide](https://github.com/Mibuw/miPDFlib/blob/main/docs/guide/text-extraction.md).
-
-All changes: [CHANGELOG](https://github.com/Mibuw/miPDFlib/blob/main/CHANGELOG.md).
+Older versions and all changes: [CHANGELOG](https://github.com/Mibuw/miPDFlib/blob/main/CHANGELOG.md).
 
 ## Features
 
@@ -151,7 +143,9 @@ All changes: [CHANGELOG](https://github.com/Mibuw/miPDFlib/blob/main/CHANGELOG.m
 | **Hardening** | resource limits against decompression bombs, huge objects and CPU exhaustion, time and memory limits and cancellation for rendering, time and glyph limits for text extraction and redaction, time and size limits for path and image extraction, SSRF-safe revocation fetching, hidden text left out for language models, parser, decoders and renderer fuzz-tested every night – see [SECURITY.md](https://github.com/Mibuw/miPDFlib/blob/main/SECURITY.md) and the [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md) with all findings and their status |
 | **Barcodes** | QR Code, EPC/GiroCode, Data Matrix (incl. GS1), PDF417, Code 128/GS1-128, EAN-13/8, UPC-A, Code 39, ITF – vector output |
 
-The only dependency is `System.Security.Cryptography.Pkcs` (MIT, Microsoft) for CMS signatures.
+On .NET 8 and .NET 10 the only dependency is `System.Security.Cryptography.Pkcs` (MIT, Microsoft) for CMS signatures;
+the .NET Standard 2.0 build adds the Microsoft packages for what .NET has built in (System.Memory,
+Microsoft.Bcl.Memory, Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography, System.Formats.Asn1; all MIT).
 
 ## Quick start
 
@@ -214,28 +208,6 @@ Notes:
 - Install the fonts used by your documents in the container (or metric-compatible ones such as Carlito for
   Calibri and Caladea for Cambria) – missing fonts are the most common cause of layout differences.
 - LibreOffice renders Office documents very well, but not always pixel-identical to Microsoft Office.
-
-## How it is tested
-
-Every push runs 2230 unit tests on Linux and Windows with .NET 8 and .NET 10, on Windows with .NET Framework 4.8 and on
-Linux with Mono 6.12, and the results are checked with tools that do not depend on miPDFlib:
-
-- a **regression corpus** of 37 PDF files written without miPDFlib, whose text Ghostscript and pdftotext confirm and
-  whose rendering is compared with Ghostscript's;
-- **property-based tests** (FsCheck) with new generated documents and content on every run;
-- **veraPDF** validates a document of every PDF/A and PDF/UA level, **OpenSSL** verifies its signatures, and
-  **Mustang** and the **KoSIT validator** validate the e-invoices; the 125 invoices of the ZUGFeRD corpus are read,
-  saved again and signed – with .NET 8 and with the netstandard2.0 build on Mono;
-- the **NuGet packages** are tested in a .NET Framework application on Windows and on Mono;
-- **fuzzing** with 40,000 new mutated documents every night (20,000 of them on Mono too), and **mutation testing** with Stryker.NET every week:
-  the tests detect 92.5 % to 93.3 % of the changes it makes to the code that reads files and to the encryption code;
-- line coverage of 89.9 % and branch coverage of 74.9 % (91.2 % and 76.4 % on .NET Framework), CodeQL on every
-  change, and a
-  [security audit](https://github.com/Mibuw/miPDFlib/blob/main/docs/SECURITY-AUDIT.md) against OWASP ASVS 5.0 whose
-  findings are all fixed.
-
-Details, the checks made during development and what the tests do not show:
-[How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md).
 
 ## Documentation
 
@@ -329,8 +301,8 @@ Copyright 2026 Wolfgang Mitterbucher.
 
 miPDFlib is implemented from the public ISO 32000, ISO 19005, ETSI EN 319 142 and IETF specifications; it contains
 no code from iText or Syncfusion. A few tables and the Indic shaping rules come from permissively licensed projects
-listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE). The only dependency
-(`System.Security.Cryptography.Pkcs`, MIT) is compatible with this license.
+listed in [NOTICE](https://github.com/Mibuw/miPDFlib/blob/main/NOTICE). The dependencies (Microsoft packages under the
+MIT license, see [Features](#features)) are compatible with this license.
 
 ---
 

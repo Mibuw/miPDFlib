@@ -7,8 +7,8 @@
 [![CI](https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml/badge.svg)](https://github.com/Mibuw/miPDFlib/actions/workflows/ci.yml)
 [![OpenSSF Best Practices](https://img.shields.io/cii/level/17665?label=OpenSSF%20Best%20Practices)](https://www.bestpractices.dev/projects/17665)
 
-An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 and .NET Framework 4.7.2+: pure managed code, no
-native dependencies.
+An open-source (Apache-2.0) PDF library for .NET 8 / .NET 10 and, built for .NET Standard 2.0, for .NET Framework
+4.7.2+ and Mono: pure managed code, no native dependencies.
 Create, read, modify, merge, fill forms, extract text, encrypt and digitally sign (PAdES) PDF documents.
 
 ```bash
@@ -21,6 +21,10 @@ which is deprecated; switch the package reference to `miPDFlib`, no code changes
 **Why miPDFlib?**
 
 - **Apache-2.0:** free in closed commercial products - no AGPL obligations, no revenue limits, no licence key.
+- **Tested hard:** 2230 unit tests on four runtimes on every push, independent validators in CI, a fuzzer that sends
+  40,000 mutated documents through the library every night, mutation testing with Stryker.NET every week and a
+  published security audit whose findings are all fixed - see
+  [How miPDFlib is tested](https://github.com/Mibuw/miPDFlib/blob/main/docs/TESTING.md).
 - **eIDAS-ready signatures:** PAdES B-B to B-LTA, HSM/cloud signers and two-step signing, built on .NET cryptography
   without BouncyCastle.
 - **Archiving, print and e-invoices:** PDF/A, PDF/UA, PDF/X and ZUGFeRD / Factur-X / XRechnung hybrid invoices.
@@ -52,7 +56,9 @@ which is deprecated; switch the package reference to `miPDFlib`, no code changes
 | **Hardening** | resource limits against decompression bombs, huge objects and CPU exhaustion, time and memory limits for rendering, time and glyph limits for text extraction and redaction, time and size limits for path and image extraction, SSRF-safe revocation fetching, hidden text left out for language models, parser, decoders and renderer fuzz-tested every night |
 | **Barcodes** | QR Code, EPC/GiroCode, Data Matrix (incl. GS1), PDF417, Code 128/GS1-128, EAN-13/8, UPC-A, Code 39, ITF (vector output) |
 
-The only dependency is `System.Security.Cryptography.Pkcs` (MIT, Microsoft) for CMS signatures.
+On .NET 8 and .NET 10 the only dependency is `System.Security.Cryptography.Pkcs` (MIT, Microsoft) for CMS signatures;
+the .NET Standard 2.0 build adds the Microsoft packages for what .NET has built in (System.Memory,
+Microsoft.Bcl.Memory, Microsoft.Bcl.HashCode, Microsoft.Bcl.Cryptography, System.Formats.Asn1; all MIT).
 
 ## Quick start
 
