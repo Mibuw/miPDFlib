@@ -9,7 +9,7 @@ COPY src/MiPdf/ src/MiPdf/
 COPY samples/MiPdf.WebApi/ samples/MiPdf.WebApi/
 RUN dotnet publish samples/MiPdf.WebApi/MiPdf.WebApi.csproj -c Release -p:RestoreLockedMode=true -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9ae167943e8d9f1c9b3e8f4ec0216c3afeb
 WORKDIR /app
 COPY --from=build /app .
 USER app
